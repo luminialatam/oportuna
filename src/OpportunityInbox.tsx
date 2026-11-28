@@ -254,9 +254,12 @@ export function OpportunityInbox({
       </button>)}
     </div>
 
-    <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
-      <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutDashboard size={16}/>Tablero</button>
-      <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Lista</button>
+    <div className="opportunity-results-toolbar">
+      <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
+        <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutDashboard size={16}/>Tablero</button>
+        <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Lista</button>
+      </div>
+      {!loading && !error && <span className="opportunity-result-count">Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>}
     </div>
 
     {loading ? <div role="status" aria-live="polite" className="opportunity-state opportunity-state-loading"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>
@@ -265,7 +268,7 @@ export function OpportunityInbox({
       : items.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Circle size={24} /></span><b>{filter === 'unread' ? 'No tienes oportunidades sin leer' : filter === 'discarded' ? 'No hay oportunidades descartadas' : 'No hay recomendaciones disponibles'}</b><span>{filter === 'recommended' ? 'No encontramos coincidencias para el catálogo y las preferencias de tu empresa en este momento.' : 'Cuando cambie este estado, las oportunidades aparecerán aquí.'}</span></div>
       : visibleItems.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Search size={24} /></span><b>No hay resultados para esta búsqueda</b><span>Prueba con otro nombre, código u organismo.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>
       : <>
-        <div className="opportunity-results-summary" aria-live="polite"><span>Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>{query && <span>La búsqueda solo filtra los resultados cargados y no modifica los estados.</span>}</div>
+        {query && <p className="opportunity-results-summary" aria-live="polite">La búsqueda solo filtra los resultados cargados y no modifica los estados.</p>}
         {canManage && <div className="opportunity-bulk-toolbar" aria-label="Acciones masivas">
           <label><input type="checkbox" checked={visibleItems.length > 0 && visibleItems.slice(0, 100).every(item => selectedCodes.includes(item.codigo_externo))} onChange={event => setSelectedCodes(event.target.checked ? [...new Set([...selectedCodes, ...visibleItems.slice(0, 100).map(item => item.codigo_externo)])].slice(0, 100) : selectedCodes.filter(code => !visibleItems.slice(0, 100).some(item => item.codigo_externo === code)))}/> Seleccionar visibles, máx. 100 ({selectedCodes.filter(code => visibleItems.some(item => item.codigo_externo === code)).length})</label>
           <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('read')}>Marcar leídas</button>
