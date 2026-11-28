@@ -255,11 +255,11 @@ export function OpportunityInbox({
     </div>
 
     <div className="opportunity-results-toolbar">
+      {!loading && !error && <span className="opportunity-result-count">Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>}
       <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
         <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutDashboard size={16}/>Tablero</button>
         <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Lista</button>
       </div>
-      {!loading && !error && <span className="opportunity-result-count">Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>}
     </div>
 
     {loading ? <div role="status" aria-live="polite" className="opportunity-state opportunity-state-loading"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>

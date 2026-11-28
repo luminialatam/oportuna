@@ -15,6 +15,8 @@ import {
   Trash2,
   ThumbsDown,
   X,
+  LayoutDashboard,
+  List,
 } from 'lucide-react';
 
 type Profile = {
@@ -1013,6 +1015,7 @@ export function CompanyOpportunities({
   const [reloadKey, setReloadKey] = useState(0);
   const [dismissingCode, setDismissingCode] = useState('');
   const [actionNotice, setActionNotice] = useState('');
+  const [summaryView, setSummaryView] = useState<'list' | 'board'>('list');
 
   const dismissMatch = async (code: string) => {
     setDismissingCode(code);
@@ -1154,7 +1157,15 @@ export function CompanyOpportunities({
             <div><span>Cierran en 14 días</span><b>{Number(data.closingSoon || 0).toLocaleString('es-CL')}</b></div>
           </div>
           {data.items?.length ? (
-            summaryCards ? <div className="summary-recommended-cards">
+            <>
+            {summaryCards && <div className="summary-recommended-toolbar">
+              <span>Mostrando {Math.min(visibleCount, data.items.length)} de {data.total} oportunidades</span>
+              <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades recomendadas">
+                <button type="button" aria-pressed={summaryView === 'board'} onClick={() => setSummaryView('board')}><LayoutDashboard size={16}/>Tablero</button>
+                <button type="button" aria-pressed={summaryView === 'list'} onClick={() => setSummaryView('list')}><List size={16}/>Lista</button>
+              </div>
+            </div>}
+            {summaryCards && summaryView === 'board' ? <div className="summary-recommended-cards">
               {visibleMatches.map((item: any) => {
                 const code = String(item.codigo_externo ?? '').toUpperCase();
                 const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil'
@@ -1239,7 +1250,8 @@ export function CompanyOpportunities({
                   })}
                 </tbody>)}
               </table>
-            </div>
+            </div>}
+            </>
           ) : (
             <div className="summary-match-empty py-8 text-center text-xs text-[#5D6472]">
               No se encontró evidencia suficiente en las {Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes evaluadas del índice local. Esto no significa que no existan licitaciones nuevas en Mercado Público: Leasy no consulta el portal en tiempo real; revisa la fecha de última sincronización del índice local arriba.
