@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowRight, Check, Circle, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
+import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
 
 type Filter = 'recommended' | 'unread' | 'discarded';
 type Item = {
@@ -82,6 +82,7 @@ export function OpportunityInbox({
   canManage?: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>('recommended');
+  const [view, setView] = useState<'list' | 'board'>('list');
   const [items, setItems] = useState<Item[]>([]);
   const [counts, setCounts] = useState<Counts>(initialCounts);
   const [configured, setConfigured] = useState(true);
@@ -253,6 +254,11 @@ export function OpportunityInbox({
       </button>)}
     </div>
 
+    <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
+      <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutDashboard size={16}/>Tablero</button>
+      <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Lista</button>
+    </div>
+
     {loading ? <div role="status" aria-live="polite" className="opportunity-state opportunity-state-loading"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>
       : error ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>No pudimos cargar las oportunidades</b><span>{error}</span><button type="button" onClick={() => void load()}>Reintentar</button></div>
       : !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Leasy podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
@@ -270,7 +276,7 @@ export function OpportunityInbox({
           {bulkError && <span role="alert">{bulkError}</span>}
           {bulkReport && <span role="status">Resultado: {bulkReport.filter(row => row.ok).length} correctas y {bulkReport.filter(row => !row.ok).length} con error.{bulkReport.filter(row => !row.ok).map(row => <small key={row.code} className="block">{row.code}: {row.error}</small>)}</span>}
         </div>}
-        <div className="opportunity-card-grid">
+        {view === 'board' ? <div className="opportunity-card-grid">
           {visibleItems.map(item => {
             const isUnread = !item.readAt;
             const isNew = isUnread && isRecentlyRecommended(item.firstRecommendedAt);
@@ -316,7 +322,15 @@ export function OpportunityInbox({
               </div>
             </article>;
           })}
-        </div>
+        </div> : <div className="opportunity-list-view">
+          {visibleItems.map(item => <article className="opportunity-list-row" key={item.codigo_externo}>
+            {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
+            <div className="opportunity-list-main"><b>{item.nombre || 'Nombre no informado'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small></div>
+            <span className="opportunity-match-badge">{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
+            <span className="opportunity-list-close">{chileDate(item.fecha_cierre)}</span>
+            <div className="opportunity-list-actions"><button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt)}>{item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar'}</button><button type="button" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14}/></button></div>
+          </article>)}
+        </div>}
       </>}
   </section>;
 }
