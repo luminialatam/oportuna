@@ -1805,24 +1805,6 @@ function App() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E1E4EA] shadow-sm">
-                  <button
-                    onClick={() => setSearchView('board')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      searchView === 'board' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
-                    }`}
-                  >
-                    <><LayoutDashboard size={16} /> Tablero</>
-                  </button>
-                  <button
-                    onClick={() => setSearchView('list')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      searchView === 'list' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
-                    }`}
-                  >
-                    <><List size={16} /> Lista</>
-                  </button>
-                </div>
               </div>
 
               {/* Search and filters */}
@@ -2011,17 +1993,16 @@ function App() {
                 </div>
               </div>
 
-              {/* Search Results Summary */}
-              {searchResults && (
-                <div className="flex items-center justify-between text-xs text-[#5D6472]">
-                  <span>
-                    Encontradas <b>{searchResults.total.toLocaleString('es-CL')}</b> licitaciones reales (Página {page})
-                  </span>
-                  <span className="text-[11px] text-[#8A92A6]">
-                    Relevancia calculada con base en catálogo e inferencia contextual
-                  </span>
+              <div className="search-results-toolbar">
+                <div className="search-view-toggle" role="group" aria-label="Vista de resultados">
+                  <button type="button" aria-pressed={searchView === 'board'} onClick={() => setSearchView('board')}><LayoutDashboard size={16} /> Tablero</button>
+                  <button type="button" aria-pressed={searchView === 'list'} onClick={() => setSearchView('list')}><List size={16} /> Lista</button>
                 </div>
-              )}
+                {searchResults && <div className="search-results-summary">
+                  <span>Encontradas <b>{searchResults.total.toLocaleString('es-CL')}</b> licitaciones (página {page})</span>
+                  <span>Relevancia calculada con base en catálogo e inferencia contextual</span>
+                </div>}
+              </div>
 
               {/* Search Results View */}
               {searchLoading ? (
@@ -2190,22 +2171,6 @@ function App() {
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {section === 'Oportunidades' && (
-            <div className="space-y-6">
-              <header>
-                <h1 className="text-2xl sm:text-3xl font-bold text-[#171A24] tracking-tight">Oportunidades</h1>
-                <p className="text-sm text-[#5D6472] mt-1">Revisa las licitaciones que coinciden con el catálogo de tu empresa.</p>
-              </header>
-              <CompanyOpportunities
-                key={auth.activeCompanyId}
-                csrfToken={auth.csrfToken}
-                board
-                onConfigure={() => goToSection('Mi empresa')}
-                onOpenListing={(code) => void openDetail(code)}
-              />
             </div>
           )}
 
