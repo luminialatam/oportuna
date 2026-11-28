@@ -1088,28 +1088,29 @@ export function CompanyOpportunities({
   ];
 
   return (
-    <section className={`summary-matches-panel bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-4${summaryCards ? ' is-summary-cards' : ''}`}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E1E4EA] pb-3">
+    <section className={`summary-matches-panel bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-4${summaryCards ? ' is-summary-cards recommendation-command-center' : ''}`}>
+      <div className={`recommendation-hero flex flex-col sm:flex-row sm:items-center justify-between gap-3${summaryCards ? '' : ' border-b border-[#E1E4EA] pb-3'}`}>
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          {summaryCards && <span className="recommendation-eyebrow">OPORTUNIDADES PARA TU EMPRESA</span>}
+          <div className="recommendation-title-row">
             <h3 className="font-bold text-sm text-[#171A24] flex items-center gap-2">
               <Sparkles size={16} className="text-[#5636D9]" />
               {summaryCards ? 'Oportunidades recomendadas hoy' : 'Mejores coincidencias para tu empresa'}
             </h3>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f0edff] text-[#5636D9] whitespace-nowrap">
-              Match personalizado
-            </span>
+            <span className="recommendation-match-badge">Match personalizado</span>
           </div>
-          <p className="text-xs text-[#5D6472] mt-0.5">
-            Leasy.cl cruza las licitaciones activas del índice local con tus productos y palabras clave comerciales. El puntaje de 0 a 100 mide evidencia textual; no predice una adjudicación.
+          <p className="recommendation-description">
+            {summaryCards
+              ? 'Encuentra procesos que conectan con tus productos y palabras clave. El puntaje refleja evidencia textual, no probabilidad de adjudicación.'
+              : 'Leasy.cl cruza las licitaciones activas del índice local con tus productos y palabras clave comerciales. El puntaje de 0 a 100 mide evidencia textual; no predice una adjudicación.'}
           </p>
         </div>
-        <div className="flex items-center gap-4 shrink-0">
-          <button onClick={onConfigure} className="text-xs font-semibold text-[#5636D9] hover:underline self-start sm:self-auto">
+        <div className="recommendation-header-actions flex items-center gap-4 shrink-0">
+          <button onClick={onConfigure} className="recommendation-configure-link text-xs font-semibold text-[#5636D9] hover:underline self-start sm:self-auto">
             Configurar catálogo
           </button>
           {onViewAll && (
-            <button onClick={onViewAll} className="text-xs font-semibold text-[#5636D9] hover:underline inline-flex items-center gap-1">
+            <button onClick={onViewAll} className="recommendation-view-all text-xs font-semibold text-[#5636D9] hover:underline inline-flex items-center gap-1">
               {viewAllLabel} <Search size={13} />
             </button>
           )}
@@ -1141,14 +1142,19 @@ export function CompanyOpportunities({
         </div>
       ) : (
         <>
-          <p className="text-xs text-[#5D6472]">
+          <p className={`text-xs text-[#5D6472]${summaryCards ? ' recommendation-scope' : ''}`}>
             {data.matchingBasis === 'profile_keywords'
               ? `Coincidencia automática usando ${Number(data.profileKeywordCount || 0)} palabras clave guardadas en Mi empresa. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`
               : `Coincidencia automática usando los productos activos de tu catálogo y el perfil comercial. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`}
           </p>
-          <p className="text-xs text-[#5D6472]">El índice local contiene {Number(data.indexStatus?.totalListings || 0).toLocaleString('es-CL')} licitaciones. {Number(data.indexStatus?.discardedListings || 0).toLocaleString('es-CL')} descartadas de Seguimiento se excluyen. {lastSyncAt ? `Última sincronización completada: ${new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(lastSyncAt))}${syncAgeHours !== null ? ` (hace ${syncAgeHours} h)` : ''}.` : 'No hay una sincronización completada registrada.'} Esta búsqueda solo consulta el índice local; las licitaciones publicadas en Mercado Público desde esa sincronización no aparecen hasta que se sincronicen. El sincronizador diario está programado para las 08:00 de Chile; una actualización fuera de horario debe solicitarse a la administración de plataforma.</p>
-          {dailySyncOverdue && <p role="status" className="company-sync-notice">No se registra una sincronización completada desde las 08:00 de hoy en Chile. Revisa el estado del sincronizador en Configuración; la ejecución diaria puede estar pendiente o haber fallado. Una persona administradora de plataforma puede iniciar un trabajo desde el servidor.</p>}
-          {data.matchingBasis === 'profile_keywords' && Number(data.activeProductCount ?? 0) === 0 && <p className="rounded-lg border border-[#E1E4EA] bg-[#F8F9FA] px-3 py-2 text-xs text-[#5D6472]">La empresa no tiene productos o servicios activos en el catálogo. Se usan las palabras clave del perfil como respaldo; para evitar coincidencias por una palabra suelta, se exige que todos los términos comerciales de cada frase aparezcan en la ficha, aunque estén repartidos entre título, descripción y partidas. Agregar productos activos permite precisar mejor el match.</p>}
+          <div className={`recommendation-index-note${summaryCards ? ' is-prominent' : ''}`}>
+            <span className="recommendation-index-number">{Number(data.indexStatus?.totalListings || 0).toLocaleString('es-CL')}</span>
+            <span className="recommendation-index-copy">fichas en el índice local · {Number(data.indexStatus?.discardedListings || 0).toLocaleString('es-CL')} descartadas excluidas</span>
+            <span className="recommendation-sync-copy">{lastSyncAt ? `Última actualización: ${new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(lastSyncAt))}${syncAgeHours !== null ? ` · hace ${syncAgeHours} h` : ''}` : 'Sin actualización registrada'} · Se actualiza diariamente a las 08:00 (Chile).</span>
+            <span className="recommendation-local-only">La búsqueda usa este índice; publicaciones posteriores aparecerán después de sincronizar.</span>
+          </div>
+          {dailySyncOverdue && <div role="status" className="company-sync-notice"><b>La actualización de hoy aún no aparece</b><span>La sincronización diaria puede estar pendiente o haber fallado. Revisa su estado en Configuración.</span></div>}
+          {data.matchingBasis === 'profile_keywords' && Number(data.activeProductCount ?? 0) === 0 && <div className="recommendation-catalog-note"><div><b>Tu catálogo aún no tiene productos activos</b><span>Usamos las palabras clave de Mi empresa como respaldo. Para evitar coincidencias débiles, los términos de cada frase deben aparecer en la ficha, incluso si están repartidos entre título, descripción y partidas.</span></div><button type="button" onClick={onConfigure}>Completar catálogo <ArrowRight size={14}/></button></div>}
           <div className="summary-match-metrics grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 text-xs">
             <div><span>Coincidencias</span><b>{Number(data.total || 0).toLocaleString('es-CL')}</b></div>
             <div><span>Alta</span><b>{Number(data.high || 0).toLocaleString('es-CL')}</b></div>
