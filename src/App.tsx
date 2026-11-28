@@ -15,6 +15,7 @@ import {
   Filter,
   FlaskConical,
   LayoutDashboard,
+  List,
   LoaderCircle,
   LogOut,
   MailPlus,
@@ -772,7 +773,7 @@ function App() {
   const [modalityFilter, setModalityFilter] = useState('');
   const [closeAfterFilter, setCloseAfterFilter] = useState('');
   const [closeBeforeFilter, setCloseBeforeFilter] = useState('');
-  const [searchView, setSearchView] = useState<'table' | 'cards'>('table');
+  const [searchView, setSearchView] = useState<'list' | 'board'>('list');
   const [page, setPage] = useState(1);
   const [searchResults, setSearchResults] = useState<any>(null);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -1806,20 +1807,20 @@ function App() {
 
                 <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E1E4EA] shadow-sm">
                   <button
-                    onClick={() => setSearchView('table')}
+                    onClick={() => setSearchView('board')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      searchView === 'table' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
+                      searchView === 'board' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
                     }`}
                   >
-                    Tabla
+                    <><LayoutDashboard size={16} /> Tablero</>
                   </button>
                   <button
-                    onClick={() => setSearchView('cards')}
+                    onClick={() => setSearchView('list')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      searchView === 'cards' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
+                      searchView === 'list' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
                     }`}
                   >
-                    Tarjetas
+                    <><List size={16} /> Lista</>
                   </button>
                 </div>
               </div>
@@ -2040,7 +2041,7 @@ function App() {
                       : 'Prueba ajustando los términos o limpiando los filtros aplicados.'}
                   </p>
                 </div>
-              ) : searchView === 'table' ? (
+              ) : searchView === 'list' ? (
                 <div className="bg-white rounded-xl border border-[#E1E4EA] shadow-sm overflow-hidden">
                   <div className="search-results-table-wrap" role="region" aria-label="Resultados de búsqueda" tabIndex={0}>
                     <table className="search-results-table text-left text-xs">
