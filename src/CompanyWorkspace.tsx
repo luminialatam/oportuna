@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { companyWebsiteSeedFamilies, countUniqueCompanyTerms, getCompanySeedBulkActionLabel, getCompanySeedGroupSelection, getCompanySeedGroupSummary, mergeCompanyTerms, normalizeCompanyTerm, toggleCompanySeedGroupSelection } from './companyWebsiteSeeds';
 import {
+  ArrowRight,
   Building2,
   ArrowUpRight,
   ChevronDown,
@@ -21,6 +22,8 @@ import {
   Trash2,
   ThumbsDown,
   X,
+  LayoutDashboard,
+  List,
 } from 'lucide-react';
 
 type Profile = {
@@ -1103,6 +1106,14 @@ function MatchLoadingSkeleton() {
   );
 }
 
+function santiagoDateParts(value: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+  }).formatToParts(value);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) };
+}
+
 export function CompanyOpportunities({
   onConfigure,
   onOpenListing,
@@ -1110,6 +1121,8 @@ export function CompanyOpportunities({
   actionLabel = 'Ver ficha',
   viewAllLabel = 'Ver oportunidades',
   board = false,
+  summaryCards = false,
+  onDataLoaded,
   csrfToken,
 }: {
   onConfigure: () => void;
@@ -1118,6 +1131,8 @@ export function CompanyOpportunities({
   actionLabel?: string;
   viewAllLabel?: string;
   board?: boolean;
+  summaryCards?: boolean;
+  onDataLoaded?: (data: any) => void;
   csrfToken: string;
 }) {
   const [data, setData] = useState<any>(null);
@@ -1128,6 +1143,7 @@ export function CompanyOpportunities({
   const [reloadKey, setReloadKey] = useState(0);
   const [dismissingCode, setDismissingCode] = useState('');
   const [actionNotice, setActionNotice] = useState('');
+  const [summaryView, setSummaryView] = useState<'list' | 'board'>('list');
 
   const dismissMatch = async (code: string) => {
     setDismissingCode(code);
@@ -1159,16 +1175,20 @@ export function CompanyOpportunities({
       .then((val) => {
         if (live) {
           setData(val);
+          onDataLoaded?.(val);
           setVisibleCount(board ? 30 : 6);
         }
       })
       .catch((e) => {
         if (!live) return;
+        const message = e instanceof RequestError && e.diagnosticCode === 'INTERNAL'
+          ? 'Se produjo un problema temporal al consultar las oportunidades.'
+          : e instanceof Error ? e.message : 'No se pudieron cargar las oportunidades. Puedes volver a intentarlo.';
         setError(e?.name === 'AbortError'
           ? 'La búsqueda está tardando más de lo esperado. Puedes volver a intentarlo.'
-          : e instanceof Error ? e.message : 'No se pudieron cargar las oportunidades. Puedes volver a intentarlo.');
-        if (e instanceof RequestError && (e.requestId || e.diagnosticCode)) {
-          setErrorReference([e.requestId && `Referencia ${e.requestId}`, e.diagnosticCode && `código ${e.diagnosticCode}`].filter(Boolean).join(' · '));
+          : message);
+        if (e instanceof RequestError && e.requestId) {
+          setErrorReference(e.requestId);
         }
       })
       .finally(() => {
@@ -1180,31 +1200,45 @@ export function CompanyOpportunities({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [board, reloadKey]);
+  }, [board, onDataLoaded, reloadKey]);
+
+  const lastSyncAt = data?.indexStatus?.lastSuccessfulSyncAt;
+  const syncTimestamp = lastSyncAt ? new Date(lastSyncAt).getTime() : Number.NaN;
+  const syncAgeHours = Number.isFinite(syncTimestamp) ? Math.max(0, Math.floor((Date.now() - syncTimestamp) / 3_600_000)) : null;
+  const todaySantiago = santiagoDateParts(new Date());
+  const lastSyncSantiago = Number.isFinite(syncTimestamp) ? santiagoDateParts(new Date(syncTimestamp)) : null;
+  const dailySyncOverdue = todaySantiago.hour >= 8 && (!lastSyncSantiago || lastSyncSantiago.date !== todaySantiago.date || lastSyncSantiago.hour < 8);
+  const visibleMatches = (data?.items ?? []).slice(0, visibleCount);
+  const relevanceGroups = [
+    { level: 'high', label: 'Alta relevancia', items: visibleMatches.filter((item: any) => item.level === 'high') },
+    { level: 'medium', label: 'Media relevancia', items: visibleMatches.filter((item: any) => item.level === 'medium') },
+    { level: 'exploratory', label: 'Exploratorias · evidencia parcial o indirecta', items: visibleMatches.filter((item: any) => item.level === 'exploratory') },
+  ];
 
   return (
-    <section className="summary-matches-panel bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E1E4EA] pb-3">
+    <section className={`summary-matches-panel bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-4${summaryCards ? ' is-summary-cards recommendation-command-center' : ''}`}>
+      <div className={`recommendation-hero flex flex-col sm:flex-row sm:items-center justify-between gap-3${summaryCards ? '' : ' border-b border-[#E1E4EA] pb-3'}`}>
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          {summaryCards && <span className="recommendation-eyebrow">OPORTUNIDADES PARA TU EMPRESA</span>}
+          <div className="recommendation-title-row">
             <h3 className="font-bold text-sm text-[#171A24] flex items-center gap-2">
               <Sparkles size={16} className="text-[#5636D9]" />
-              Mejores coincidencias para tu empresa
+              {summaryCards ? 'Oportunidades recomendadas hoy' : 'Mejores coincidencias para tu empresa'}
             </h3>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f0edff] text-[#5636D9] whitespace-nowrap">
-              Match personalizado
-            </span>
+            <span className="recommendation-match-badge">Match personalizado</span>
           </div>
-          <p className="text-xs text-[#5D6472] mt-0.5">
-            Oportuna cruza las licitaciones activas del índice local con tus productos y palabras clave comerciales. El puntaje de 0 a 100 mide evidencia textual; no predice una adjudicación.
+          <p className="recommendation-description">
+            {summaryCards
+              ? 'Encuentra procesos que conectan con tus productos y palabras clave. El puntaje refleja evidencia textual, no probabilidad de adjudicación.'
+              : 'Leasy.cl cruza las licitaciones activas del índice local con tus productos y palabras clave comerciales. El puntaje de 0 a 100 mide evidencia textual; no predice una adjudicación.'}
           </p>
         </div>
-        <div className="flex items-center gap-4 shrink-0">
-          <button onClick={onConfigure} className="text-xs font-semibold text-[#5636D9] hover:underline self-start sm:self-auto">
+        <div className="recommendation-header-actions flex items-center gap-4 shrink-0">
+          <button onClick={onConfigure} className="recommendation-configure-link text-xs font-semibold text-[#5636D9] hover:underline self-start sm:self-auto">
             Configurar catálogo
           </button>
           {onViewAll && (
-            <button onClick={onViewAll} className="text-xs font-semibold text-[#5636D9] hover:underline inline-flex items-center gap-1">
+            <button onClick={onViewAll} className="recommendation-view-all text-xs font-semibold text-[#5636D9] hover:underline inline-flex items-center gap-1">
               {viewAllLabel} <Search size={13} />
             </button>
           )}
@@ -1215,13 +1249,13 @@ export function CompanyOpportunities({
       {loading ? (
         <MatchLoadingSkeleton />
       ) : error ? (
-        <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+        <div role="alert" className="company-match-error">
           <div className="space-y-1">
-            <p className="font-semibold">No se pudieron calcular las coincidencias.</p>
-            <p>{error} Las demás secciones de Oportuna siguen disponibles.</p>
-            {errorReference && <p className="font-mono text-[11px] text-amber-800">{errorReference}</p>}
+            <p className="company-match-error-title">No pudimos cargar las coincidencias.</p>
+            <p>{error} El resto de Leasy sigue disponible.</p>
+            {errorReference && <p className="company-match-error-reference">Folio para soporte: {errorReference}</p>}
           </div>
-          <button onClick={() => setReloadKey((key) => key + 1)} className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-2 font-semibold text-[#5636D9] hover:bg-[#f0edff]">Reintentar</button>
+          <button onClick={() => setReloadKey((key) => key + 1)} className="company-match-retry">Intentar de nuevo</button>
         </div>
       ) : !data?.configured ? (
         <div className="summary-match-empty py-8 text-center text-xs text-[#5D6472] space-y-2">
@@ -1236,12 +1270,19 @@ export function CompanyOpportunities({
         </div>
       ) : (
         <>
-          <p className="text-xs text-[#5D6472]">
+          <p className={`text-xs text-[#5D6472]${summaryCards ? ' recommendation-scope' : ''}`}>
             {data.matchingBasis === 'profile_keywords'
               ? `Coincidencia automática usando ${Number(data.profileKeywordCount || 0)} palabras clave guardadas en Mi empresa. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`
               : `Coincidencia automática usando los productos activos de tu catálogo y el perfil comercial. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`}
           </p>
-          <p className="text-xs text-[#5D6472]">El índice local contiene {Number(data.indexStatus?.totalListings || 0).toLocaleString('es-CL')} licitaciones. {Number(data.indexStatus?.discardedListings || 0).toLocaleString('es-CL')} descartadas de Seguimiento se excluyen. {data.indexStatus?.lastSuccessfulSyncAt ? `Última sincronización completada: ${new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(data.indexStatus.lastSuccessfulSyncAt))}.` : 'No hay una sincronización completada registrada.'} Esta búsqueda solo consulta el índice local; las licitaciones publicadas en Mercado Público desde esa sincronización no aparecen hasta que se sincronicen.</p>
+          <div className={`recommendation-index-note${summaryCards ? ' is-prominent' : ''}`}>
+            <span className="recommendation-index-number">{Number(data.indexStatus?.totalListings || 0).toLocaleString('es-CL')}</span>
+            <span className="recommendation-index-copy">fichas en el índice local · {Number(data.indexStatus?.discardedListings || 0).toLocaleString('es-CL')} descartadas excluidas</span>
+            <span className="recommendation-sync-copy">{lastSyncAt ? `Última actualización: ${new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(lastSyncAt))}${syncAgeHours !== null ? ` · hace ${syncAgeHours} h` : ''}` : 'Sin actualización registrada'} · Se actualiza diariamente a las 08:00 (Chile).</span>
+            <span className="recommendation-local-only">La búsqueda usa este índice; publicaciones posteriores aparecerán después de sincronizar.</span>
+          </div>
+          {dailySyncOverdue && <div role="status" className="company-sync-notice"><b>La actualización de hoy aún no aparece</b><span>La sincronización diaria puede estar pendiente o haber fallado. Revisa su estado en Configuración.</span></div>}
+          {data.matchingBasis === 'profile_keywords' && Number(data.activeProductCount ?? 0) === 0 && <div className="recommendation-catalog-note"><div><b>Tu catálogo aún no tiene productos activos</b><span>Usamos las palabras clave de Mi empresa como respaldo. Para evitar coincidencias débiles, los términos de cada frase deben aparecer en la ficha, incluso si están repartidos entre título, descripción y partidas.</span></div><button type="button" onClick={onConfigure}>Completar catálogo <ArrowRight size={14}/></button></div>}
           <div className="summary-match-metrics grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 text-xs">
             <div><span>Coincidencias</span><b>{Number(data.total || 0).toLocaleString('es-CL')}</b></div>
             <div><span>Alta</span><b>{Number(data.high || 0).toLocaleString('es-CL')}</b></div>
@@ -1250,11 +1291,47 @@ export function CompanyOpportunities({
             <div><span>Cierran en 14 días</span><b>{Number(data.closingSoon || 0).toLocaleString('es-CL')}</b></div>
           </div>
           {data.items?.length ? (
-            <div className="summary-matches-table-wrap">
+            <>
+            {summaryCards && <div className="summary-recommended-toolbar">
+              <span>Mostrando {Math.min(visibleCount, data.items.length)} de {data.total} oportunidades</span>
+              <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades recomendadas">
+                <button type="button" aria-pressed={summaryView === 'board'} onClick={() => setSummaryView('board')}><LayoutDashboard size={16}/>Tablero</button>
+                <button type="button" aria-pressed={summaryView === 'list'} onClick={() => setSummaryView('list')}><List size={16}/>Lista</button>
+              </div>
+            </div>}
+            {summaryCards && summaryView === 'board' ? <div className="summary-recommended-cards">
+              {visibleMatches.map((item: any) => {
+                const code = String(item.codigo_externo ?? '').toUpperCase();
+                const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil'
+                  : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco'
+                    : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Modalidad no informada';
+                const closing = item.fecha_cierre ? new Date(item.fecha_cierre) : null;
+                const closingLabel = closing && Number.isFinite(closing.getTime())
+                  ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(closing)
+                  : 'Sin fecha informada';
+                const amount = item.monto_estimado == null || item.monto_estimado === '' ? 'Monto no informado'
+                  : new Intl.NumberFormat('es-CL', { style: 'currency', currency: item.moneda || 'CLP', maximumFractionDigits: 0 }).format(Number(item.monto_estimado));
+                const score = Math.max(0, Math.min(100, Number(item.score || 0)));
+                return <article className="summary-recommended-card" key={item.codigo_externo}>
+                  <div className="summary-recommended-card-top"><span className="summary-modality-pill">{modality}</span><span className={`summary-match-level level-${item.level || 'exploratory'}`}>{item.level === 'high' ? 'Alta' : item.level === 'medium' ? 'Media' : 'Exploratoria'}</span></div>
+                  <button type="button" className="summary-recommended-title" onClick={() => onOpenListing?.(item.codigo_externo)}>{item.nombre || 'Nombre no disponible'}</button>
+                  <p className="summary-recommended-code">{item.codigo_externo}</p>
+                  <p className="summary-recommended-buyer">{item.organismo || 'Organismo comprador no informado'}</p>
+                  <div className="summary-recommended-facts"><span><small>CIERRE</small><b>{closingLabel}</b></span><span><small>MONTO ESTIMADO</small><b>{amount}</b></span></div>
+                  <div className="summary-recommended-score"><div><span>Compatibilidad por evidencia</span><b>{score} pts</b></div><span className="summary-recommended-score-track"><i style={{ width: `${score}%` }} /></span></div>
+                  {item.evidence?.length > 0 && <p className="summary-recommended-evidence">Coincide con {item.productName || 'tu perfil'}: “{item.evidence[0].text}”</p>}
+                  <div className="summary-recommended-actions">
+                    <button type="button" className="summary-recommended-follow" disabled={Boolean(dismissingCode)} onClick={() => void dismissMatch(item.codigo_externo)} title="Descartar esta coincidencia">{dismissingCode === item.codigo_externo ? 'Actualizando…' : 'Descartar'}</button>
+                    <button type="button" className="summary-recommended-open" onClick={() => onOpenListing?.(item.codigo_externo)}>{actionLabel} <ArrowRight size={14}/></button>
+                  </div>
+                </article>;
+              })}
+            </div> : <div className="summary-matches-table-wrap">
               <table className="summary-matches-table">
-                <thead><tr><th>Licitación</th><th>Comprador</th><th>Cierre</th><th>Monto estimado</th><th>Evidencia</th><th>Acción</th></tr></thead>
-                <tbody>
-                  {data.items.slice(0, visibleCount).map((item: any) => {
+                <thead><tr><th>Licitación y texto de respaldo</th><th>Comprador</th><th>Cierre</th><th>Monto estimado</th><th>Puntaje</th><th>Acción</th></tr></thead>
+                {relevanceGroups.map((group) => group.items.length > 0 && <tbody key={group.level}>
+                  <tr className="summary-match-group"><th scope="rowgroup" colSpan={6}>{group.label} <span>({group.items.length})</span></th></tr>
+                  {group.items.map((item: any) => {
                     const closing = item.fecha_cierre ? new Date(item.fecha_cierre) : null;
                     const closingLabel = closing && Number.isFinite(closing.getTime())
                       ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(closing)
@@ -1267,11 +1344,14 @@ export function CompanyOpportunities({
                         <td>
                           <b className="summary-match-title">{item.nombre || 'Nombre no disponible'}</b>
                           <small>{item.codigo_externo}{item.productName ? ` · Coincide con ${item.productName}` : ''}</small>
+                          {item.evidence?.length > 0 && <ul className="summary-match-evidence" aria-label="Texto que respalda la coincidencia">{item.evidence.map((entry: any) => <li key={entry.source}><b>{entry.source}:</b> “{entry.text}”</li>)}</ul>}
                         </td>
                         <td><span className="summary-match-buyer">{item.organismo || 'No informado'}</span></td>
                         <td className="summary-match-nowrap">{closingLabel}</td>
                         <td className="summary-match-amount">{amount}</td>
-                        <td><span className="summary-match-score" title="Puntaje de evidencia textual; no es porcentaje ni probabilidad de adjudicación">{Number(item.score || 0)} pts</span></td>
+                        <td>
+                          <span className="summary-match-score" title="Puntaje de evidencia textual; no es porcentaje ni probabilidad de adjudicación">{Number(item.score || 0)} pts</span>
+                        </td>
                         <td>
                           <div className="summary-match-actions">
                             {onOpenListing ? (
@@ -1302,12 +1382,13 @@ export function CompanyOpportunities({
                       </tr>
                     );
                   })}
-                </tbody>
+                </tbody>)}
               </table>
-            </div>
+            </div>}
+            </>
           ) : (
             <div className="summary-match-empty py-8 text-center text-xs text-[#5D6472]">
-              No se encontró evidencia suficiente en las {Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes evaluadas del índice local. Esto no significa que no existan licitaciones nuevas en Mercado Público: Oportuna no consulta el portal en tiempo real; revisa la fecha de última sincronización del índice local arriba.
+              No se encontró evidencia suficiente en las {Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes evaluadas del índice local. Esto no significa que no existan licitaciones nuevas en Mercado Público: Leasy no consulta el portal en tiempo real; revisa la fecha de última sincronización del índice local arriba.
             </div>
           )}
           {data.items?.length > 0 && <p className="text-xs text-[#5D6472]">{board ? 'Primero aparecen las coincidencias con evidencia más directa; las basadas en términos relacionados quedan al final. ' : ''}Mostrando {Math.min(visibleCount, data.items.length)} de {data.total} oportunidades.</p>}

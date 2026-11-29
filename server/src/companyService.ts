@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { formatChileanRut, normalizeChileanRut } from './chileanRut.js';
-import { classifyCommercialIntent, commercialIntentMatchesOffer, commercialOfferTypeList, commercialOfferTypeLabels, commercialTerms, commercialTermVariants, hasCatalogDomainConflict, hasProfileKeywordEvidence, isKnownProductPlaceName, matchesCommercialExclusion, normalizeCommercialText, scoreCatalogMatch } from './commercialMatching.js';
+import { classifyCommercialIntent, commercialIntentMatchesOffer, commercialOfferTypeList, commercialOfferTypeLabels, commercialTerms, commercialTermVariants, extractCommercialEvidence, hasCatalogDomainConflict, hasProfileKeywordEvidence, isKnownProductPlaceName, matchesCommercialExclusion, normalizeCommercialText, scoreCatalogMatch } from './commercialMatching.js';
 
 type ProfileInput = {
   nombreComercial: string | null; razonSocial: string | null; rut: string | null;
@@ -17,6 +17,7 @@ type ProductInput = {
 };
 type CacheValue = { expires: number; value: any };
 const matchCache = new Map<string, CacheValue>();
+const matchInFlight = new Map<string, Promise<any>>();
 const GENERIC = new Set('servicio servicios equipo equipos equipamiento industrial industriales comercial comerciales producto productos suministro suministros compra compras adquisicion adquisiciones varios varias gestion integral general publico publica chile empresa licitacion licitaciones'.split(' '));
 const STOP = new Set('de del la el los las un una unos unas en y o por para con a al como sus que'.split(' '));
 const cleanList = (value: unknown): string[] => {
@@ -209,7 +210,7 @@ export async function suggestCommercialTerms(input: { nombre: string; categoria:
   return { configured: true, provider: 'groq' as const, directSynonyms: valid(parsed.directSynonyms), relatedTerms: valid(parsed.relatedTerms), applications: valid(parsed.applications) };
 }
 
-const MATCH_BATCH_SIZE = 250;
+const MATCH_BATCH_SIZE = 1000;
 const MATCH_MAX_DURATION_MS = 30_000;
 const MATCH_BOARD_LIMIT = 30;
 
@@ -237,7 +238,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const matchingBasis = productRows.length ? 'catalog' : 'profile_keywords';
   const profileKeywordCount = jsonList(profile?.palabras_clave).length;
   const indexStatus = { totalListings: Number(indexRows[0]?.total ?? 0), discardedListings: Number(discardedRows[0]?.total ?? 0), lastSuccessfulSyncAt: syncRows[0]?.finishedAt ?? null, lastSuccessfulSyncDate: syncRows[0]?.checkedDate ?? null };
-  const empty = { configured: products.length > 0, matchingBasis, profileKeywordCount, total: 0, high: 0, medium: 0, exploratory: 0, closingSoon: 0, candidatesEvaluated: 0, evaluation: { evaluatedListings: 0, batches: 0, queryCount, durationMs: Date.now() - startedAt, batchSize: MATCH_BATCH_SIZE, peakHeapDeltaBytes: 0 }, coverage: { indexed: 0, limited: 0 }, indexStatus, items: [], disclaimer: 'La relevancia comercial se basa en el catálogo o las palabras clave del perfil y los datos indexados. No confirma elegibilidad; revisa las bases oficiales.' };
+  const empty = { configured: products.length > 0, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total: 0, high: 0, medium: 0, exploratory: 0, closingSoon: 0, candidatesEvaluated: 0, evaluation: { evaluatedListings: 0, batches: 0, queryCount, durationMs: Date.now() - startedAt, batchSize: MATCH_BATCH_SIZE, peakHeapDeltaBytes: 0 }, coverage: { indexed: 0, limited: 0 }, indexStatus, items: [], disclaimer: 'La relevancia comercial se basa en el catálogo o las palabras clave del perfil y los datos indexados. No confirma elegibilidad; revisa las bases oficiales.' };
   if (!products.length) return empty;
   const profileTerms = [...new Set([...terms(String(profile?.actividad ?? '')), ...jsonList(profile?.rubros).flatMap(terms), ...jsonList(profile?.palabras_clave).flatMap(terms)])];
   for (const product of products) product.profileTerms = profileTerms;
@@ -247,11 +248,22 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const keywords = [...new Set([...nameKeywords, ...products.flatMap(product => [...terms(product.nombre), ...terms(product.categoria ?? ''), ...product.palabrasClave.flatMap(terms), ...product.sinonimos.flatMap(terms), ...product.terminosRelacionados.flatMap(terms), ...product.aplicaciones.flatMap(terms)]), ...profileTerms].flatMap(commercialTermVariants))];
   if (!keywords.length) return empty;
   const evaluationLimit = options.evaluationLimit == null ? null : Math.max(1, Math.min(800, Math.trunc(options.evaluationLimit) || 800));
-  const key = createHash('sha256').update(JSON.stringify({ companyId, products, profileUpdated: profile?.updated_at, preferenceUpdated: preference?.updated_at, listingVersion: listingVersion[0]?.version, trackingVersion: trackingVersion[0]?.version, states, regions, board: Boolean(options.board), includeAllItems: Boolean(options.includeAllItems), evaluationLimit, commercialClassification: options.commercialClassification !== false })).digest('hex');
+  // Both the board and the inbox consume the same full scored result. Keep
+  // presentation options out of the computation key so parallel requests share it.
+  const key = createHash('sha256').update(JSON.stringify({ companyId, products, profileUpdated: profile?.updated_at, preferenceUpdated: preference?.updated_at, listingVersion: listingVersion[0]?.version, trackingVersion: trackingVersion[0]?.version, states, regions, evaluationLimit, commercialClassification: options.commercialClassification !== false })).digest('hex');
   const visibleMatches = (result: CacheValue['value']) =>
     options.board || options.includeAllItems ? result : { ...result, items: result.items.slice(0, 6) };
   const cached = matchCache.get(key);
   if (cached && cached.expires > Date.now()) return visibleMatches(cached.value);
+  const activeMatch = matchInFlight.get(key);
+  if (activeMatch) return visibleMatches(await activeMatch);
+  let resolveMatch!: (value: any) => void;
+  let rejectMatch!: (reason: unknown) => void;
+  const sharedMatch = new Promise<any>((resolve, reject) => { resolveMatch = resolve; rejectMatch = reject; });
+  // Avoid an unhandled rejection when this was the only request for this key.
+  void sharedMatch.catch(() => undefined);
+  matchInFlight.set(key, sharedMatch);
+  try {
   const statusFilter = states.length ? states : [5];
   const filterValues: unknown[] = [...statusFilter];
   const filters = [`l.codigo_estado IN (${statusFilter.map(() => '?').join(',')})`, `(l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())`];
@@ -281,21 +293,34 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
         if (options.commercialClassification !== false && commercialIntentMatchesOffer(intent, product.tiposComerciales) === false) continue;
         if (product.source === 'profile' && !hasProfileKeywordEvidence(product.nombre, title, description, items)) continue;
         const score = scoreCatalogMatch(product, title, description, items); if (!score) continue;
-        if (!best || score.score > best.score) best = { ...score, productName: product.nombre, offerTypes: product.tiposComerciales };
+        if (!best || score.score > best.score) best = { ...score, productName: product.nombre, offerTypes: product.tiposComerciales, exclusionTermsChecked: globalExclusions.length + product.exclusiones.length };
       }
       if (!best) continue;
       const unclassifiedConfiguredOffer = options.commercialClassification !== false && best.offerTypes.length > 0 && intent.length === 0;
       if (unclassifiedConfiguredOffer) best.level = 'exploratory';
       if (!best || best.score < (best.level === 'exploratory' ? 30 : 25)) continue;
       const closeAt = row.fecha_cierre ? new Date(row.fecha_cierre) : null; const daysToClose = closeAt ? Math.ceil((closeAt.getTime() - Date.now()) / 86_400_000) : null;
-      const reasonTerms = [...new Set([...best.nameTerms, ...best.weakTerms, ...best.synonymHits, ...best.keywordHits])].slice(0, 4);
+      const reasonTerms = [...new Set([...best.nameTerms, ...best.weakTerms, ...best.categoryHits, ...best.synonymHits, ...best.keywordHits, ...best.relatedHits, ...best.applicationHits, ...best.profileHits])].slice(0, 10);
       const source = best.matchedSources?.join(', ') || 'texto de la ficha';
+      const evidenceTerms = [...new Set(reasonTerms.flatMap((value: string) => commercialTerms(value, true)))];
+      const evidence = extractCommercialEvidence(title, description, items, evidenceTerms);
       const matchReasons = [`Coincide con «${best.productName}» en ${source}${reasonTerms.length ? `: ${reasonTerms.join(', ')}.` : '.'}`];
       if (best.categoryHits.length) matchReasons.push(`Categoría del catálogo: ${best.categoryHits.join(', ')}.`);
       if (best.relatedHits.length) matchReasons.push(`Conceptos relacionados validados: ${best.relatedHits.join(', ')}.`);
       if (best.applicationHits.length) matchReasons.push(`Aplicación registrada: ${best.applicationHits.join(', ')}.`);
       if (best.profileHits.length) matchReasons.push(`Coincidencia con el perfil comercial: ${best.profileHits.join(', ')}.`);
       if (best.exactPhrase) matchReasons.push('Frase del catálogo encontrada como coincidencia directa.');
+      const preferredRegion = row.region ? jsonList(preference?.regiones).find(region => normalize(String(row.region)).includes(normalize(region))) ?? null : null;
+      if (preferredRegion) matchReasons.push(`La región informada coincide con la preferencia «${preferredRegion}»; es contexto geográfico y no aumenta el puntaje comercial.`);
+      if (row.organismo) matchReasons.push(`Organismo comprador informado: ${row.organismo}; se muestra como contexto y no aumenta el puntaje comercial.`);
+      const matchKind = best.exactPhrase ? 'exact_phrase' : best.level === 'exploratory' ? 'exploratory'
+        : best.categoryHits.length || best.relatedHits.length || best.applicationHits.length || best.profileHits.length ? 'catalog_context' : 'term_match';
+      const literalTerms = [...new Set(evidence.flatMap((entry: any) => entry.matchedTerms))];
+      const explanation = matchKind === 'exact_phrase'
+        ? `La frase «${best.productName}» aparece en ${source}. El puntaje resume evidencia textual y no es una probabilidad de adjudicación.`
+        : matchKind === 'exploratory'
+          ? `Hay señales parciales del catálogo (${literalTerms.length ? literalTerms.join(', ') : reasonTerms.join(', ')}) en ${source}, pero no una frase exacta. Revisa la ficha antes de considerarla compatible.`
+          : `Se encontraron términos del catálogo (${literalTerms.length ? literalTerms.join(', ') : reasonTerms.join(', ')}) en ${source}. El puntaje resume la cantidad y ubicación de esa evidencia; no es una probabilidad de adjudicación.`;
       if (intent.length) {
         const detected = [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))];
         matchReasons.push(`Tipo de contratación detectado: ${detected.join(', ')} (${[...new Set(intent.map(item => item.source))].join(', ')}).`);
@@ -306,10 +331,10 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       if (daysToClose != null && daysToClose >= 0 && daysToClose <= 14) closingSoon++;
       if (items.trim()) indexed++; else limited++;
       const evidenceStrength = best.exactPhrase ? 2 : best.nameTerms.length ? 1 : 0;
-      topResults.push({ codigo_externo: row.codigo_externo, nombre: title, codigo_estado: row.codigo_estado, fecha_cierre: row.fecha_cierre, fecha_publicacion: row.fecha_publicacion, organismo: row.organismo, monto_estimado: row.monto_estimado, moneda: row.moneda, region: row.region, score: best.score, level: best.level, evidenceStrength, productName: best.productName, contractingTypes: [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))], coverageStatus: items.trim() ? 'indexed' : 'limited', evidenceSources: best.matchedSources, matchReasons, daysToClose });
-      // Prioriza frase exacta y términos del nombre del producto. Las coincidencias
-      // basadas solo en términos relacionados siguen disponibles al final.
-      topResults.sort((a, b) => b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
+      topResults.push({ codigo_externo: row.codigo_externo, nombre: title, codigo_estado: row.codigo_estado, fecha_cierre: row.fecha_cierre, fecha_publicacion: row.fecha_publicacion, organismo: row.organismo, monto_estimado: row.monto_estimado, moneda: row.moneda, region: row.region, score: best.score, level: best.level, matchKind, explanation, matchedTerms: literalTerms, matchedCategories: best.categoryHits, matchedProfileTerms: best.profileHits, preferredRegion, exclusionsChecked: true, exclusionTermsChecked: best.exclusionTermsChecked, evidenceStrength, evidence, productName: best.productName, contractingTypes: [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))], coverageStatus: items.trim() ? 'indexed' : 'limited', evidenceSources: best.matchedSources, matchReasons, daysToClose });
+      // Agrupa primero relevancia alta, media y exploratoria, manteniendo la evidencia más directa arriba dentro de cada grupo.
+      const levelRank = (level: string) => level === 'high' ? 0 : level === 'medium' ? 1 : 2;
+      topResults.sort((a, b) => levelRank(a.level) - levelRank(b.level) || b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
       if (!options.board && !options.includeAllItems && topResults.length > MATCH_BOARD_LIMIT) topResults.pop();
     }
   };
@@ -352,11 +377,18 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
     }
   }
   const durationMs=Date.now()-startedAt;
-  const value = { configured: true, matchingBasis, profileKeywordCount, total, high, medium, exploratory, closingSoon, candidatesEvaluated: evaluatedListings, indexStatus,
+  const value = { configured: true, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total, high, medium, exploratory, closingSoon, candidatesEvaluated: evaluatedListings, indexStatus,
     evaluation: { evaluatedListings, batches, queryCount, durationMs, batchSize: MATCH_BATCH_SIZE, peakHeapDeltaBytes: Math.max(0,peakHeapUsed-initialHeap) },
     coverage: { indexed, limited }, items: topResults, disclaimer: 'Coincidencia estimada según evidencias del catálogo o las palabras clave del perfil, título, descripción y partidas. No confirma elegibilidad; revisa las bases oficiales.' };
   matchCache.set(key, { value, expires: Date.now() + 30_000 }); if (matchCache.size > 200) matchCache.clear();
+  resolveMatch(value);
   return visibleMatches(value);
+  } catch (error) {
+    rejectMatch(error);
+    throw error;
+  } finally {
+    if (matchInFlight.get(key) === sharedMatch) matchInFlight.delete(key);
+  }
 }
 
-export function clearCompanyMatchCache() { matchCache.clear(); }
+export function clearCompanyMatchCache() { matchCache.clear(); matchInFlight.clear(); }

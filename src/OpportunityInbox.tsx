@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowRight, Check, Circle, CircleAlert, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
-import { captureResource, queryView } from './captureResource';
+import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
 
 type Filter = 'recommended' | 'unread' | 'discarded';
 type Item = {
@@ -16,9 +15,20 @@ type Item = {
   level?: string | null;
   productName?: string | null;
   matchReasons?: string[];
+  matchKind?: 'exact_phrase' | 'catalog_context' | 'term_match' | 'exploratory';
+  explanation?: string;
+  matchedTerms?: string[];
+  matchedCategories?: string[];
+  matchedProfileTerms?: string[];
+  preferredRegion?: string | null;
+  exclusionsChecked?: boolean;
+  exclusionTermsChecked?: number;
+  evidence?: Array<{ source: string; text: string; matchedTerms?: string[] }>;
   readAt?: string | null;
   dismissedAt?: string | null;
   firstRecommendedAt?: string | null;
+  trackingCreatedAt?: string | null;
+  trackingState?: string | null;
 };
 type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; items: Item[] };
 type Counts = Record<Filter, number | null>;
@@ -45,6 +55,7 @@ const money = (value: Item['monto_estimado'], currency: string | null) => {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: isoCurrency, maximumFractionDigits: 0 }).format(amount);
 };
 const matchLevelName: Record<string, string> = { high: 'Alta', medium: 'Media', exploratory: 'Exploratoria' };
+const matchKindName: Record<string, string> = { exact_phrase: 'Frase exacta', catalog_context: 'Catálogo y contexto', term_match: 'Términos del catálogo', exploratory: 'Coincidencia exploratoria' };
 const initialCounts: Counts = { recommended: null, unread: null, discarded: null };
 const isRecentlyRecommended = (value: string | null | undefined) => {
   if (!value) return false;
@@ -52,45 +63,56 @@ const isRecentlyRecommended = (value: string | null | undefined) => {
   const timestamp = new Date(normalized).getTime();
   return Number.isFinite(timestamp) && timestamp <= Date.now() && Date.now() - timestamp <= 7 * 24 * 60 * 60 * 1000;
 };
+const dateTime = (value: string | null | undefined) => {
+  if (!value) return 'Fecha no disponible';
+  const normalized = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
+  const date = new Date(normalized);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'medium', timeStyle: 'short' }).format(date) : 'Fecha no disponible';
+};
 
 export function OpportunityInbox({
   csrfToken,
   onOpen,
   onSave,
+  canManage = true,
 }: {
   csrfToken: string;
   onOpen: (code: string) => void;
   onSave: (code: string) => Promise<boolean>;
+  canManage?: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>('recommended');
+  const [view, setView] = useState<'list' | 'board'>('list');
   const [items, setItems] = useState<Item[]>([]);
   const [counts, setCounts] = useState<Counts>(initialCounts);
   const [configured, setConfigured] = useState(true);
-  const [hasLoaded, setHasLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyCode, setBusyCode] = useState('');
   const [savingCode, setSavingCode] = useState('');
+  const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkReport, setBulkReport] = useState<Array<{ code: string; ok: boolean; error?: string }> | null>(null);
+  const [teamMembers, setTeamMembers] = useState<Array<{ id: number; name: string }>>([]);
+  const [assignmentUserId, setAssignmentUserId] = useState('');
+  const [bulkError, setBulkError] = useState('');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 45_000);
     setLoading(true);
     setError('');
-    const result = await captureResource(async () => {
-      const response = await fetch(`/api/company/opportunities?filter=${filter}`, { credentials: 'same-origin', cache: 'no-store' });
+    try {
+      const response = await fetch(`/api/company/opportunities?filter=${filter}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
       const data = await response.json() as Feed;
       if (!response.ok) throw new Error((data as any).error || 'No se pudieron cargar las oportunidades.');
-      return data;
-    }, 'No se pudieron cargar las oportunidades.');
-    if (currentRequest !== requestId.current) return;
-    if (result.ok) {
-      const data = result.value;
+      if (currentRequest !== requestId.current) return;
       const loadedItems = Array.isArray(data.items) ? data.items : [];
       setItems(loadedItems);
       setConfigured(data.configured !== false);
-      setHasLoaded(true);
       const total = Number.isFinite(Number(data.total)) ? Number(data.total) : loadedItems.length;
       setCounts(current => ({
         ...current,
@@ -99,8 +121,14 @@ export function OpportunityInbox({
         ...(filter === 'unread' ? { unread: total } : {}),
         ...(filter === 'discarded' ? { discarded: total } : {}),
       }));
-    } else setError(result.error);
-    if (currentRequest === requestId.current) setLoading(false);
+    } catch (cause) {
+      if (currentRequest === requestId.current) setError(cause instanceof DOMException && cause.name === 'AbortError'
+        ? 'La consulta está tardando más de lo esperado. Puedes volver a intentarlo.'
+        : cause instanceof Error ? cause.message : 'No se pudieron cargar las oportunidades.');
+    } finally {
+      window.clearTimeout(timeout);
+      if (currentRequest === requestId.current) setLoading(false);
+    }
   }, [filter]);
 
   useEffect(() => { void load(); }, [load]);
@@ -109,13 +137,13 @@ export function OpportunityInbox({
     window.addEventListener('oportuna:refresh-opportunities', refresh);
     return () => window.removeEventListener('oportuna:refresh-opportunities', refresh);
   }, [load]);
+  useEffect(() => { setSelectedCodes([]); setBulkReport(null); }, [filter, query]);
 
   const visibleItems = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('es-CL');
     if (!term) return items;
     return items.filter(item => [item.nombre, item.codigo_externo, item.organismo].some(value => String(value ?? '').toLocaleLowerCase('es-CL').includes(term)));
   }, [items, query]);
-  const feedView = queryView({ loading, error, hasLoaded, count: items.length });
 
   const updateKnownCounts = (item: Item, action: 'discard' | 'restore' | 'read') => {
     setCounts(current => {
@@ -179,14 +207,46 @@ export function OpportunityInbox({
 
   const save = async (code: string) => {
     setSavingCode(code);
-    try { await onSave(code); }
+    try { if (await onSave(code)) await load(); }
     finally { setSavingCode(''); }
+  };
+
+  const runBulk = async (action: 'read' | 'discard' | 'restore' | 'assign') => {
+    const codes = visibleItems.map(item => item.codigo_externo).filter(code => selectedCodes.includes(code));
+    if (!codes.length) return;
+    const actionLabel = { read: 'marcar como leídas', discard: 'descartar', restore: 'recuperar', assign: 'asignar responsable a' }[action];
+    if (!window.confirm(`¿${actionLabel} ${codes.length} oportunidades seleccionadas?`)) return;
+    setBulkBusy(true); setBulkError(''); setBulkReport(null);
+    try {
+      const response = await fetch('/api/company/opportunities/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ codes, action, ...(action === 'assign' ? { assignedUserId: assignmentUserId ? Number(assignmentUserId) : null } : {}) }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'No se pudo completar la acción masiva.');
+      setBulkReport(body.results ?? []); setSelectedCodes([]); await load();
+    } catch (cause) { setBulkError(cause instanceof Error ? cause.message : 'No se pudo completar la acción masiva.'); }
+    finally { setBulkBusy(false); }
+  };
+  const loadTeamMembers = async () => {
+    setBulkError('');
+    try { const response = await fetch('/api/company/team-members', { credentials: 'same-origin' }); const body = await response.json(); if (!response.ok) throw new Error(body.error || 'No se pudo cargar el equipo.'); setTeamMembers(body.members ?? []); }
+    catch (cause) { setBulkError(cause instanceof Error ? cause.message : 'No se pudo cargar el equipo.'); }
   };
 
   const levelFor = (item: Item) => matchLevelName[item.level ?? ''] ?? 'Coincidencia no informada';
 
-  return <section className="opportunity-inbox space-y-5" aria-labelledby="opportunities-title">
-    <header className="opportunity-page-header flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-wider text-[#5636D9]">Explorar</p><h1 id="opportunities-title" className="mt-1 text-3xl font-bold">Oportunidades</h1><p className="mt-2 text-[#667085]">Revisa las coincidencias del catálogo de tu empresa y decide cuáles seguir.</p></div><label className="opportunity-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Buscar oportunidades</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nombre, código u organismo" /><button type="button" onClick={() => setQuery('')} disabled={!query} aria-label="Limpiar búsqueda">×</button></label></header>
+  return <section className="opportunity-inbox" aria-labelledby="opportunities-title">
+    <header className="opportunity-page-header">
+      <div className="opportunity-heading-copy">
+        <p className="opportunity-eyebrow">Explorar</p>
+        <h1 id="opportunities-title">Oportunidades</h1>
+        <p>Revisa las coincidencias del catálogo de tu empresa y decide cuáles seguir.</p>
+      </div>
+      <label className="opportunity-search">
+        <Search size={18} aria-hidden="true" />
+        <span className="sr-only">Buscar oportunidades</span>
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nombre, código u organismo" />
+        <button type="button" onClick={() => setQuery('')} disabled={!query} aria-label="Limpiar búsqueda">×</button>
+      </label>
+    </header>
 
     <div className="opportunity-filter-tabs" role="group" aria-label="Filtrar oportunidades">
       {filters.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
@@ -194,25 +254,43 @@ export function OpportunityInbox({
       </button>)}
     </div>
 
-    {error && <div role="alert" className="opportunity-alert">{error}<button type="button" onClick={() => void load()}>Reintentar</button></div>}
-    {feedView === 'loading' ? <div role="status" aria-live="polite" className="opportunity-state"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>
-      : feedView === 'error' ? <div role="status" className="opportunity-state"><CircleAlert size={24} /><b>No se pudieron cargar las oportunidades</b><span>La bandeja no está disponible ahora. Usa “Reintentar” para volver a consultar; todavía no podemos determinar si hay resultados.</span></div>
-      : !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Oportuna podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
-      : items.length === 0 ? <div className="opportunity-state"><Circle size={24} /><b>{filter === 'unread' ? 'No tienes oportunidades sin leer' : filter === 'discarded' ? 'No hay oportunidades descartadas' : 'No hay recomendaciones disponibles'}</b><span>{filter === 'recommended' ? 'No encontramos coincidencias para el catálogo y las preferencias de tu empresa en este momento.' : 'Cuando cambie este estado, las oportunidades aparecerán aquí.'}</span></div>
-      : visibleItems.length === 0 ? <div className="opportunity-state"><Search size={24} /><b>No hay resultados para esta búsqueda</b><span>Prueba con otro nombre, código u organismo.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>
+    <div className="opportunity-results-toolbar">
+      {!loading && !error && <span className="opportunity-result-count">Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>}
+      <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
+        <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutDashboard size={16}/>Tablero</button>
+        <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Lista</button>
+      </div>
+    </div>
+
+    {loading ? <div role="status" aria-live="polite" className="opportunity-state opportunity-state-loading"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>
+      : error ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>No pudimos cargar las oportunidades</b><span>{error}</span><button type="button" onClick={() => void load()}>Reintentar</button></div>
+      : !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Leasy podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
+      : items.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Circle size={24} /></span><b>{filter === 'unread' ? 'No tienes oportunidades sin leer' : filter === 'discarded' ? 'No hay oportunidades descartadas' : 'No hay recomendaciones disponibles'}</b><span>{filter === 'recommended' ? 'No encontramos coincidencias para el catálogo y las preferencias de tu empresa en este momento.' : 'Cuando cambie este estado, las oportunidades aparecerán aquí.'}</span></div>
+      : visibleItems.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Search size={24} /></span><b>No hay resultados para esta búsqueda</b><span>Prueba con otro nombre, código u organismo.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>
       : <>
-        <div className="opportunity-results-summary" aria-live="polite"><span>Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>{query && <span>La búsqueda solo filtra los resultados cargados y no modifica los estados.</span>}</div>
-        <div className="opportunity-card-grid">
+        {query && <p className="opportunity-results-summary" aria-live="polite">La búsqueda solo filtra los resultados cargados y no modifica los estados.</p>}
+        {canManage && <div className="opportunity-bulk-toolbar" aria-label="Acciones masivas">
+          <label><input type="checkbox" checked={visibleItems.length > 0 && visibleItems.slice(0, 100).every(item => selectedCodes.includes(item.codigo_externo))} onChange={event => setSelectedCodes(event.target.checked ? [...new Set([...selectedCodes, ...visibleItems.slice(0, 100).map(item => item.codigo_externo)])].slice(0, 100) : selectedCodes.filter(code => !visibleItems.slice(0, 100).some(item => item.codigo_externo === code)))}/> Seleccionar visibles, máx. 100 ({selectedCodes.filter(code => visibleItems.some(item => item.codigo_externo === code)).length})</label>
+          <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('read')}>Marcar leídas</button>
+          {filter === 'discarded' ? <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('restore')}>Recuperar</button> : <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('discard')}>Descartar</button>}
+          <select aria-label="Responsable para asignación masiva" value={assignmentUserId} onFocus={() => { if (!teamMembers.length) void loadTeamMembers(); }} onChange={event => setAssignmentUserId(event.target.value)}><option value="">Sin responsable</option>{teamMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select>
+          <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('assign')}>Asignar</button>
+          {bulkBusy && <span role="status">Procesando {selectedCodes.length} oportunidades…</span>}
+          {bulkError && <span role="alert">{bulkError}</span>}
+          {bulkReport && <span role="status">Resultado: {bulkReport.filter(row => row.ok).length} correctas y {bulkReport.filter(row => !row.ok).length} con error.{bulkReport.filter(row => !row.ok).map(row => <small key={row.code} className="block">{row.code}: {row.error}</small>)}</span>}
+        </div>}
+        {view === 'board' ? <div className="opportunity-card-grid">
           {visibleItems.map(item => {
             const isUnread = !item.readAt;
             const isNew = isUnread && isRecentlyRecommended(item.firstRecommendedAt);
             const reasons = Array.isArray(item.matchReasons) ? item.matchReasons : [];
             return <article key={item.codigo_externo} className="opportunity-card">
               <div className="opportunity-card-heading">
+                {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} disabled={!selectedCodes.includes(item.codigo_externo) && selectedCodes.length >= 100} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
                 <div className="min-w-0"><h2>{item.nombre || 'Nombre no informado'}</h2><p>{item.codigo_externo || 'Código no informado'}</p></div>
                 <div className="opportunity-card-badges">
                   {filter !== 'discarded' && <span className={`opportunity-read-badge${isUnread ? ' is-unread' : ''}`}>{isNew ? 'Nueva · no leída' : isUnread ? 'No leída' : 'Leída'}</span>}
-                  {filter !== 'discarded' && typeof item.score === 'number' && <span className="opportunity-match-badge">{Math.round(item.score)}% · {levelFor(item)}</span>}
+                  {filter !== 'discarded' && typeof item.score === 'number' && <span className="opportunity-match-badge">{Math.round(item.score)} pts · {levelFor(item)}</span>}
                   {filter !== 'discarded' && typeof item.score !== 'number' && <span className="opportunity-match-badge">{levelFor(item)}</span>}
                 </div>
               </div>
@@ -225,18 +303,37 @@ export function OpportunityInbox({
               </dl>
 
               {filter !== 'discarded' && <div className="opportunity-reason"><b>Motivo de coincidencia</b>{reasons.length ? <ul>{reasons.slice(0, 4).map((reason, index) => <li key={`${item.codigo_externo}-${index}`}>{reason}</li>)}</ul> : <p>El backend no informó un motivo detallado para esta coincidencia.</p>}</div>}
+              {filter !== 'discarded' && <div className="opportunity-match-explanation">
+                <div className="opportunity-match-explanation-heading"><b>Por qué aparece</b><span>{matchKindName[item.matchKind ?? ''] ?? (item.level === 'exploratory' ? 'Coincidencia exploratoria' : 'Afinidad textual')}</span></div>
+                <p>{item.explanation || (item.level === 'exploratory' ? 'La ficha contiene señales parciales. Revísala antes de considerar que coincide con tu oferta.' : `Afinidad ${levelFor(item).toLowerCase()} calculada con señales del perfil y texto indexado; no predice una adjudicación.`)}</p>
+                {item.matchedTerms?.length ? <p><b>Términos encontrados:</b> {item.matchedTerms.join(', ')}</p> : null}
+                {item.matchedCategories?.length ? <p><b>Categoría del catálogo:</b> {item.matchedCategories.join(', ')}</p> : null}
+                {item.matchedProfileTerms?.length ? <p><b>Perfil:</b> {item.matchedProfileTerms.join(', ')}</p> : null}
+                {item.preferredRegion ? <p><b>Región preferida:</b> {item.preferredRegion} <span>(contexto, no suma puntaje)</span></p> : null}
+                {item.evidence?.length ? <ul className="opportunity-evidence" aria-label="Evidencia textual de la coincidencia">{item.evidence.map((entry, index) => <li key={`${item.codigo_externo}-${entry.source}-${index}`}><b>{entry.source}:</b> “{entry.text}”{entry.matchedTerms?.length ? <small>Término literal: {entry.matchedTerms.join(', ')}</small> : null}</li>)}</ul> : null}
+                {item.exclusionsChecked ? <small className="opportunity-exclusion-check">{item.exclusionTermsChecked ? `Se revisaron ${item.exclusionTermsChecked} términos de exclusión; ninguno coincide con esta ficha.` : 'No hay términos de exclusión configurados para este match.'}</small> : null}
+              </div>}
+              <div className="opportunity-entry-meta"><span><b>Ingreso a Recomendadas:</b> automática · {dateTime(item.firstRecommendedAt)}</span>{item.trackingCreatedAt ? <span><b>En Seguimiento:</b> guardada manualmente · {dateTime(item.trackingCreatedAt)}</span> : null}</div>
 
               <div className="opportunity-card-actions">
                 {filter === 'discarded' ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, true)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />} Recuperar</button> : <>
                   {isUnread && <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void markRead(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Marcar como leída</button>}
                   <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, false)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Archive size={14} />} Descartar</button>
                 </>}
-                <button type="button" className="opportunity-secondary-action" disabled={savingCode === item.codigo_externo} onClick={() => void save(item.codigo_externo)}>{savingCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <ArrowRight size={14} />} Guardar en Seguimiento</button>
+                <button type="button" className="opportunity-secondary-action" disabled={savingCode === item.codigo_externo || Boolean(item.trackingCreatedAt)} onClick={() => void save(item.codigo_externo)}>{savingCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <ArrowRight size={14} />} {item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar en Seguimiento'}</button>
                 <button type="button" className="opportunity-primary-action" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14} /></button>
               </div>
             </article>;
           })}
-        </div>
+        </div> : <div className="opportunity-list-view">
+          {visibleItems.map(item => <article className="opportunity-list-row" key={item.codigo_externo}>
+            {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
+            <div className="opportunity-list-main"><b>{item.nombre || 'Nombre no informado'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small></div>
+            <span className="opportunity-match-badge">{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
+            <span className="opportunity-list-close">{chileDate(item.fecha_cierre)}</span>
+            <div className="opportunity-list-actions"><button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt)}>{item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar'}</button><button type="button" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14}/></button></div>
+          </article>)}
+        </div>}
       </>}
   </section>;
 }
