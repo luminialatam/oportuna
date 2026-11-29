@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { loadRuntimeConfig } from './runtimeConfig.js';
+import { isConfiguredOrigin, loadRuntimeConfig } from './runtimeConfig.js';
 import { checkRateLimit, consumeRateLimit } from './rateLimitStore.js';
 import pool from './db.js';
 import { getByCode, listByDate, MercadoPublicoError } from './mercadoPublico.js';
@@ -33,11 +33,12 @@ import { normalizeChileanRut } from './chileanRut.js';
 import { logMysqlFailure } from './mysqlDiagnostics.js';
 import { runSmtpStartupProbeOnce } from './smtpStartupProbe.js';
 import { assertCanActivateMember, changeCompanyPlan, getCompanyPlan, getCompanyPlanSummary, isPlanId, listCompanySubscriptions, listCompanyPlanRequests, listPendingCompanyPlanRequests, planCatalog, requestCompanyPlanChange, reviewCompanyPlanRequest, runLimitedListingAnalysis, SubscriptionLimitError, PendingPlanRequestError, PlanRequestConflictError, type BillingPeriod } from './subscriptionService.js';
-import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOpportunityRead, restoreOpportunity } from './opportunityFeedService.js';
-import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { dismissProactiveMatch, getProactiveSearchPreferences, runCurrentCompanyProactiveSearch, runProactiveSearchPass, saveProactiveSearchPreferences, setProactiveMatchRead } from './proactiveSearchService.js';
 import { getAlertEmailPreference, saveAlertEmailPreference } from './alertEmailService.js';
 import { deletePriceBookItem, listPriceBookItems, savePriceBookItems } from './priceBookService.js';
+import { analyzeCompanyWebsite, CompanyWebsiteAnalysisError } from './companyWebsiteAnalysis.js';
+import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOpportunityRead, restoreOpportunity } from './opportunityFeedService.js';
+import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, runAutomationPass, saveAutomationRule, toggleAutomationRule } from './automationService.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
 
@@ -53,7 +54,7 @@ const multer = (() => {
 const runtime = loadRuntimeConfig();
 app.disable('x-powered-by');
 app.set('trust proxy',runtime.trustProxyHops || false);
-app.use(cors({ origin: (origin, callback) => callback(null, !origin || runtime.allowedOrigins.includes(origin)), credentials: true, optionsSuccessStatus: 204 }));
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || isConfiguredOrigin(origin, runtime.allowedOrigins)), credentials: true, optionsSuccessStatus: 204 }));
 app.use(express.json({ limit: '1mb' }));
 app.use(requireSecureTransport);
 app.use((_req,res,next)=>{res.locals.requestId=randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();next();});
@@ -435,6 +436,7 @@ app.post('/api/company/catalog',requireDb,requestLimit(30,60_000),async(req,res,
 app.patch('/api/company/catalog/:id',requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().positive().parse(req.params.id);const items=await saveCompanyProduct(companyProductSchema.parse(req.body),id);if(!items)return res.status(404).json({error:'No se encontró el producto en el catálogo de esta empresa.'});res.json({items});}catch(error){next(error);}});
 app.delete('/api/company/catalog/:id',requireDb,requestLimit(30,60_000),async(req,res,next)=>{try{const deleted=await deleteCompanyProduct(z.coerce.number().int().positive().parse(req.params.id));if(!deleted)return res.status(404).json({error:'No se encontró el producto en el catálogo de esta empresa.'});res.json({ok:true});}catch(error){next(error);}});
 app.post('/api/company/catalog/suggestions',requireDb,requestLimit(10,60_000),async(req,res,next)=>{try{const body=z.object({nombre:z.string().trim().min(2).max(255),categoria:nullableText(160),descripcion:nullableText(1000)}).parse(req.body);res.json(await suggestCommercialTerms(body));}catch(error){if(error instanceof Error&&error.message.startsWith('Groq'))return res.status(502).json({error:error.message});next(error);}});
+app.post('/api/company/website-analysis',requireDb,requireCompanyRole('admin'),requestLimit(4,60_000,'company-website-analysis'),async(req,res,next)=>{try{const body=z.object({url:z.string().trim().min(1).max(2048)}).strict().parse(req.body);res.set('Cache-Control','no-store').json(await analyzeCompanyWebsite(body.url));}catch(error){if(error instanceof CompanyWebsiteAnalysisError)return res.status(error.status).json({error:error.message,code:error.code});next(error);}});
 app.get('/api/company/matches', requireDb, requestLimit(30, 60_000), async (req, res, next) => {
   try {
     // Recorre todo el índice local vigente en lotes. Un prefiltrado por palabras
@@ -592,11 +594,17 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
   if(status>=500){
      console.error(`[api] internal_error ref=${requestId} method=${req.method} route=${req.path} type=${error instanceof Error?error.name:'unknown'} code=${dbCode||'none'}`);
     message='Ocurrió un error interno.';
-    if(isOfferDraft){
-      if(dbCode==='ER_NO_SUCH_TABLE'||dbCode==='ER_BAD_FIELD_ERROR'){
-        status=503;
-        message='El guardado de borradores no está habilitado correctamente en el servidor. Contacta al administrador e indica la referencia '+requestId+'.';
-      }else if(dbCode==='ER_NO_REFERENCED_ROW_2'||dbCode==='ER_ROW_IS_REFERENCED_2'){
+    if(isOfferDraft&&(dbCode==='ER_NO_SUCH_TABLE'||dbCode==='ER_BAD_FIELD_ERROR')){
+      status=503;
+      message='El guardado de borradores no está habilitado correctamente en el servidor. Contacta al administrador e indica la referencia '+requestId+'.';
+    }else if(dbCode==='ER_NO_SUCH_TABLE'){
+      status=503;
+      message='Falta una tabla requerida en la base de datos. Revisa las migraciones pendientes y confirma que se aplicaron sobre la base de datos activa.';
+    }else if(dbCode==='ER_BAD_FIELD_ERROR'){
+      status=503;
+      message='Falta una columna requerida en la base de datos. Una migración puede estar pendiente o haberse aplicado parcialmente; revisa el esquema antes de volver a ejecutarla.';
+    }else if(isOfferDraft){
+      if(dbCode==='ER_NO_REFERENCED_ROW_2'||dbCode==='ER_ROW_IS_REFERENCED_2'){
         status=409;
         message='La empresa, la sesión o la licitación ya no coincide con los datos del servidor. Recarga la ficha e inténtalo otra vez. Referencia: '+requestId+'.';
       }else{
@@ -605,7 +613,7 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
     }
   }
   const safeDiagnosticCode=/^[A-Z0-9_]+$/.test(dbCode)?dbCode:'INTERNAL';
-  return res.status(status).json({ error: message, ...(status>=500||isOfferDraft?{requestId}:{}), ...(status>=500&&req.path==='/api/company/matches'?{diagnosticCode:safeDiagnosticCode}:{}) });
+  return res.status(status).json({ error: message, ...(status>=500||isOfferDraft?{requestId}:{}), ...(status>=500?{diagnosticCode:safeDiagnosticCode}:{}) });
 });
 async function initializeWorker() {
   await pool.query('SELECT 1');

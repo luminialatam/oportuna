@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { getSession, type AuthenticatedSession } from './authService.js';
 import { runWithCompanyContext, type CompanyRole } from './companyRequestContext.js';
-import { loadRuntimeConfig } from './runtimeConfig.js';
+import { isConfiguredOrigin, loadRuntimeConfig } from './runtimeConfig.js';
 
 declare global { namespace Express { interface Request { auth?: AuthenticatedSession; } } }
 const runtime=loadRuntimeConfig();
@@ -19,7 +19,7 @@ export function clearSessionCookies(res:Response){const secure=production?'; Sec
   `${sessionCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
   `${csrfCookieName}=; Path=/; SameSite=Lax; Max-Age=0${secure}`,
 ]);}
-export function matchesConfiguredOrigin(req:Request){const origin=req.get('origin');return Boolean(origin&&runtime.allowedOrigins.includes(origin));}
+export function matchesConfiguredOrigin(req:Request){return isConfiguredOrigin(req.get('origin'),runtime.allowedOrigins);}
 export const requireSecureTransport:RequestHandler=(req,res,next)=>{if(production&&!req.secure){res.status(426).json({error:'Esta aplicación requiere HTTPS.'});return;}next();};
 export const requireRequestOrigin:RequestHandler=(req,res,next)=>{if(!matchesConfiguredOrigin(req)){res.status(403).json({error:'Origen no permitido.'});return;}next();};
 export const requireCsrf:RequestHandler=(req,res,next)=>{

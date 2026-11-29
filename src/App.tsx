@@ -48,6 +48,7 @@ import { PriceBookWorkspace } from './PriceBookWorkspace';
 import { AnalyticsWorkspace } from './AnalyticsWorkspace';
 import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
+import leasyLogo from './assets/leasy-app-logo.png';
 import { useLocation, useNavigate } from 'react-router';
 
 type Listing = {
@@ -159,7 +160,11 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   }
   const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'No fue posible completar la solicitud.');
+  if (!response.ok) {
+    const message = data.error || 'No fue posible completar la solicitud.';
+    const reference = typeof data.requestId === 'string' && data.requestId ? ` Referencia: ${data.requestId}.` : '';
+    throw new Error(`${message}${reference}`);
+  }
   return data as T;
 }
 
@@ -1274,6 +1279,7 @@ function App() {
         { name: 'Resumen', icon: LayoutDashboard },
         { name: 'Buscar oportunidades', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
+        ...(companyPlan?.plan?.marketAnalytics ? [{ name: 'Inteligencia de mercado', icon: BarChart3 }] : []),
         { name: 'Agentes IA', icon: FileSearch },
         { name: 'Inteligencia de mercado', icon: BarChart3 },
         { name: 'Analítica', icon: BarChart3, subItem: true },
@@ -1312,7 +1318,7 @@ function App() {
           {/* Brand header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center">
-              <img src="/assets/leasy-app-logo.png" alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" />
+              <img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" />
             </div>
             <button
               onClick={() => setMobileOpen(false)}

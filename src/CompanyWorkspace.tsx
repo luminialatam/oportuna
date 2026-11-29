@@ -1,10 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { companyWebsiteSeedFamilies, countUniqueCompanyTerms, getCompanySeedBulkActionLabel, getCompanySeedGroupSelection, getCompanySeedGroupSummary, mergeCompanyTerms, normalizeCompanyTerm, toggleCompanySeedGroupSelection } from './companyWebsiteSeeds';
 import {
   ArrowRight,
   Building2,
+  ArrowUpRight,
+  ChevronDown,
   CheckCircle2,
+  Globe2,
+  Hash,
   Info,
   LoaderCircle,
+  MapPin,
   Package,
   PackagePlus,
   Pencil,
@@ -12,6 +18,7 @@ import {
   Save,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   ThumbsDown,
   X,
@@ -56,6 +63,11 @@ type Suggestions = {
   relatedTerms: string[];
   applications: string[];
   provider?: 'groq' | 'fallback';
+};
+type WebsiteSuggestions = {
+  products: string[];
+  industries: string[];
+  keywords: string[];
 };
 type FieldErrors = Record<string, string>;
 
@@ -126,7 +138,21 @@ async function request<T>(url: string, options?: RequestInit, csrfToken = ''): P
     headers.set('X-CSRF-Token', csrfToken);
   }
   const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
-  const data = await response.json();
+  const contentType = response.headers.get('content-type') ?? '';
+  const responseText = await response.text();
+  let data: any;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    const returnedHtml = /text\/html/i.test(contentType) || /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(responseText);
+    const isWebsiteAnalysis = url.includes('/api/company/website-analysis');
+    const message = returnedHtml
+      ? isWebsiteAnalysis
+        ? `El servidor devolvió una página HTML (HTTP ${response.status}) en vez de JSON. La ruta del asistente no está activa en el backend local; revisa el servidor del puerto 4000.`
+        : `La API devolvió una página HTML (HTTP ${response.status}) en vez de JSON.`
+      : `La API devolvió una respuesta que no es JSON válido (HTTP ${response.status}).`;
+    throw new RequestError(message, {});
+  }
   if (!response.ok) throw new RequestError(data.error || 'No fue posible completar la solicitud.', data.fieldErrors, typeof data.requestId === 'string' ? data.requestId : '', typeof data.diagnosticCode === 'string' ? data.diagnosticCode : '');
   return data as T;
 }
@@ -142,7 +168,7 @@ export function CompanyWorkspace({
   canEdit?: boolean;
   accessRole?: 'admin' | 'collaborator' | 'read_only' | null;
 }) {
-  const [activeTab, setActiveTab] = useState<'profile' | 'catalog'>('profile');
+  const [activeTab, setActiveTab] = useState<'company' | 'catalog' | 'coverage'>('company');
   const [profile, setProfile] = useState<Profile>(blankProfile);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [profileListDraft, setProfileListDraft] = useState({
@@ -163,6 +189,15 @@ export function CompanyWorkspace({
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [showProductForm, setShowProductForm] = useState(false);
+  const [websiteSuggestions, setWebsiteSuggestions] = useState<WebsiteSuggestions | null>(null);
+  const [selectedWebsiteSuggestions, setSelectedWebsiteSuggestions] = useState<WebsiteSuggestions>({ products: [], industries: [], keywords: [] });
+  const [pendingCatalogNames, setPendingCatalogNames] = useState<string[]>([]);
+  const [websiteAnalysisLoading, setWebsiteAnalysisLoading] = useState(false);
+  const [websiteAnalysisError, setWebsiteAnalysisError] = useState('');
+  const [websiteAnalysisNotice, setWebsiteAnalysisNotice] = useState('');
+  const [companyFieldsOpen, setCompanyFieldsOpen] = useState(false);
+  const [expandedWebsiteGroups, setExpandedWebsiteGroups] = useState<Record<string, boolean>>({});
+  const [expandedSeedGroups, setExpandedSeedGroups] = useState<Record<string, boolean>>({});
 
   const load = async (search = '') => {
     setLoading(true);
@@ -283,6 +318,7 @@ export function CompanyWorkspace({
         csrfToken
       );
       setProducts(saved.items);
+      setPendingCatalogNames((current) => current.filter((name) => name.toLocaleLowerCase('es-CL') !== product.nombre.trim().toLocaleLowerCase('es-CL')));
       resetProduct();
       setNotice(editingId ? 'Producto actualizado.' : 'Producto agregado al catálogo.');
       onSaved();
@@ -365,6 +401,72 @@ export function CompanyWorkspace({
     }
   };
 
+  const analyzeWebsite = async () => {
+    setWebsiteAnalysisError('');
+    setWebsiteAnalysisNotice('');
+    setWebsiteSuggestions(null);
+    setSelectedWebsiteSuggestions({ products: [], industries: [], keywords: [] });
+    if (!profile.sitioWeb.trim()) {
+      setWebsiteAnalysisError('Agrega la URL HTTPS del sitio público en Datos de empresa antes de analizarlo.');
+      setActiveTab('company');
+      return;
+    }
+    setWebsiteAnalysisLoading(true);
+    try {
+      const result = await request<{ suggestions: WebsiteSuggestions }>('/api/company/website-analysis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: profile.sitioWeb.trim() }),
+      }, csrfToken);
+      setWebsiteSuggestions(result.suggestions);
+      setWebsiteAnalysisNotice('Propuestas listas para revisar. Todavía no se han agregado al perfil ni al catálogo.');
+    } catch (e) {
+      setWebsiteAnalysisError(e instanceof TypeError
+        ? 'No fue posible conectar con el backend local. Confirma que esté activo en el puerto 4000 y que Vite lo esté enviando correctamente.'
+        : e instanceof Error ? e.message : 'No se pudo analizar el sitio.');
+    } finally {
+      setWebsiteAnalysisLoading(false);
+    }
+  };
+
+  const toggleWebsiteSuggestion = (group: keyof WebsiteSuggestions, value: string) => {
+    const valueKey = normalizeCompanyTerm(value);
+    if (group === 'industries') {
+      const currentRubros = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
+      const selectedNewRubros = new Set(selectedWebsiteSuggestions.industries.map(normalizeCompanyTerm).filter((key) => !currentRubros.has(key)));
+      if (!selectedWebsiteSuggestions.industries.some((term) => normalizeCompanyTerm(term) === valueKey) && !currentRubros.has(valueKey) && currentRubros.size + selectedNewRubros.size >= 70) return;
+    }
+    setSelectedWebsiteSuggestions((current) => ({
+      ...current,
+      [group]: current[group].some((item) => normalizeCompanyTerm(item) === valueKey)
+        ? current[group].filter((item) => normalizeCompanyTerm(item) !== valueKey)
+        : [...current[group], value],
+    }));
+  };
+
+  const confirmWebsiteSuggestions = () => {
+    const selected = selectedWebsiteSuggestions;
+    if (!selected.products.length && !selected.industries.length && !selected.keywords.length) return;
+    const currentRubroKeys = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
+    const newIndustryKeys = new Set(selected.industries.map(normalizeCompanyTerm).filter((key) => !currentRubroKeys.has(key)));
+    const newIndustryCount = newIndustryKeys.size;
+    if (currentRubroKeys.size + newIndustryCount > 70) {
+      setWebsiteAnalysisError('La selección supera el máximo actual de 70 rubros. Quita rubros del perfil o desmarca propuestas antes de confirmar.');
+      return;
+    }
+    const mergedIndustries = mergeCompanyTerms(profileListValue(profileListDraft.rubros), selected.industries);
+    const mergedKeywords = mergeCompanyTerms(profileListValue(profileListDraft.palabrasClave), selected.keywords);
+    updateProfileListDraft('rubros', mergedIndustries.terms.join('\n'));
+    updateProfileListDraft('palabrasClave', mergedKeywords.terms.join('\n'));
+    setPendingCatalogNames((current) => {
+      const byKey = new Map(current.map((term) => [normalizeCompanyTerm(term), term]));
+      for (const term of selected.products) if (!byKey.has(normalizeCompanyTerm(term))) byKey.set(normalizeCompanyTerm(term), term);
+      return [...byKey.values()];
+    });
+    setSelectedWebsiteSuggestions({ products: [], industries: [], keywords: [] });
+    setWebsiteAnalysisNotice(`Selección agregada al borrador: ${mergedKeywords.added} frases agregadas y ${mergedKeywords.alreadyPresent} ya estaban en el perfil. Guarda el perfil y cada producto desde sus formularios para conservar los cambios.`);
+  };
+
   const useSuggestion = (
     key: 'sinonimos' | 'terminosRelacionados' | 'aplicaciones',
     items: string[]
@@ -374,46 +476,115 @@ export function CompanyWorkspace({
       [key]: [...new Set([...current[key], ...items])],
     }));
 
+  const websiteSuggestionGroups = [
+    { key: 'products', label: 'Productos y servicios', icon: <Package size={18} /> },
+    { key: 'industries', label: 'Rubros comerciales', icon: <Tag size={18} /> },
+    { key: 'keywords', label: 'Palabras clave sugeridas', icon: <Hash size={18} /> },
+  ] as const;
+  const activeCompanyName = profile.nombreComercial.trim().toLocaleLowerCase('es-CL');
+  const websiteHost = (() => { try { return new URL(profile.sitioWeb).hostname.toLocaleLowerCase('es-CL'); } catch { return ''; } })();
+  const showAndesSeedTerms = activeCompanyName.includes('andes organics') || websiteHost === 'andesorganics.cl' || websiteHost.endsWith('.andesorganics.cl');
+  const currentKeywords = new Set(profileListValue(profileListDraft.palabrasClave).map(normalizeCompanyTerm));
+  const currentRubros = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
+  const availableRubros = Math.max(0, 70 - currentRubros.size);
+  const selectedWebsiteSuggestionCount = countUniqueCompanyTerms([selectedWebsiteSuggestions.products, selectedWebsiteSuggestions.industries, selectedWebsiteSuggestions.keywords]);
+  const hasWebsiteSuggestions = Boolean(websiteSuggestions && websiteSuggestionGroups.some(({ key }) => websiteSuggestions[key].length));
+  const configuredProfileSections = [
+    Boolean(profile.nombreComercial && profile.rut), Boolean(profile.sitioWeb), Boolean(profile.descripcionComercial || profile.actividad),
+    profileListValue(profileListDraft.rubros).length > 0, profileListValue(profileListDraft.regiones).length > 0, products.some((item) => item.activo),
+  ].filter(Boolean).length;
+  const profileLevel = configuredProfileSections <= 2 ? 'Básico' : configuredProfileSections <= 4 ? 'En desarrollo' : 'Completo';
+  const websiteAssistant = (
+    <>
+      <section className="company-ai-panel" aria-labelledby="company-ai-title">
+        <div className="company-ai-heading"><div className="company-ai-mark"><Sparkles size={20} /></div><div><span className="company-eyebrow">Asistente IA para tu perfil</span><h2 id="company-ai-title">Enriquece tu perfil con tu sitio web</h2><p>Analizamos el contenido público y te proponemos productos, rubros y palabras clave relevantes para tu catálogo.</p></div></div>
+        <div className="company-ai-action-row"><label className="company-site-input"><Globe2 size={17} /><span className="sr-only">URL del sitio web</span><input type="url" value={profile.sitioWeb} maxLength={500} disabled={!canEdit || loading} onChange={(event) => updateProfile('sitioWeb', event.target.value)} placeholder="https://www.tuempresa.cl" /></label><button type="button" className="company-primary-button" disabled={!canEdit || websiteAnalysisLoading || loading} onClick={() => void analyzeWebsite()}>{websiteAnalysisLoading ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={17} />}{websiteAnalysisLoading ? 'Analizando…' : 'Analizar sitio'}</button></div>
+        <p className="company-ai-privacy"><Info size={14} />La IA te propondrá términos según el contenido de tu sitio. Tú los revisas y confirmas antes de agregar. Solo se envía a Groq el texto público extraído; no compartimos RUT ni datos de contacto.</p>
+        {websiteAnalysisLoading && <p role="status" className="company-ai-status"><LoaderCircle size={15} className="spin" />Leyendo contenido público y preparando propuestas…</p>}
+        {websiteAnalysisError && <p role="alert" className="company-inline-error">{websiteAnalysisError}</p>}
+        {websiteAnalysisNotice && <div role="status" className="company-inline-success"><CheckCircle2 size={15} /><span>{websiteAnalysisNotice}</span>{websiteAnalysisNotice.startsWith('Selección confirmada') && canEdit && <button type="submit" className="company-save-suggestions" disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</button>}</div>}
+      </section>
+      {websiteSuggestions && <section className="company-suggestion-results" aria-labelledby="company-suggestions-title">
+        <div className="company-suggestions-title"><div><h2 id="company-suggestions-title">Sugerencias de la IA</h2><p>Frases encontradas en el texto público de la fuente enlazada. No se infieren productos ni capacidades. {currentRubros.size}/70 rubros usados.</p></div><span>Propuestas para revisar</span></div>
+        {hasWebsiteSuggestions ? websiteSuggestionGroups.filter(({ key }) => websiteSuggestions[key].length > 0).map(({ key, label, icon }) => <div className="company-suggestion-row" key={key}>
+          <div className="company-suggestion-label"><div>{icon}</div><span><strong>{label}</strong><small>{websiteSuggestions[key].length} sugerencias · {selectedWebsiteSuggestions[key].length} seleccionadas</small></span></div>
+          <div className="company-suggestion-content"><div className="company-chips">{(expandedWebsiteGroups[key] ? websiteSuggestions[key] : websiteSuggestions[key].slice(0, 6)).map((term) => {
+            const selected = selectedWebsiteSuggestions[key].includes(term);
+            const alreadyAdded = key === 'keywords' ? currentKeywords.has(normalizeCompanyTerm(term)) : key === 'industries' ? currentRubros.has(normalizeCompanyTerm(term)) : false;
+            const atRubroLimit = key === 'industries' && !alreadyAdded && availableRubros === 0 && !selected;
+            return <button key={term} type="button" className={`company-chip${selected ? ' is-selected' : ''}`} aria-pressed={selected} disabled={!canEdit || alreadyAdded || atRubroLimit} onClick={() => toggleWebsiteSuggestion(key, term)}>{selected ? <CheckCircle2 size={14} /> : <span className="company-chip-check" />}{term}{alreadyAdded && <small>Ya está agregado</small>}</button>;
+          })}</div>{websiteSuggestions[key].length > 6 && <button type="button" className="company-suggestion-more" aria-expanded={Boolean(expandedWebsiteGroups[key])} onClick={() => setExpandedWebsiteGroups((state) => ({ ...state, [key]: !state[key] }))}>{expandedWebsiteGroups[key] ? 'Ver menos' : `Ver ${websiteSuggestions[key].length - 6} más`} <ChevronDown size={14} /></button>}<p className="company-evidence-source">Evidencia: texto de <a href={profile.sitioWeb} target="_blank" rel="noreferrer">{websiteHost || 'sitio público analizado'}</a>. Revisa la fuente antes de confirmar.</p></div>
+        </div>) : <p className="company-no-suggestions">El sitio se pudo analizar, pero no devolvió términos con evidencia suficiente para proponer.</p>}
+      </section>}
+      {canEdit && selectedWebsiteSuggestionCount > 0 && <div className="company-selection-bar"><strong>{selectedWebsiteSuggestionCount} término{selectedWebsiteSuggestionCount === 1 ? '' : 's'} seleccionado{selectedWebsiteSuggestionCount === 1 ? '' : 's'}</strong><div><button type="button" className="company-clear-selection" onClick={() => setSelectedWebsiteSuggestions({ products: [], industries: [], keywords: [] })}>Limpiar selección</button><button type="button" className="company-primary-button" onClick={confirmWebsiteSuggestions}><Plus size={16} />Confirmar y agregar al borrador</button></div><small>La selección solo modifica este borrador en pantalla. Guarda el perfil y las fichas para conservarla.</small></div>}
+      {showAndesSeedTerms && <section className="company-seed-panel" aria-labelledby="company-seed-title"><div className="company-suggestions-title"><div><h2 id="company-seed-title">Vocabulario semilla</h2><p>Frases proporcionadas por ti para explorar. No fueron detectadas ni verificadas en el sitio y no confirman que la empresa ofrezca esos productos.</p></div><span>Semillas del usuario</span></div>{companyWebsiteSeedFamilies.map((family) => {
+        const groupSelection = getCompanySeedGroupSelection(family.terms, profileListValue(profileListDraft.palabrasClave), selectedWebsiteSuggestions.keywords);
+        const { terms: visibleTerms, selectable: selectableTerms, alreadyAdded, selectedCount, allSelected } = groupSelection;
+        const toggleAll = () => setSelectedWebsiteSuggestions((current) => ({
+          ...current,
+          keywords: toggleCompanySeedGroupSelection(current.keywords, selectableTerms, allSelected),
+        }));
+        const expanded = Boolean(expandedSeedGroups[family.id]);
+        const groupSummary = getCompanySeedGroupSummary(selectedCount, selectableTerms.length, alreadyAdded.length);
+        const bulkActionLabel = getCompanySeedBulkActionLabel(selectedCount, selectableTerms.length);
+        const selectedKeys = new Set(selectedWebsiteSuggestions.keywords.map(normalizeCompanyTerm));
+        return <div className="company-seed-family" key={family.id}><div className="company-seed-family-heading"><strong>{family.label}</strong><span>{groupSummary}</span><div className="company-seed-family-actions"><button type="button" className="company-seed-select-all" onClick={toggleAll} disabled={!canEdit || selectableTerms.length === 0} aria-pressed={allSelected}>{bulkActionLabel}</button></div></div><div className="company-chips">{(expanded ? visibleTerms : visibleTerms.slice(0, 6)).map((term) => {
+          const selected = selectedKeys.has(normalizeCompanyTerm(term));
+          const alreadyAdded = currentKeywords.has(normalizeCompanyTerm(term));
+          return <button key={term} type="button" className={`company-chip${selected ? ' is-selected' : ''}`} aria-pressed={selected} disabled={!canEdit} onClick={() => toggleWebsiteSuggestion('keywords', term)}>{selected ? <CheckCircle2 size={14} /> : <span className="company-chip-check" />}{term}{alreadyAdded && <small>Ya está en el perfil</small>}</button>;
+        })}</div>{visibleTerms.length > 6 && <button type="button" className="company-suggestion-more" aria-expanded={expanded} onClick={() => setExpandedSeedGroups((state) => ({ ...state, [family.id]: !state[family.id] }))}>{expanded ? 'Ver menos' : `Ver ${visibleTerms.length - 6} más`} <ChevronDown size={14} /></button>}</div>;
+      })}<p className="company-seed-limits">Perfil actual: {currentKeywords.size} palabras clave, sin cuota por plan (máx. 100 caracteres cada una) · rubros {currentRubros.size}/70 ({availableRubros} disponibles) · productos sin cuota por plan, con ficha de hasta 255 caracteres.</p></section>}
+      {pendingCatalogNames.length > 0 && <section className="company-card company-pending-products"><div><h2>Productos listos para completar</h2><p>La selección creó borradores locales. Completa cada ficha para guardarla en el catálogo.</p></div><div className="company-pending-list">{pendingCatalogNames.map((name) => <div key={name}><span>{name}</span><button type="button" onClick={() => { setActiveTab('catalog'); setProduct({ ...blankProduct, nombre: name }); setEditingId(null); setSuggestions(null); setShowProductForm(true); }}><Pencil size={14} /> Completar ficha</button><button type="button" aria-label={`Quitar ${name} de la lista pendiente`} onClick={() => setPendingCatalogNames((items) => items.filter((item) => item !== name))}><X size={15} /></button></div>)}</div></section>}
+    </>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="company-workspace space-y-6">
       {/* Top Heading */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="company-page-heading">
         <div>
-          <div className="text-[11px] font-bold text-[#5636D9] uppercase tracking-wider mb-1">
+          <div className="company-eyebrow text-[11px] font-bold uppercase tracking-wider mb-1">
             Configuración Comercial
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#171A24] tracking-tight">
-            Mi Empresa y Catálogo
+            Mi empresa
           </h1>
           <p className="text-sm text-[#5D6472] mt-1">
-            Administra los datos de tu empresa y el catálogo de productos para potenciar el Match de
-            oportunidades.
+            Mantén al día el perfil comercial que Oportuna usa para encontrar oportunidades relevantes.
           </p>
         </div>
+      </div>
 
-        {/* Tab switchers */}
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E1E4EA] shadow-sm self-start sm:self-auto">
+      {/* Tab switchers */}
+      <div className="company-tabs" role="tablist" aria-label="Secciones del perfil de empresa">
           <button
-            onClick={() => setActiveTab('profile')}
+            role="tab" aria-selected={activeTab === 'company'} onClick={() => setActiveTab('company')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              activeTab === 'profile'
-                ? 'bg-[#5636D9] text-white shadow-sm'
+              activeTab === 'company'
+                ? 'company-tab-active shadow-sm'
                 : 'text-[#5D6472] hover:bg-gray-100'
             }`}
           >
-            <Building2 size={14} /> Perfil de Empresa
+            <Building2 size={14} /> Datos de empresa
           </button>
           <button
-            onClick={() => setActiveTab('catalog')}
+            role="tab" aria-selected={activeTab === 'catalog'} onClick={() => setActiveTab('catalog')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
               activeTab === 'catalog'
-                ? 'bg-[#5636D9] text-white shadow-sm'
+                ? 'company-tab-active shadow-sm'
                 : 'text-[#5D6472] hover:bg-gray-100'
             }`}
           >
-            <Package size={14} /> Catálogo ({products.length})
+            <Package size={14} /> Catálogo y palabras clave
           </button>
-        </div>
+          <button
+            role="tab" aria-selected={activeTab === 'coverage'} onClick={() => setActiveTab('coverage')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              activeTab === 'coverage' ? 'company-tab-active shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
+            }`}
+          >
+            <MapPin size={14} /> Cobertura y exclusiones
+          </button>
       </div>
 
       {!canEdit && (
@@ -449,9 +620,16 @@ export function CompanyWorkspace({
         </div>
       )}
 
-      {/* TAB 1: PERFIL DE EMPRESA */}
-      {activeTab === 'profile' && (
-        <form onSubmit={saveProfile} className="space-y-6">
+      <div className="company-sync-note"><Info size={16} /><span>Tu perfil ayuda a encontrar licitaciones relevantes en el índice local y se actualiza cuando el índice se sincroniza.</span><b>Nivel del perfil: {profileLevel}</b></div>
+
+      <div className="company-workspace-layout">
+      <main className="company-workspace-main">
+      {/* Datos base de la empresa */}
+      {activeTab === 'company' && (
+        <form onSubmit={saveProfile} className="space-y-6" role="tabpanel">
+          {websiteAssistant}
+          <details className="company-basic-details" open={companyFieldsOpen} onToggle={(event) => setCompanyFieldsOpen(event.currentTarget.open)}>
+          <summary><span><strong>Datos de empresa</strong><small>RUT, razón social, contacto y dirección</small></span><ChevronDown size={18} /></summary>
           <div className="bg-white rounded-xl border border-[#E1E4EA] p-6 shadow-sm space-y-5">
             <div className="border-b border-[#E1E4EA] pb-3">
               <h2 className="font-bold text-base text-[#171A24]">Datos Tributarios y Comerciales</h2>
@@ -534,19 +712,6 @@ export function CompanyWorkspace({
                 />
                 {fieldError('telefono')}
               </div>
-              <div>
-                <label htmlFor="company-website" className="block font-semibold text-[#5D6472] mb-1">Sitio Web</label>
-                <input
-                  id="company-website" name="sitioWeb"
-                  type="url"
-                  placeholder="https://"
-                  value={profile.sitioWeb}
-                  disabled={!canEdit}
-                  onChange={(e) => updateProfile('sitioWeb', e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-                {fieldError('sitioWeb')}
-              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs pt-2">
@@ -605,71 +770,6 @@ export function CompanyWorkspace({
                 {fieldError('descripcionComercial')}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label htmlFor="company-industries" className="block font-semibold text-[#5D6472] mb-1">
-                    Rubros comerciales (uno por línea)
-                  </label>
-                  <textarea
-                    id="company-industries" name="rubros"
-                    rows={3}
-                    value={profileListDraft.rubros}
-                    disabled={!canEdit}
-                    aria-describedby={fieldErrors.rubros ? 'rubros-error' : undefined}
-                    onChange={(e) => updateProfileListDraft('rubros', e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                  />
-                  {fieldError('rubros')}
-                </div>
-                <div>
-                  <label htmlFor="company-regions" className="block font-semibold text-[#5D6472] mb-1">
-                    Regiones donde opera (una por línea)
-                  </label>
-                  <textarea
-                    id="company-regions" name="regiones"
-                    rows={3}
-                    value={profileListDraft.regiones}
-                    disabled={!canEdit}
-                    aria-describedby={fieldErrors.regiones ? 'regiones-error' : undefined}
-                    onChange={(e) => updateProfileListDraft('regiones', e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                  />
-                  {fieldError('regiones')}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label htmlFor="company-keywords" className="block font-semibold text-[#5D6472] mb-1">
-                    Palabras clave comerciales (una por línea)
-                  </label>
-                  <textarea
-                    id="company-keywords" name="palabrasClave"
-                    rows={3}
-                    value={profileListDraft.palabrasClave}
-                    disabled={!canEdit}
-                    aria-describedby={fieldErrors.palabrasClave ? 'palabrasClave-error' : undefined}
-                    onChange={(e) => updateProfileListDraft('palabrasClave', e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                  />
-                  {fieldError('palabrasClave')}
-                </div>
-                <div>
-                  <label htmlFor="company-excluded-terms" className="block font-semibold text-[#5D6472] mb-1">
-                    Términos excluidos (uno por línea)
-                  </label>
-                  <textarea
-                    id="company-excluded-terms" name="terminosExcluidos"
-                    rows={3}
-                    value={profileListDraft.terminosExcluidos}
-                    disabled={!canEdit}
-                    aria-describedby={fieldErrors.terminosExcluidos ? 'terminosExcluidos-error' : undefined}
-                    onChange={(e) => updateProfileListDraft('terminosExcluidos', e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                  />
-                  {fieldError('terminosExcluidos')}
-                </div>
-              </div>
             </div>
 
             {canEdit && (
@@ -688,12 +788,22 @@ export function CompanyWorkspace({
               </div>
             )}
           </div>
+          </details>
         </form>
       )}
 
       {/* TAB 2: CATÁLOGO DE PRODUCTOS */}
       {activeTab === 'catalog' && (
         <div className="space-y-6">
+          <form onSubmit={saveProfile} className="company-card space-y-5" role="tabpanel">
+            <div className="company-card-heading"><div className="company-icon-box"><Tag size={18} /></div><div><h2>Catálogo y palabras clave</h2><p>Define qué ofrece tu empresa para orientar la búsqueda de oportunidades.</p></div></div>
+            <div className="company-field-grid">
+              <div className="company-field"><label htmlFor="company-industries">Rubros comerciales <span>Uno por línea</span></label><textarea id="company-industries" name="rubros" rows={4} value={profileListDraft.rubros} disabled={!canEdit} onChange={(e) => updateProfileListDraft('rubros', e.target.value)} aria-describedby={fieldErrors.rubros ? 'rubros-error' : undefined} />{fieldError('rubros')}</div>
+              <div className="company-field"><label htmlFor="company-keywords">Palabras clave <span>Productos, servicios y especialidades</span></label><textarea id="company-keywords" name="palabrasClave" rows={4} value={profileListDraft.palabrasClave} disabled={!canEdit} onChange={(e) => updateProfileListDraft('palabrasClave', e.target.value)} aria-describedby={fieldErrors.palabrasClave ? 'palabrasClave-error' : undefined} />{fieldError('palabrasClave')}</div>
+            </div>
+            {canEdit && <div className="company-form-footer"><span>Las sugerencias confirmadas quedan como borrador hasta que guardes el perfil.</span><button type="submit" className="company-primary-button" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} Guardar perfil comercial</button></div>}
+          </form>
+
           {/* Catalog Top Bar & Search */}
           <div className="bg-white rounded-xl border border-[#E1E4EA] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
@@ -945,6 +1055,24 @@ export function CompanyWorkspace({
           )}
         </div>
       )}
+      {activeTab === 'coverage' && <form onSubmit={saveProfile} className="company-card space-y-5" role="tabpanel">
+        <div className="company-card-heading"><div className="company-icon-box"><MapPin size={18} /></div><div><h2>Cobertura y exclusiones</h2><p>Indica dónde opera tu empresa y qué tipos de oportunidades no corresponden.</p></div></div>
+        <div className="company-field-grid">
+          <div className="company-field"><label htmlFor="company-regions">Regiones donde opera <span>Una por línea</span></label><textarea id="company-regions" name="regiones" rows={6} value={profileListDraft.regiones} disabled={!canEdit} onChange={(e) => updateProfileListDraft('regiones', e.target.value)} aria-describedby={fieldErrors.regiones ? 'regiones-error' : undefined} />{fieldError('regiones')}</div>
+          <div className="company-field"><label htmlFor="company-excluded-terms">Términos excluidos <span>Una por línea</span></label><textarea id="company-excluded-terms" name="terminosExcluidos" rows={6} value={profileListDraft.terminosExcluidos} disabled={!canEdit} onChange={(e) => updateProfileListDraft('terminosExcluidos', e.target.value)} aria-describedby={fieldErrors.terminosExcluidos ? 'terminosExcluidos-error' : undefined} /><p className="company-field-hint">Las oportunidades que contengan estos términos podrán excluirse del match.</p>{fieldError('terminosExcluidos')}</div>
+        </div>
+        {canEdit && <div className="company-form-footer"><span>La cobertura y las exclusiones afectan las recomendaciones de oportunidades.</span><button type="submit" className="company-primary-button" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} Guardar cobertura</button></div>}
+      </form>}
+      </main>
+      <aside className="company-profile-summary" aria-label="Resumen del perfil de empresa">
+        <div className="company-summary-title"><div className="company-summary-icon"><Building2 size={20} /></div><div><h2>Resumen de tu perfil</h2><span>Así se mostrará tu empresa en las licitaciones.</span></div></div>
+        <div className="company-summary-company"><strong>{profile.nombreComercial || 'Tu empresa'}</strong><span><Building2 size={13} /> RUT: {profile.rut || 'Sin informar'}</span><span><MapPin size={13} /> {[profile.comuna, profile.regionPrincipal].filter(Boolean).join(', ') || 'Ubicación sin informar'}</span></div>
+        <div className="company-summary-block"><span><Tag size={15} /> Rubros principales</span><div className="company-summary-chips">{listValue(profileListDraft.rubros).length ? listValue(profileListDraft.rubros).slice(0, 5).map((industry) => <i key={industry}>{industry}</i>) : <small>Sin rubros configurados</small>}</div></div>
+        <div className="company-summary-block"><span><MapPin size={15} /> Regiones de operación</span><div className="company-summary-chips">{listValue(profileListDraft.regiones).length ? listValue(profileListDraft.regiones).slice(0, 5).map((region) => <i key={region}>{region}</i>) : <small>Sin regiones configuradas</small>}</div></div>
+        <button type="button" className="company-summary-link" onClick={() => { setActiveTab('company'); setCompanyFieldsOpen(true); }}><Info size={15} /> Ver perfil completo <ArrowUpRight size={15} /></button>
+        {loading && <div className="company-summary-footer"><LoaderCircle size={14} className="spin" /> Cargando el perfil…</div>}
+      </aside>
+      </div>
     </div>
   );
 }

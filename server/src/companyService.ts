@@ -243,7 +243,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const profileTerms = [...new Set([...terms(String(profile?.actividad ?? '')), ...jsonList(profile?.rubros).flatMap(terms), ...jsonList(profile?.palabras_clave).flatMap(terms)])];
   for (const product of products) product.profileTerms = profileTerms;
   const nameKeywords = products.flatMap(product => commercialTerms(product.nombre, true).filter(term => !STOP.has(term)));
-  // Keep every configured term; an arbitrary cutoff dropped later profile keywords.
+  // Keep every configured term. The old arbitrary 90-token cutoff could drop
+  // the later keywords from a long company profile before candidate selection.
   const keywords = [...new Set([...nameKeywords, ...products.flatMap(product => [...terms(product.nombre), ...terms(product.categoria ?? ''), ...product.palabrasClave.flatMap(terms), ...product.sinonimos.flatMap(terms), ...product.terminosRelacionados.flatMap(terms), ...product.aplicaciones.flatMap(terms)]), ...profileTerms].flatMap(commercialTermVariants))];
   if (!keywords.length) return empty;
   const evaluationLimit = options.evaluationLimit == null ? null : Math.max(1, Math.min(800, Math.trunc(options.evaluationLimit) || 800));

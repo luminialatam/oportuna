@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { loadRuntimeConfig } from '../src/runtimeConfig.js';
+import { isConfiguredOrigin, loadRuntimeConfig } from '../src/runtimeConfig.js';
 import { createMysqlTlsOptions } from '../src/mysqlTlsConfig.js';
 import { MemoryRateLimitStore } from '../src/memoryRateLimitStore.js';
 
@@ -25,6 +25,12 @@ const sharkAspProductionTls = {
   MERCADOPUBLICO_TICKET: 'qa-only', SYNC_API_TOKEN: 'x'.repeat(32),
 } as NodeJS.ProcessEnv;
 assert.equal(loadRuntimeConfig(sharkAspProductionTls).appEnv, 'production');
+const leasyRuntime = loadRuntimeConfig({ ...sharkAspProductionTls, CLIENT_ORIGIN: 'https://tailflow.pro,https://leasy.cl,https://www.leasy.cl' } as NodeJS.ProcessEnv);
+assert.equal(isConfiguredOrigin('https://leasy.cl', leasyRuntime.allowedOrigins), true, 'login origin from leasy.cl is accepted');
+assert.equal(isConfiguredOrigin('https://www.leasy.cl', leasyRuntime.allowedOrigins), true, 'login origin from www.leasy.cl is accepted');
+assert.equal(isConfiguredOrigin('https://tailflow.pro', leasyRuntime.allowedOrigins), true, 'existing canonical origin remains accepted');
+assert.equal(isConfiguredOrigin('https://attacker.example', leasyRuntime.allowedOrigins), false, 'unconfigured origins remain rejected');
+assert.equal(isConfiguredOrigin(undefined, leasyRuntime.allowedOrigins), false, 'origin validation still requires an explicit origin');
 const sharkAspStagingAll = { ...sharkAspProductionTls, APP_ENV: 'staging', PROCESS_ROLE: 'all', DB_SSL_MODE: 'SHARKASP_STAGING_COMPAT', SYNC_SCHEDULER_ENABLED: 'true' } as NodeJS.ProcessEnv;
 assert.equal(loadRuntimeConfig(sharkAspStagingAll).processRole, 'all');
 assert.throws(() => loadRuntimeConfig({ ...sharkAspProductionTls, PROCESS_ROLE: 'all', DB_SSL_MODE: 'VERIFY_IDENTITY', DB_SSL_SHARKASP_COMPAT: 'false' } as NodeJS.ProcessEnv), /PROCESS_ROLE=all solo se permite en staging/);
