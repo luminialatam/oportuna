@@ -151,6 +151,19 @@ export async function saveCompanyProfile(profile: ProfileInput) {
   return getCompanyWorkspace();
 }
 
+export async function saveCompanyKeywords(keywords: string[]) {
+  const id = await companyContext();
+  const cleaned = cleanList(keywords);
+  await pool.execute(
+    `INSERT INTO commercial_profiles (company_id,rubros,regiones,palabras_clave,terminos_excluidos)
+     VALUES (?,JSON_ARRAY(),JSON_ARRAY(),?,JSON_ARRAY())
+     ON DUPLICATE KEY UPDATE palabras_clave=VALUES(palabras_clave)`,
+    [id, safeJson(cleaned)]
+  );
+  matchCache.clear();
+  return { palabrasClave: cleaned };
+}
+
 export async function searchCompanyProducts(query: string) {
   const id = await companyContext(); const search = query.trim().slice(0, 120);
   const clauses = ['company_id=?']; const values: unknown[] = [id];

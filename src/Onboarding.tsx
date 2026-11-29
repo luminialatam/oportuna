@@ -402,8 +402,8 @@ export function NoCompanyOnboarding({
                   onChange={(e) => setRequestRole(e.target.value as typeof requestRole)}
                   className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
                 >
-                  <option value="collaborator">Colaborador (búsqueda y seguimiento)</option>
-                  <option value="read_only">Solo lectura</option>
+                  <option value="collaborator">Editor de oportunidades</option>
+                  <option value="read_only">Consulta y edición de palabras clave</option>
                 </select>
               </div>
             </div>
@@ -643,7 +643,7 @@ export function CompanyTeamManagement({
                   Invitar nuevo integrante
                 </h3>
                 <p className="text-xs text-[#5D6472] mt-0.5">
-                  Genera una invitación segura de un solo uso para un colaborador.
+                  Invita a una persona a trabajar con la empresa.
                 </p>
               </div>
             </div>
@@ -658,7 +658,7 @@ export function CompanyTeamManagement({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="colaborador@empresa.cl"
+                  placeholder="nombre@empresa.cl"
                   className="w-full h-10 px-3 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] focus:outline-none focus:border-[#5636D9]"
                 />
               </div>
@@ -672,9 +672,9 @@ export function CompanyTeamManagement({
                   onChange={(e) => setInviteRole(e.target.value as typeof inviteRole)}
                   className="w-full h-10 px-3 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
                 >
-                  <option value="collaborator">Colaborador</option>
+                  <option value="collaborator">Editor de oportunidades</option>
                   <option value="admin">Administrador</option>
-                  <option value="read_only">Solo lectura</option>
+                  <option value="read_only">Consulta y edición de palabras clave</option>
                 </select>
               </div>
 
@@ -747,8 +747,8 @@ export function CompanyTeamManagement({
                       className="h-8 px-2.5 rounded-lg border border-[#E1E4EA] text-xs font-semibold text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
                     >
                       <option value="admin">Administrador</option>
-                      <option value="collaborator">Colaborador</option>
-                      <option value="read_only">Solo lectura</option>
+                      <option value="collaborator">Editor de oportunidades</option>
+                      <option value="read_only">Consulta y edición de palabras clave</option>
                     </select>
                   </div>
                 </div>
@@ -903,8 +903,8 @@ function AccessRequestRow({
           onChange={(e) => setRole(e.target.value as typeof role)}
           className="h-8 px-2 rounded-lg border border-[#E1E4EA] text-xs bg-white"
         >
-          <option value="collaborator">Colaborador</option>
-          <option value="read_only">Solo lectura</option>
+          <option value="collaborator">Editor de oportunidades</option>
+          <option value="read_only">Consulta y edición de palabras clave</option>
         </select>
         <button
           type="button"
