@@ -125,6 +125,29 @@ const profileListText = (value: string[] | null | undefined) => (value ?? []).jo
 const profileListValue = (value: string) =>
   value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
+const websiteSuggestionCacheKey = (profile: Pick<Profile, 'nombreComercial' | 'sitioWeb'>) => {
+  let host = '';
+  try { host = new URL(profile.sitioWeb).hostname.toLocaleLowerCase('es-CL'); } catch { /* profile has no valid public URL yet */ }
+  const company = normalizeCompanyTerm(profile.nombreComercial);
+  return company && host ? `oportuna:website-suggestions:${encodeURIComponent(company)}:${encodeURIComponent(host)}` : '';
+};
+
+function parseWebsiteSuggestions(value: string | null): WebsiteSuggestions | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Partial<WebsiteSuggestions>;
+    const isStringList = (items: unknown) => Array.isArray(items) && items.every((item) => typeof item === 'string');
+    if (!isStringList(parsed.products) || !isStringList(parsed.industries) || !isStringList(parsed.keywords)) return null;
+    return { products: parsed.products as string[], industries: parsed.industries as string[], keywords: parsed.keywords as string[] };
+  } catch { return null; }
+}
+
+function readCachedWebsiteSuggestions(profile: Pick<Profile, 'nombreComercial' | 'sitioWeb'>): WebsiteSuggestions | null {
+  const key = websiteSuggestionCacheKey(profile);
+  if (!key) return null;
+  try { return parseWebsiteSuggestions(localStorage.getItem(key)); } catch { return null; }
+}
+
 function formatRutForDisplay(value: string) {
   const compact = value.trim().toUpperCase().replace(/[.\-\s]/g, '');
   if (!/^\d{1,8}[0-9K]$/.test(compact)) return value;
@@ -209,6 +232,15 @@ export function CompanyWorkspace({
       ]);
       const loadedProfile = { ...blankProfile, ...workspace.profile };
       setProfile(loadedProfile);
+      const cachedSuggestions = readCachedWebsiteSuggestions(loadedProfile);
+      setWebsiteSuggestions(cachedSuggestions);
+      const savedKeywords = new Set(loadedProfile.palabrasClave.map(normalizeCompanyTerm));
+      const savedIndustries = new Set(loadedProfile.rubros.map(normalizeCompanyTerm));
+      setSelectedWebsiteSuggestions(cachedSuggestions ? {
+        products: cachedSuggestions.products.filter((term) => savedKeywords.has(normalizeCompanyTerm(term))),
+        industries: canEdit ? cachedSuggestions.industries.filter((term) => savedIndustries.has(normalizeCompanyTerm(term))) : [],
+        keywords: cachedSuggestions.keywords.filter((term) => savedKeywords.has(normalizeCompanyTerm(term))),
+      } : { products: [], industries: [], keywords: [] });
       setProfileListDraft({
         rubros: profileListText(loadedProfile.rubros),
         regiones: profileListText(loadedProfile.regiones),
@@ -295,6 +327,12 @@ export function CompanyWorkspace({
       const value = profileListText(result.palabrasClave);
       updateProfileListDraft('palabrasClave', value);
       updateProfile('palabrasClave', result.palabrasClave);
+      const savedKeys = new Set(result.palabrasClave.map(normalizeCompanyTerm));
+      setSelectedWebsiteSuggestions((current) => ({
+        ...current,
+        products: current.products.filter((term) => savedKeys.has(normalizeCompanyTerm(term))),
+        keywords: current.keywords.filter((term) => savedKeys.has(normalizeCompanyTerm(term))),
+      }));
       setWebsiteAnalysisNotice('Palabras clave guardadas para la empresa.');
       setNotice('Palabras clave actualizadas.');
       onSaved();
@@ -446,6 +484,17 @@ export function CompanyWorkspace({
         body: JSON.stringify({ url: profile.sitioWeb.trim() }),
       }, csrfToken);
       setWebsiteSuggestions(result.suggestions);
+      const cacheKey = websiteSuggestionCacheKey(profile);
+      if (cacheKey) {
+        try { localStorage.setItem(cacheKey, JSON.stringify(result.suggestions)); } catch { /* suggestions still work if local storage is unavailable */ }
+      }
+      const savedKeywords = new Set(profileListValue(profileListDraft.palabrasClave).map(normalizeCompanyTerm));
+      const savedIndustries = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
+      setSelectedWebsiteSuggestions({
+        products: result.suggestions.products.filter((term) => savedKeywords.has(normalizeCompanyTerm(term))),
+        industries: canEdit ? result.suggestions.industries.filter((term) => savedIndustries.has(normalizeCompanyTerm(term))) : [],
+        keywords: result.suggestions.keywords.filter((term) => savedKeywords.has(normalizeCompanyTerm(term))),
+      });
       setWebsiteAnalysisNotice('Propuestas listas para revisar. Todavía no se han agregado al perfil ni al catálogo.');
     } catch (e) {
       setWebsiteAnalysisError(e instanceof TypeError
@@ -475,7 +524,8 @@ export function CompanyWorkspace({
     const selected = selectedWebsiteSuggestions;
     if (!selected.products.length && !selected.industries.length && !selected.keywords.length) return;
     if (!canEdit && canEditKeywords) {
-      await saveKeywords(mergeCompanyTerms(profileListValue(profileListDraft.palabrasClave), selected.keywords).terms);
+      const keywordTerms = [...selected.products, ...selected.keywords];
+      await saveKeywords(mergeCompanyTerms(profileListValue(profileListDraft.palabrasClave), keywordTerms).terms);
       return;
     }
     const currentRubroKeys = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
@@ -519,10 +569,10 @@ export function CompanyWorkspace({
   const currentRubros = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
   const availableRubros = Math.max(0, 70 - currentRubros.size);
   const selectedWebsiteSuggestionCount = countUniqueCompanyTerms([selectedWebsiteSuggestions.products, selectedWebsiteSuggestions.industries, selectedWebsiteSuggestions.keywords]);
-  const selectedKeywordsAlreadySaved = selectedWebsiteSuggestions.products.length === 0
-    && selectedWebsiteSuggestions.industries.length === 0
-    && selectedWebsiteSuggestions.keywords.length > 0
-    && selectedWebsiteSuggestions.keywords.every((term) => currentKeywords.has(normalizeCompanyTerm(term)));
+  const selectedKeywordsAlreadySaved = selectedWebsiteSuggestions.industries.length === 0
+    && selectedWebsiteSuggestions.products.length + selectedWebsiteSuggestions.keywords.length > 0
+    && [...selectedWebsiteSuggestions.products, ...selectedWebsiteSuggestions.keywords]
+      .every((term) => currentKeywords.has(normalizeCompanyTerm(term)));
   const hasWebsiteSuggestions = Boolean(websiteSuggestions && websiteSuggestionGroups.some(({ key }) => websiteSuggestions[key].length));
   const configuredProfileSections = [
     Boolean(profile.nombreComercial && profile.rut), Boolean(profile.sitioWeb), Boolean(profile.descripcionComercial || profile.actividad),
@@ -539,44 +589,56 @@ export function CompanyWorkspace({
         {websiteAnalysisError && <p role="alert" className="company-inline-error">{websiteAnalysisError}</p>}
         {websiteAnalysisNotice && <div role="status" className="company-inline-success"><CheckCircle2 size={15} /><span>{websiteAnalysisNotice}</span>{websiteAnalysisNotice.startsWith('Selección confirmada') && canEdit && <button type="submit" className="company-save-suggestions" disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</button>}</div>}
       </section>
+      {canEditKeywords && <section className="company-saved-keywords" aria-labelledby="company-saved-keywords-title">
+        <div className="company-saved-keywords-heading"><div><h2 id="company-saved-keywords-title">Palabras clave guardadas</h2><p>{currentKeywords.size} término{currentKeywords.size === 1 ? '' : 's'} guardado{currentKeywords.size === 1 ? '' : 's'} en el perfil de esta empresa. Aquí aparecen aunque recargues la página.</p></div><button type="button" className="company-suggestion-select-all" onClick={() => setActiveTab('catalog')}>Editar lista</button></div>
+        {currentKeywords.size ? <div className="company-saved-keyword-list">{profileListValue(profileListDraft.palabrasClave).map((term) => <span className="company-saved-keyword" key={normalizeCompanyTerm(term)}><CheckCircle2 size={14} />{term}<small>Guardada en el perfil</small></span>)}</div> : <p className="company-saved-keywords-empty">Todavía no hay palabras guardadas. Selecciona sugerencias o agrégalas en “Editar lista”.</p>}
+        <p className="company-saved-keywords-note">Las palabras antiguas no registran si se escribieron manualmente o se aceptaron desde una sugerencia. Las propuestas nuevas se identifican por la fuente del sitio.</p>
+      </section>}
       {websiteSuggestions && <section className="company-suggestion-results" aria-labelledby="company-suggestions-title">
         <div className="company-suggestions-title"><div><h2 id="company-suggestions-title">Sugerencias de la IA</h2><p>Frases encontradas en el texto público de la fuente enlazada. No se infieren productos ni capacidades. {currentRubros.size}/70 rubros usados.</p></div><span>Propuestas para revisar</span></div>
         {hasWebsiteSuggestions ? websiteSuggestionGroups.filter(({ key }) => websiteSuggestions[key].length > 0).map(({ key, label, icon }) => {
-          const allKeywordsSelected = key === 'keywords' && websiteSuggestions.keywords.every((term) => selectedWebsiteSuggestions.keywords.some((selected) => normalizeCompanyTerm(selected) === normalizeCompanyTerm(term)));
-          const toggleAllKeywords = () => setSelectedWebsiteSuggestions((current) => {
-            const suggestionKeys = new Set(websiteSuggestions.keywords.map(normalizeCompanyTerm));
-            const nextKeywords = allKeywordsSelected
-              ? current.keywords.filter((term) => !suggestionKeys.has(normalizeCompanyTerm(term)))
-              : [...new Map([...current.keywords, ...websiteSuggestions.keywords].map((term) => [normalizeCompanyTerm(term), term])).values()];
-            return { ...current, keywords: nextKeywords };
+          const canSelectGroup = key === 'products' ? canEdit || canEditKeywords : key === 'keywords' && canEditKeywords;
+          const selectedGroupTerms = selectedWebsiteSuggestions[key];
+          const allGroupTermsSelected = canSelectGroup && websiteSuggestions[key].length > 0
+            && websiteSuggestions[key].every((term) => selectedGroupTerms.some((selected) => normalizeCompanyTerm(selected) === normalizeCompanyTerm(term)));
+          const toggleAllGroupTerms = () => setSelectedWebsiteSuggestions((current) => {
+            const suggestionKeys = new Set(websiteSuggestions[key].map(normalizeCompanyTerm));
+            const nextTerms = allGroupTermsSelected
+              ? current[key].filter((term) => !suggestionKeys.has(normalizeCompanyTerm(term)))
+              : [...new Map([...current[key], ...websiteSuggestions[key]].map((term) => [normalizeCompanyTerm(term), term])).values()];
+            return { ...current, [key]: nextTerms };
           });
           return <div className="company-suggestion-row" key={key}>
           <div className="company-suggestion-label"><div>{icon}</div><span><strong>{label}</strong><small>{websiteSuggestions[key].length} sugerencias · {selectedWebsiteSuggestions[key].length} seleccionadas</small></span></div>
-          <div className="company-suggestion-content">{key === 'keywords' && <div className="company-suggestion-group-actions"><button type="button" className="company-suggestion-select-all" aria-pressed={allKeywordsSelected} disabled={!canEditKeywords} onClick={toggleAllKeywords}>{allKeywordsSelected ? 'Quitar selección' : 'Seleccionar todos'}</button></div>}<div className="company-chips">{(expandedWebsiteGroups[key] ? websiteSuggestions[key] : websiteSuggestions[key].slice(0, 6)).map((term) => {
+          <div className="company-suggestion-content">{canSelectGroup && <div className="company-suggestion-group-actions"><button type="button" className="company-suggestion-select-all" aria-pressed={allGroupTermsSelected} onClick={toggleAllGroupTerms}>{allGroupTermsSelected ? 'Quitar selección' : 'Seleccionar todos'}</button>{!canEdit && canEditKeywords && key === 'products' && selectedWebsiteSuggestions.products.length > 0 && <button type="button" className="company-primary-button" disabled={keywordsBusy || busy} onClick={() => void confirmWebsiteSuggestions()}>{keywordsBusy ? <LoaderCircle size={15} className="spin" /> : <Save size={15} />}Guardar como palabras clave</button>}</div>}{!canEdit && canEditKeywords && key === 'products' && <p className="company-suggestion-save-hint">Como Cliente, puedes guardar estos productos y servicios como palabras clave de búsqueda.</p>}<div className="company-chips">{(expandedWebsiteGroups[key] ? websiteSuggestions[key] : websiteSuggestions[key].slice(0, 6)).map((term) => {
             const selected = selectedWebsiteSuggestions[key].some((item) => normalizeCompanyTerm(item) === normalizeCompanyTerm(term));
-            const alreadyAdded = key === 'keywords' ? currentKeywords.has(normalizeCompanyTerm(term)) : key === 'industries' ? currentRubros.has(normalizeCompanyTerm(term)) : false;
+            const alreadyAdded = key === 'keywords' || key === 'products' ? currentKeywords.has(normalizeCompanyTerm(term)) : key === 'industries' ? currentRubros.has(normalizeCompanyTerm(term)) : false;
             const atRubroLimit = key === 'industries' && !alreadyAdded && availableRubros === 0 && !selected;
-            const canSelectSuggestion = key === 'keywords' ? canEditKeywords : canEdit;
+            const canSelectSuggestion = key === 'keywords' ? canEditKeywords : key === 'products' ? canEdit || canEditKeywords : canEdit;
             return <button key={term} type="button" className={`company-chip${selected ? ' is-selected' : ''}`} aria-pressed={selected} disabled={!canSelectSuggestion || (alreadyAdded && key !== 'keywords') || atRubroLimit} onClick={() => toggleWebsiteSuggestion(key, term)}>{selected ? <CheckCircle2 size={14} /> : <span className="company-chip-check" />}{term}{alreadyAdded && <small>Ya está agregado</small>}</button>;
           })}</div>{websiteSuggestions[key].length > 6 && <button type="button" className="company-suggestion-more" aria-expanded={Boolean(expandedWebsiteGroups[key])} onClick={() => setExpandedWebsiteGroups((state) => ({ ...state, [key]: !state[key] }))}>{expandedWebsiteGroups[key] ? 'Ver menos' : `Ver ${websiteSuggestions[key].length - 6} más`} <ChevronDown size={14} /></button>}<p className="company-evidence-source">Evidencia: texto de <a href={profile.sitioWeb} target="_blank" rel="noreferrer">{websiteHost || 'sitio público analizado'}</a>. Revisa la fuente antes de confirmar.</p></div>
         </div>}) : <p className="company-no-suggestions">El sitio se pudo analizar, pero no devolvió términos con evidencia suficiente para proponer.</p>}
       </section>}
-      {canEditKeywords && selectedWebsiteSuggestionCount > 0 && <div className={`company-selection-bar${selectedKeywordsAlreadySaved ? ' is-saved' : ''}`}><strong>{selectedWebsiteSuggestionCount} término{selectedWebsiteSuggestionCount === 1 ? '' : 's'} {selectedKeywordsAlreadySaved ? 'guardado' : 'seleccionado'}{selectedWebsiteSuggestionCount === 1 ? '' : 's'}</strong><div><button type="button" className="company-clear-selection" onClick={() => setSelectedWebsiteSuggestions({ products: [], industries: [], keywords: [] })}>{selectedKeywordsAlreadySaved ? 'Quitar resaltado' : 'Limpiar selección'}</button>{selectedKeywordsAlreadySaved ? <button type="button" className="company-primary-button is-confirmed" disabled><CheckCircle2 size={16} />Guardadas en el perfil</button> : <button type="button" className="company-primary-button" disabled={keywordsBusy || busy} onClick={() => void confirmWebsiteSuggestions()}>{keywordsBusy ? <LoaderCircle size={16} className="spin" /> : <Plus size={16} />}{canEdit ? 'Confirmar y agregar al borrador' : 'Guardar palabras clave'}</button>}</div><small>{selectedKeywordsAlreadySaved ? 'Quedaron guardadas en el perfil de esta empresa; puedes quitar el resaltado sin borrar las palabras.' : canEdit ? 'La selección queda como borrador hasta que guardes el perfil.' : 'Se guardarán las palabras clave de esta empresa; el resto del perfil queda protegido.'}</small></div>}
+      {canEditKeywords && selectedWebsiteSuggestionCount > 0 && <div className={`company-selection-bar${selectedKeywordsAlreadySaved ? ' is-saved' : ''}`}><strong>{selectedWebsiteSuggestionCount} término{selectedWebsiteSuggestionCount === 1 ? '' : 's'} {selectedKeywordsAlreadySaved ? 'guardado' : 'seleccionado'}{selectedWebsiteSuggestionCount === 1 ? '' : 's'}</strong><div><button type="button" className="company-clear-selection" onClick={() => setSelectedWebsiteSuggestions({ products: [], industries: [], keywords: [] })}>{selectedKeywordsAlreadySaved ? 'Quitar resaltado' : 'Limpiar selección'}</button>{selectedKeywordsAlreadySaved ? <button type="button" className="company-primary-button is-confirmed" disabled><CheckCircle2 size={16} />Guardadas en el perfil</button> : <button type="button" className="company-primary-button" disabled={keywordsBusy || busy} onClick={() => void confirmWebsiteSuggestions()}>{keywordsBusy ? <LoaderCircle size={16} className="spin" /> : <Plus size={16} />}{canEdit ? 'Confirmar y agregar al borrador' : 'Guardar palabras clave'}</button>}</div><small>{selectedKeywordsAlreadySaved ? 'Quedaron guardadas en el perfil de esta empresa; puedes quitar el resaltado sin borrar las palabras.' : canEdit ? 'La selección queda como borrador hasta que guardes el perfil.' : selectedWebsiteSuggestions.products.length ? 'Los productos y servicios seleccionados se guardarán como palabras clave de búsqueda, sin crear fichas de catálogo.' : 'Se guardarán las palabras clave de esta empresa; el resto del perfil queda protegido.'}</small></div>}
       {showAndesSeedTerms && <section className="company-seed-panel" aria-labelledby="company-seed-title"><div className="company-suggestions-title"><div><h2 id="company-seed-title">Vocabulario semilla</h2><p>Frases proporcionadas por ti para explorar. No fueron detectadas ni verificadas en el sitio y no confirman que la empresa ofrezca esos productos.</p></div><span>Semillas del usuario</span></div>{companyWebsiteSeedFamilies.map((family) => {
-        const groupSelection = getCompanySeedGroupSelection(family.terms, profileListValue(profileListDraft.palabrasClave), selectedWebsiteSuggestions.keywords);
-        const { terms: visibleTerms, selectable: selectableTerms, alreadyAdded, selectedCount, allSelected } = groupSelection;
+        const savedKeywords = profileListValue(profileListDraft.palabrasClave);
+        const groupSelection = getCompanySeedGroupSelection(family.terms, savedKeywords, [...selectedWebsiteSuggestions.keywords, ...savedKeywords]);
+        const { terms: visibleTerms, selectable: selectableTerms, alreadyAdded, selectedCount } = groupSelection;
+        const pendingTerms = selectableTerms.filter((term) => !currentKeywords.has(normalizeCompanyTerm(term)));
+        const pendingSelectedCount = pendingTerms.filter((term) => selectedWebsiteSuggestions.keywords.some((selected) => normalizeCompanyTerm(selected) === normalizeCompanyTerm(term))).length;
+        const allPendingSelected = pendingTerms.length > 0 && pendingSelectedCount === pendingTerms.length;
         const toggleAll = () => setSelectedWebsiteSuggestions((current) => ({
           ...current,
-          keywords: toggleCompanySeedGroupSelection(current.keywords, selectableTerms, allSelected),
+          keywords: toggleCompanySeedGroupSelection(current.keywords, pendingTerms, allPendingSelected),
         }));
         const expanded = Boolean(expandedSeedGroups[family.id]);
         const groupSummary = getCompanySeedGroupSummary(selectedCount, selectableTerms.length, alreadyAdded.length);
-        const bulkActionLabel = getCompanySeedBulkActionLabel(selectedCount, selectableTerms.length);
+        const bulkActionLabel = pendingTerms.length === 0 ? 'Guardadas' : getCompanySeedBulkActionLabel(pendingSelectedCount, pendingTerms.length);
         const selectedKeys = new Set(selectedWebsiteSuggestions.keywords.map(normalizeCompanyTerm));
-        return <div className="company-seed-family" key={family.id}><div className="company-seed-family-heading"><strong>{family.label}</strong><span>{groupSummary}</span><div className="company-seed-family-actions"><button type="button" className="company-seed-select-all" onClick={toggleAll} disabled={!canEditKeywords || selectableTerms.length === 0} aria-pressed={allSelected}>{bulkActionLabel}</button></div></div><div className="company-chips">{(expanded ? visibleTerms : visibleTerms.slice(0, 6)).map((term) => {
-          const selected = selectedKeys.has(normalizeCompanyTerm(term));
+        return <div className="company-seed-family" key={family.id}><div className="company-seed-family-heading"><strong>{family.label}</strong><span>{groupSummary}</span><div className="company-seed-family-actions"><button type="button" className="company-seed-select-all" onClick={toggleAll} disabled={!canEditKeywords || pendingTerms.length === 0} aria-pressed={allPendingSelected}>{bulkActionLabel}</button></div></div><div className="company-chips">{(expanded ? visibleTerms : visibleTerms.slice(0, 6)).map((term) => {
           const alreadyAdded = currentKeywords.has(normalizeCompanyTerm(term));
-          return <button key={term} type="button" className={`company-chip${selected ? ' is-selected' : ''}`} aria-pressed={selected} disabled={!canEditKeywords} onClick={() => toggleWebsiteSuggestion('keywords', term)}>{selected ? <CheckCircle2 size={14} /> : <span className="company-chip-check" />}{term}{alreadyAdded && <small>Ya está en el perfil</small>}</button>;
+          const selected = selectedKeys.has(normalizeCompanyTerm(term)) || alreadyAdded;
+          return <button key={term} type="button" className={`company-chip${selected ? ' is-selected' : ''}`} aria-pressed={selected} disabled={!canEditKeywords || alreadyAdded} onClick={() => toggleWebsiteSuggestion('keywords', term)}>{selected ? <CheckCircle2 size={14} /> : <span className="company-chip-check" />}{term}{alreadyAdded && <small>Guardada</small>}</button>;
         })}</div>{visibleTerms.length > 6 && <button type="button" className="company-suggestion-more" aria-expanded={expanded} onClick={() => setExpandedSeedGroups((state) => ({ ...state, [family.id]: !state[family.id] }))}>{expanded ? 'Ver menos' : `Ver ${visibleTerms.length - 6} más`} <ChevronDown size={14} /></button>}</div>;
       })}<p className="company-seed-limits">Perfil actual: {currentKeywords.size} palabras clave, sin cuota por plan (máx. 100 caracteres cada una) · rubros {currentRubros.size}/70 ({availableRubros} disponibles) · productos sin cuota por plan, con ficha de hasta 255 caracteres.</p></section>}
       {pendingCatalogNames.length > 0 && <section className="company-card company-pending-products"><div><h2>Productos listos para completar</h2><p>La selección creó borradores locales. Completa cada ficha para guardarla en el catálogo.</p></div><div className="company-pending-list">{pendingCatalogNames.map((name) => <div key={name}><span>{name}</span><button type="button" onClick={() => { setActiveTab('catalog'); setProduct({ ...blankProduct, nombre: name }); setEditingId(null); setSuggestions(null); setShowProductForm(true); }}><Pencil size={14} /> Completar ficha</button><button type="button" aria-label={`Quitar ${name} de la lista pendiente`} onClick={() => setPendingCatalogNames((items) => items.filter((item) => item !== name))}><X size={15} /></button></div>)}</div></section>}
@@ -670,7 +732,7 @@ export function CompanyWorkspace({
       {activeTab === 'company' && (
         <form onSubmit={saveProfile} className="space-y-6" role="tabpanel">
           {websiteAssistant}
-          <details className="company-basic-details" open={companyFieldsOpen} onToggle={(event) => setCompanyFieldsOpen(event.currentTarget.open)}>
+      <details id="company-basic-details" className="company-basic-details" open={companyFieldsOpen} onToggle={(event) => setCompanyFieldsOpen(event.currentTarget.open)}>
           <summary><span><strong>Datos de empresa</strong><small>RUT, razón social, contacto y dirección</small></span><ChevronDown size={18} /></summary>
           <div className="bg-white rounded-xl border border-[#E1E4EA] p-6 shadow-sm space-y-5">
             <div className="border-b border-[#E1E4EA] pb-3">
@@ -1111,7 +1173,7 @@ export function CompanyWorkspace({
         <div className="company-summary-company"><strong>{profile.nombreComercial || 'Tu empresa'}</strong><span><Building2 size={13} /> RUT: {profile.rut || 'Sin informar'}</span><span><MapPin size={13} /> {[profile.comuna, profile.regionPrincipal].filter(Boolean).join(', ') || 'Ubicación sin informar'}</span></div>
         <div className="company-summary-block"><span><Tag size={15} /> Rubros principales</span><div className="company-summary-chips">{listValue(profileListDraft.rubros).length ? listValue(profileListDraft.rubros).slice(0, 5).map((industry) => <i key={industry}>{industry}</i>) : <small>Sin rubros configurados</small>}</div></div>
         <div className="company-summary-block"><span><MapPin size={15} /> Regiones de operación</span><div className="company-summary-chips">{listValue(profileListDraft.regiones).length ? listValue(profileListDraft.regiones).slice(0, 5).map((region) => <i key={region}>{region}</i>) : <small>Sin regiones configuradas</small>}</div></div>
-        <button type="button" className="company-summary-link" onClick={() => { setActiveTab('company'); setCompanyFieldsOpen(true); }}><Info size={15} /> Ver perfil completo <ArrowUpRight size={15} /></button>
+        <button type="button" className="company-summary-link" onClick={() => { setActiveTab('company'); setCompanyFieldsOpen(true); window.setTimeout(() => document.getElementById('company-basic-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}><Info size={15} /> Ver perfil completo <ArrowUpRight size={15} /></button>
         {loading && <div className="company-summary-footer"><LoaderCircle size={14} className="spin" /> Cargando el perfil…</div>}
       </aside>
       </div>
