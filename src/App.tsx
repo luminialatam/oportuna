@@ -2313,7 +2313,8 @@ function App() {
               onSaved={() => void refresh()}
               csrfToken={auth.csrfToken}
               canEdit={auth.role === 'admin'}
-              canEditKeywords={Boolean(auth.role)}
+              canEditKeywords={auth.activeCompanyId !== null}
+              canEditCoverage={auth.activeCompanyId !== null}
             />
           )}
 
