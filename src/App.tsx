@@ -898,6 +898,43 @@ function App() {
     };
   }, [sessionCheck]);
 
+  // Company permissions can change while the app is open in another tab.
+  // Refresh the membership snapshot on return to the tab and periodically,
+  // so editors do not have to sign out or wait for a full page reload.
+  useEffect(() => {
+    if (authState !== 'authenticated') return;
+    let inFlight = false;
+    let lastCheck = 0;
+    const refreshMembership = async () => {
+      if (inFlight || document.visibilityState === 'hidden' || Date.now() - lastCheck < 3000) return;
+      inFlight = true;
+      lastCheck = Date.now();
+      try {
+        const session = await api<AuthState & { authenticated: boolean }>('/api/auth/session', { cache: 'no-store' });
+        if (!session.authenticated || !session.csrfToken) return;
+        csrfToken = session.csrfToken;
+        setAuth((current) => {
+          if (!current) return current;
+          const membershipChanged = current.role !== session.role || current.activeCompanyId !== session.activeCompanyId ||
+            JSON.stringify(current.memberships) !== JSON.stringify(session.memberships);
+          return membershipChanged ? { ...current, ...session } : current;
+        });
+      } catch {
+        // Preserve the current session and permissions during a temporary outage.
+      } finally {
+        inFlight = false;
+      }
+    };
+    window.addEventListener('focus', refreshMembership);
+    document.addEventListener('visibilitychange', refreshMembership);
+    const timer = window.setInterval(refreshMembership, 5_000);
+    return () => {
+      window.removeEventListener('focus', refreshMembership);
+      document.removeEventListener('visibilitychange', refreshMembership);
+      window.clearInterval(timer);
+    };
+  }, [authState]);
+
   const acceptAuth = (session: AuthState) => {
     csrfToken = session.csrfToken;
     setStoredSessionMarker(true);
@@ -2276,7 +2313,7 @@ function App() {
               onSaved={() => void refresh()}
               csrfToken={auth.csrfToken}
               canEdit={auth.role === 'admin'}
-              accessRole={auth.role}
+              canEditKeywords={Boolean(auth.role)}
             />
           )}
 
