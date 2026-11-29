@@ -185,11 +185,13 @@ export function CompanyWorkspace({
   csrfToken,
   canEdit = true,
   canEditKeywords = canEdit,
+  canEditCoverage = canEdit || canEditKeywords,
 }: {
   onSaved: () => void;
   csrfToken: string;
   canEdit?: boolean;
   canEditKeywords?: boolean;
+  canEditCoverage?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<'company' | 'catalog' | 'coverage'>('company');
   const [profile, setProfile] = useState<Profile>(blankProfile);
@@ -204,6 +206,7 @@ export function CompanyWorkspace({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [keywordsBusy, setKeywordsBusy] = useState(false);
+  const [coverageBusy, setCoverageBusy] = useState(false);
   const [error, setError] = useState('');
   const [suggestionError, setSuggestionError] = useState('');
   const [notice, setNotice] = useState('');
@@ -324,6 +327,42 @@ export function CompanyWorkspace({
       setFieldErrors(e instanceof RequestError ? e.fieldErrors : {});
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveCoverage = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canEditCoverage) return;
+    if (canEdit) {
+      await saveProfile(event);
+      return;
+    }
+    setCoverageBusy(true);
+    setError('');
+    setNotice('');
+    setFieldErrors({});
+    try {
+      const result = await request<{ regiones: string[]; terminosExcluidos: string[] }>(
+        '/api/company/coverage',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            regiones: profileListValue(profileListDraft.regiones),
+            terminosExcluidos: profileListValue(profileListDraft.terminosExcluidos),
+          }),
+        },
+        csrfToken
+      );
+      setProfile((current) => ({ ...current, regiones: result.regiones, terminosExcluidos: result.terminosExcluidos }));
+      setProfileListDraft((current) => ({ ...current, regiones: profileListText(result.regiones), terminosExcluidos: profileListText(result.terminosExcluidos) }));
+      setNotice('Cobertura y exclusiones guardadas.');
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar la cobertura.');
+      setFieldErrors(e instanceof RequestError ? e.fieldErrors : {});
+    } finally {
+      setCoverageBusy(false);
     }
   };
 
@@ -1145,13 +1184,13 @@ export function CompanyWorkspace({
           )}
         </div>
       )}
-      {activeTab === 'coverage' && <form onSubmit={saveProfile} className="company-card space-y-5" role="tabpanel">
+      {activeTab === 'coverage' && <form onSubmit={saveCoverage} className="company-card space-y-5" role="tabpanel">
         <div className="company-card-heading"><div className="company-icon-box"><MapPin size={18} /></div><div><h2>Cobertura y exclusiones</h2><p>Indica dónde opera tu empresa y qué tipos de oportunidades no corresponden.</p></div></div>
         <div className="company-field-grid">
-          <div className="company-field"><label htmlFor="company-regions">Regiones donde opera <span>Una por línea</span></label><textarea id="company-regions" name="regiones" rows={6} value={profileListDraft.regiones} disabled={!canEdit} onChange={(e) => updateProfileListDraft('regiones', e.target.value)} aria-describedby={fieldErrors.regiones ? 'regiones-error' : undefined} />{fieldError('regiones')}</div>
-          <div className="company-field"><label htmlFor="company-excluded-terms">Términos excluidos <span>Una por línea</span></label><textarea id="company-excluded-terms" name="terminosExcluidos" rows={6} value={profileListDraft.terminosExcluidos} disabled={!canEdit} onChange={(e) => updateProfileListDraft('terminosExcluidos', e.target.value)} aria-describedby={fieldErrors.terminosExcluidos ? 'terminosExcluidos-error' : undefined} /><p className="company-field-hint">Las oportunidades que contengan estos términos podrán excluirse del match.</p>{fieldError('terminosExcluidos')}</div>
+          <div className="company-field"><label htmlFor="company-regions">Regiones donde opera <span>Una por línea</span></label><textarea id="company-regions" name="regiones" rows={6} value={profileListDraft.regiones} disabled={!canEditCoverage || loading || coverageBusy || busy} onChange={(e) => updateProfileListDraft('regiones', e.target.value)} aria-describedby={fieldErrors.regiones ? 'regiones-error' : undefined} />{fieldError('regiones')}</div>
+          <div className="company-field"><label htmlFor="company-excluded-terms">Términos excluidos <span>Una por línea</span></label><textarea id="company-excluded-terms" name="terminosExcluidos" rows={6} value={profileListDraft.terminosExcluidos} disabled={!canEditCoverage || loading || coverageBusy || busy} onChange={(e) => updateProfileListDraft('terminosExcluidos', e.target.value)} aria-describedby={fieldErrors.terminosExcluidos ? 'terminosExcluidos-error' : undefined} /><p className="company-field-hint">Las oportunidades que contengan estos términos podrán excluirse del match.</p>{fieldError('terminosExcluidos')}</div>
         </div>
-        {canEdit && <div className="company-form-footer"><span>La cobertura y las exclusiones afectan las recomendaciones de oportunidades.</span><button type="submit" className="company-primary-button" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} Guardar cobertura</button></div>}
+        {canEditCoverage && <div className="company-form-footer"><span>La cobertura y las exclusiones afectan las recomendaciones de oportunidades.</span><button type="submit" className="company-primary-button" disabled={busy || coverageBusy || loading}>{busy || coverageBusy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} {busy || coverageBusy ? 'Guardando…' : 'Guardar cobertura'}</button></div>}
       </form>}
       </main>
       <aside className="company-profile-summary" aria-label="Resumen del perfil de empresa">
