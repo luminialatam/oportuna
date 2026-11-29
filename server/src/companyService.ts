@@ -164,6 +164,34 @@ export async function saveCompanyKeywords(keywords: string[]) {
   return { palabrasClave: cleaned };
 }
 
+export async function saveCompanyCoverage(regions: string[], excludedTerms: string[]) {
+  const id = await companyContext();
+  const cleanRegions = cleanList(regions);
+  const cleanExcludedTerms = cleanList(excludedTerms);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      `INSERT INTO commercial_profiles (company_id,rubros,regiones,palabras_clave,terminos_excluidos)
+       VALUES (?,JSON_ARRAY(),?,JSON_ARRAY(),?)
+       ON DUPLICATE KEY UPDATE regiones=VALUES(regiones),terminos_excluidos=VALUES(terminos_excluidos)`,
+      [id, safeJson(cleanRegions), safeJson(cleanExcludedTerms)]
+    );
+    await connection.execute(
+      'INSERT INTO company_search_preferences (company_id,estados,regiones) VALUES (?,JSON_ARRAY(5),?) ON DUPLICATE KEY UPDATE regiones=VALUES(regiones)',
+      [id, safeJson(cleanRegions)]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+  matchCache.clear();
+  return { regiones: cleanRegions, terminosExcluidos: cleanExcludedTerms };
+}
+
 export async function searchCompanyProducts(query: string) {
   const id = await companyContext(); const search = query.trim().slice(0, 120);
   const clauses = ['company_id=?']; const values: unknown[] = [id];
