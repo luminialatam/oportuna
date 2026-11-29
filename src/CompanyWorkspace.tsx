@@ -591,11 +591,6 @@ export function CompanyWorkspace({
     && [...selectedWebsiteSuggestions.products, ...selectedWebsiteSuggestions.keywords]
       .every((term) => currentKeywords.has(normalizeCompanyTerm(term)));
   const hasWebsiteSuggestions = Boolean(websiteSuggestions && websiteSuggestionGroups.some(({ key }) => websiteSuggestions[key].length));
-  const configuredProfileSections = [
-    Boolean(profile.nombreComercial && profile.rut), Boolean(profile.sitioWeb), Boolean(profile.descripcionComercial || profile.actividad),
-    profileListValue(profileListDraft.rubros).length > 0, profileListValue(profileListDraft.regiones).length > 0, products.some((item) => item.activo),
-  ].filter(Boolean).length;
-  const profileLevel = configuredProfileSections <= 2 ? 'Básico' : configuredProfileSections <= 4 ? 'En desarrollo' : 'Completo';
   const websiteAssistant = (
     <>
       <section className="company-ai-panel" aria-labelledby="company-ai-title">
@@ -681,44 +676,16 @@ export function CompanyWorkspace({
 
       {/* Tab switchers */}
       <div className="company-tabs" role="tablist" aria-label="Secciones del perfil de empresa">
-          <button
-            role="tab" aria-selected={activeTab === 'company'} onClick={() => setActiveTab('company')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              activeTab === 'company'
-                ? 'company-tab-active shadow-sm'
-                : 'text-[#5D6472] hover:bg-gray-100'
-            }`}
-          >
+          <button role="tab" aria-selected={activeTab === 'company'} onClick={() => setActiveTab('company')}>
             <Building2 size={14} /> Datos de empresa
           </button>
-          <button
-            role="tab" aria-selected={activeTab === 'catalog'} onClick={() => setActiveTab('catalog')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              activeTab === 'catalog'
-                ? 'company-tab-active shadow-sm'
-                : 'text-[#5D6472] hover:bg-gray-100'
-            }`}
-          >
+          <button role="tab" aria-selected={activeTab === 'catalog'} onClick={() => setActiveTab('catalog')}>
             <Package size={14} /> Catálogo y palabras clave
           </button>
-          <button
-            role="tab" aria-selected={activeTab === 'coverage'} onClick={() => setActiveTab('coverage')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              activeTab === 'coverage' ? 'company-tab-active shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
-            }`}
-          >
+          <button role="tab" aria-selected={activeTab === 'coverage'} onClick={() => setActiveTab('coverage')}>
             <MapPin size={14} /> Cobertura y exclusiones
           </button>
       </div>
-
-      {!canEdit && (
-        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-          <Info size={15} />
-          <span>
-            Puedes editar las palabras clave de esta empresa. Un administrador gestiona los demás datos del perfil y el catálogo.
-          </span>
-        </div>
-      )}
 
       {error && (
         <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center justify-between">
@@ -740,8 +707,6 @@ export function CompanyWorkspace({
           </button>
         </div>
       )}
-
-      <div className="company-sync-note"><Info size={16} /><span>Las palabras clave orientan las recomendaciones y se reflejan cuando se actualiza el índice.</span><b>Nivel del perfil: {profileLevel}</b></div>
 
       <div className="company-workspace-layout">
       <main className="company-workspace-main">
