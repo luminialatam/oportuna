@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { companyWebsiteSeedFamilies, countUniqueCompanyTerms, getCompanySeedBulkActionLabel, getCompanySeedGroupSelection, getCompanySeedGroupSummary, mergeCompanyTerms, normalizeCompanyTerm, toggleCompanySeedGroupSelection } from './companyWebsiteSeeds';
 import {
   ArrowRight,
@@ -222,6 +222,20 @@ export function CompanyWorkspace({
   const [companyFieldsOpen, setCompanyFieldsOpen] = useState(false);
   const [expandedWebsiteGroups, setExpandedWebsiteGroups] = useState<Record<string, boolean>>({});
   const [expandedSeedGroups, setExpandedSeedGroups] = useState<Record<string, boolean>>({});
+  const [newKeyword, setNewKeyword] = useState('');
+  const [showAllSavedKeywords, setShowAllSavedKeywords] = useState(false);
+  const [focusKeywordEditor, setFocusKeywordEditor] = useState(false);
+  const keywordEditorRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'catalog' || !focusKeywordEditor) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('company-keyword-editor')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      keywordEditorRef.current?.focus({ preventScroll: true });
+      setFocusKeywordEditor(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeTab, focusKeywordEditor]);
 
   const load = async (search = '') => {
     setLoading(true);
@@ -566,6 +580,9 @@ export function CompanyWorkspace({
   const websiteHost = (() => { try { return new URL(profile.sitioWeb).hostname.toLocaleLowerCase('es-CL'); } catch { return ''; } })();
   const showAndesSeedTerms = activeCompanyName.includes('andes organics') || websiteHost === 'andesorganics.cl' || websiteHost.endsWith('.andesorganics.cl');
   const currentKeywords = new Set(profileListValue(profileListDraft.palabrasClave).map(normalizeCompanyTerm));
+  const savedKeywordDraft = profileListValue(profileListDraft.palabrasClave);
+  const savedKeywordKeys = profile.palabrasClave.map(normalizeCompanyTerm);
+  const keywordDraftChanged = JSON.stringify(savedKeywordDraft.map(normalizeCompanyTerm)) !== JSON.stringify(savedKeywordKeys);
   const currentRubros = new Set(profileListValue(profileListDraft.rubros).map(normalizeCompanyTerm));
   const availableRubros = Math.max(0, 70 - currentRubros.size);
   const selectedWebsiteSuggestionCount = countUniqueCompanyTerms([selectedWebsiteSuggestions.products, selectedWebsiteSuggestions.industries, selectedWebsiteSuggestions.keywords]);
@@ -590,9 +607,9 @@ export function CompanyWorkspace({
         {websiteAnalysisNotice && <div role="status" className="company-inline-success"><CheckCircle2 size={15} /><span>{websiteAnalysisNotice}</span>{websiteAnalysisNotice.startsWith('Selección confirmada') && canEdit && <button type="submit" className="company-save-suggestions" disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</button>}</div>}
       </section>
       {canEditKeywords && <section className="company-saved-keywords" aria-labelledby="company-saved-keywords-title">
-        <div className="company-saved-keywords-heading"><div><h2 id="company-saved-keywords-title">Palabras clave guardadas</h2><p>{currentKeywords.size} término{currentKeywords.size === 1 ? '' : 's'} guardado{currentKeywords.size === 1 ? '' : 's'} en el perfil de esta empresa. Aquí aparecen aunque recargues la página.</p></div><button type="button" className="company-suggestion-select-all" onClick={() => setActiveTab('catalog')}>Editar lista</button></div>
-        {currentKeywords.size ? <div className="company-saved-keyword-list">{profileListValue(profileListDraft.palabrasClave).map((term) => <span className="company-saved-keyword" key={normalizeCompanyTerm(term)}><CheckCircle2 size={14} />{term}<small>Guardada en el perfil</small></span>)}</div> : <p className="company-saved-keywords-empty">Todavía no hay palabras guardadas. Selecciona sugerencias o agrégalas en “Editar lista”.</p>}
-        <p className="company-saved-keywords-note">Las palabras antiguas no registran si se escribieron manualmente o se aceptaron desde una sugerencia. Las propuestas nuevas se identifican por la fuente del sitio.</p>
+        <div className="company-saved-keywords-heading"><div><h2 id="company-saved-keywords-title">Palabras clave guardadas</h2><p>{profile.palabrasClave.length} término{profile.palabrasClave.length === 1 ? '' : 's'} persistido{profile.palabrasClave.length === 1 ? '' : 's'} para buscar oportunidades.</p></div><button type="button" className="company-suggestion-select-all" onClick={() => { setFocusKeywordEditor(true); setActiveTab('catalog'); }}>Editar palabras clave</button></div>
+        {savedKeywordDraft.length ? <><div className="company-saved-keyword-list">{(showAllSavedKeywords ? savedKeywordDraft : savedKeywordDraft.slice(0, 12)).map((term) => <span className="company-saved-keyword" key={normalizeCompanyTerm(term)}><CheckCircle2 size={14} />{term}<small>Guardada</small></span>)}</div>{savedKeywordDraft.length > 12 && <button type="button" className="company-suggestion-more" onClick={() => setShowAllSavedKeywords((value) => !value)}>{showAllSavedKeywords ? 'Ver menos' : `Ver las ${savedKeywordDraft.length - 12} restantes`} <ChevronDown size={14} /></button>}</> : <p className="company-saved-keywords-empty">Aún no tienes palabras guardadas. Usa las sugerencias del sitio o agrégalas en el editor.</p>}
+        <p className="company-saved-keywords-note">Esta es la lista que se usa en las búsquedas y permanece después de recargar. El origen de las palabras antiguas no quedó registrado.</p>
       </section>}
       {websiteSuggestions && <section className="company-suggestion-results" aria-labelledby="company-suggestions-title">
         <div className="company-suggestions-title"><div><h2 id="company-suggestions-title">Sugerencias de la IA</h2><p>Frases encontradas en el texto público de la fuente enlazada. No se infieren productos ni capacidades. {currentRubros.size}/70 rubros usados.</p></div><span>Propuestas para revisar</span></div>
@@ -899,14 +916,18 @@ export function CompanyWorkspace({
       {/* TAB 2: CATÁLOGO DE PRODUCTOS */}
       {activeTab === 'catalog' && (
         <div className="space-y-6">
-          <form onSubmit={saveProfile} className="company-card space-y-5" role="tabpanel">
-            <div className="company-card-heading"><div className="company-icon-box"><Tag size={18} /></div><div><h2>Catálogo y palabras clave</h2><p>Define qué ofrece tu empresa para orientar la búsqueda de oportunidades.</p></div></div>
-            <div className="company-field-grid">
-              <div className="company-field"><label htmlFor="company-industries">Rubros comerciales <span>Uno por línea</span></label><textarea id="company-industries" name="rubros" rows={4} value={profileListDraft.rubros} disabled={!canEdit} onChange={(e) => updateProfileListDraft('rubros', e.target.value)} aria-describedby={fieldErrors.rubros ? 'rubros-error' : undefined} />{fieldError('rubros')}</div>
-              <div className="company-field"><label htmlFor="company-keywords">Palabras clave <span>Productos, servicios y especialidades · una por línea</span></label><textarea id="company-keywords" name="palabrasClave" rows={4} value={profileListDraft.palabrasClave} disabled={!canEditKeywords} onChange={(e) => updateProfileListDraft('palabrasClave', e.target.value)} aria-describedby={fieldErrors.palabrasClave ? 'palabrasClave-error' : undefined} />{fieldError('palabrasClave')}</div>
-            </div>
-            {(canEdit || canEditKeywords) && <div className="company-form-footer"><span>{canEdit ? 'Las sugerencias confirmadas quedan como borrador hasta que guardes el perfil.' : 'Solo se actualizarán las palabras clave de esta empresa.'}</span>{canEdit ? <button type="submit" className="company-primary-button" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} Guardar perfil comercial</button> : <button type="button" className="company-primary-button" disabled={keywordsBusy} onClick={() => void saveKeywords()}>{keywordsBusy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} Guardar palabras clave</button>}</div>}
-          </form>
+          <div className="company-card company-keyword-management" role="tabpanel">
+            <div className="company-card-heading"><div className="company-icon-box"><Tag size={18} /></div><div><h2>Catálogo y palabras clave</h2><p>Administra la lista exacta que Oportuna usará para buscar oportunidades. Las sugerencias son propuestas hasta que las guardes aquí.</p></div></div>
+            {canEdit && <div className="company-field company-industries-editor"><label htmlFor="company-industries">Rubros comerciales <span>Uno por línea. Se guardan con el perfil comercial.</span></label><textarea id="company-industries" name="rubros" rows={4} value={profileListDraft.rubros} onChange={(e) => updateProfileListDraft('rubros', e.target.value)} aria-describedby={fieldErrors.rubros ? 'rubros-error' : undefined} />{fieldError('rubros')}</div>}
+            {canEditKeywords && <section id="company-keyword-editor" className="company-keyword-editor" aria-labelledby="company-keyword-editor-title">
+              <div className="company-keyword-editor-heading"><div><h3 id="company-keyword-editor-title">Palabras clave de búsqueda <span>{savedKeywordDraft.length}</span></h3><p>Agrega o quita términos. Se guardan en el perfil de esta empresa y seguirán marcados tras recargar.</p></div><span className={keywordDraftChanged ? 'company-keyword-draft-status is-pending' : 'company-keyword-draft-status'}>{keywordDraftChanged ? 'Cambios sin guardar' : 'Lista guardada'}</span></div>
+              {savedKeywordDraft.length ? <div className="company-keyword-edit-list">{savedKeywordDraft.map((term) => <span className="company-keyword-edit-chip" key={normalizeCompanyTerm(term)}>{term}<button type="button" aria-label={`Quitar ${term}`} disabled={keywordsBusy} onClick={() => updateProfileListDraft('palabrasClave', profileListText(savedKeywordDraft.filter((item) => normalizeCompanyTerm(item) !== normalizeCompanyTerm(term))))}><X size={14} /></button></span>)}</div> : <p className="company-saved-keywords-empty">La lista está vacía. Agrega palabras para empezar a orientar la búsqueda.</p>}
+              <form className="company-keyword-add-row" onSubmit={(event) => { event.preventDefault(); const term = newKeyword.trim(); if (!term || term.length > 100 || currentKeywords.has(normalizeCompanyTerm(term))) return; updateProfileListDraft('palabrasClave', profileListText([...savedKeywordDraft, term])); setNewKeyword(''); }}><input ref={keywordEditorRef} value={newKeyword} maxLength={100} onChange={(event) => setNewKeyword(event.target.value)} placeholder="Escribe un producto, servicio o especialidad" aria-label="Nueva palabra clave" /><button type="submit" className="company-secondary-button" disabled={!newKeyword.trim() || currentKeywords.has(normalizeCompanyTerm(newKeyword))}><Plus size={16} />Agregar</button></form>
+              <p className="company-keyword-origin-note">Los términos que agregues aquí manualmente y los que selecciones de las sugerencias quedan en la misma lista de búsqueda. No se crean productos del catálogo.</p>
+              {fieldError('palabrasClave')}
+              <div className="company-form-footer"><span>{keywordDraftChanged ? 'Guarda para aplicar estos cambios a la empresa.' : 'Tus palabras están guardadas en el perfil de la empresa.'}</span><button type="button" className="company-primary-button" disabled={keywordsBusy || !keywordDraftChanged} onClick={() => void saveKeywords()}>{keywordsBusy ? <LoaderCircle size={16} className="spin" /> : keywordDraftChanged ? <Save size={16} /> : <CheckCircle2 size={16} />}{keywordsBusy ? 'Guardando…' : keywordDraftChanged ? 'Guardar cambios' : 'Todo guardado'}</button></div>
+            </section>}
+          </div>
 
           {/* Catalog Top Bar & Search */}
           <div className="bg-white rounded-xl border border-[#E1E4EA] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
