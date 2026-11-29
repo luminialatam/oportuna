@@ -47,6 +47,7 @@ import { PriceBookWorkspace } from './PriceBookWorkspace';
 import { AnalyticsWorkspace } from './AnalyticsWorkspace';
 import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
+import leasyLogo from './assets/leasy-app-logo.png';
 import { useLocation, useNavigate } from 'react-router';
 
 type Listing = {
@@ -158,7 +159,11 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   }
   const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'No fue posible completar la solicitud.');
+  if (!response.ok) {
+    const message = data.error || 'No fue posible completar la solicitud.';
+    const reference = typeof data.requestId === 'string' && data.requestId ? ` Referencia: ${data.requestId}.` : '';
+    throw new Error(`${message}${reference}`);
+  }
   return data as T;
 }
 
@@ -1303,14 +1308,8 @@ function App() {
         <div className="space-y-6">
           {/* Brand header */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#5636D9] text-white flex items-center justify-center font-black text-sm tracking-tight shadow-sm">
-                O
-              </div>
-              <div>
-                <strong className="font-bold text-base text-[#171A24] tracking-tight block">Oportuna</strong>
-                <span className="text-[10px] text-[#8A92A6] block leading-none">Mercado Público</span>
-              </div>
+            <div className="sidebar-brand-logo-wrap">
+              <img className="sidebar-brand-logo" src={leasyLogo} alt="Leasy" />
             </div>
             <button
               onClick={() => setMobileOpen(false)}

@@ -16,6 +16,10 @@ export interface RuntimeConfig {
   alertSchedulerEnabled: boolean;
 }
 
+export function isConfiguredOrigin(origin: string | undefined, allowedOrigins: readonly string[]): boolean {
+  return Boolean(origin && allowedOrigins.includes(origin));
+}
+
 const truthy = (value: string | undefined) => value?.trim().toLowerCase() === 'true';
 
 export function loadRuntimeConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig {

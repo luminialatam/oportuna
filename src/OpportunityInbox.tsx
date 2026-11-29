@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowRight, Check, Circle, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
+import { Archive, ArrowRight, Check, Circle, CircleAlert, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
+import { captureResource, queryView } from './captureResource';
 
 type Filter = 'recommended' | 'unread' | 'discarded';
 type Item = {
@@ -65,6 +66,7 @@ export function OpportunityInbox({
   const [items, setItems] = useState<Item[]>([]);
   const [counts, setCounts] = useState<Counts>(initialCounts);
   const [configured, setConfigured] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyCode, setBusyCode] = useState('');
   const [savingCode, setSavingCode] = useState('');
@@ -76,14 +78,19 @@ export function OpportunityInbox({
     const currentRequest = ++requestId.current;
     setLoading(true);
     setError('');
-    try {
+    const result = await captureResource(async () => {
       const response = await fetch(`/api/company/opportunities?filter=${filter}`, { credentials: 'same-origin', cache: 'no-store' });
       const data = await response.json() as Feed;
       if (!response.ok) throw new Error((data as any).error || 'No se pudieron cargar las oportunidades.');
-      if (currentRequest !== requestId.current) return;
+      return data;
+    }, 'No se pudieron cargar las oportunidades.');
+    if (currentRequest !== requestId.current) return;
+    if (result.ok) {
+      const data = result.value;
       const loadedItems = Array.isArray(data.items) ? data.items : [];
       setItems(loadedItems);
       setConfigured(data.configured !== false);
+      setHasLoaded(true);
       const total = Number.isFinite(Number(data.total)) ? Number(data.total) : loadedItems.length;
       setCounts(current => ({
         ...current,
@@ -92,11 +99,8 @@ export function OpportunityInbox({
         ...(filter === 'unread' ? { unread: total } : {}),
         ...(filter === 'discarded' ? { discarded: total } : {}),
       }));
-    } catch (cause) {
-      if (currentRequest === requestId.current) setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las oportunidades.');
-    } finally {
-      if (currentRequest === requestId.current) setLoading(false);
-    }
+    } else setError(result.error);
+    if (currentRequest === requestId.current) setLoading(false);
   }, [filter]);
 
   useEffect(() => { void load(); }, [load]);
@@ -111,6 +115,7 @@ export function OpportunityInbox({
     if (!term) return items;
     return items.filter(item => [item.nombre, item.codigo_externo, item.organismo].some(value => String(value ?? '').toLocaleLowerCase('es-CL').includes(term)));
   }, [items, query]);
+  const feedView = queryView({ loading, error, hasLoaded, count: items.length });
 
   const updateKnownCounts = (item: Item, action: 'discard' | 'restore' | 'read') => {
     setCounts(current => {
@@ -183,14 +188,15 @@ export function OpportunityInbox({
   return <section className="opportunity-inbox space-y-5" aria-labelledby="opportunities-title">
     <header className="opportunity-page-header flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-wider text-[#5636D9]">Explorar</p><h1 id="opportunities-title" className="mt-1 text-3xl font-bold">Oportunidades</h1><p className="mt-2 text-[#667085]">Revisa las coincidencias del catálogo de tu empresa y decide cuáles seguir.</p></div><label className="opportunity-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Buscar oportunidades</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nombre, código u organismo" /><button type="button" onClick={() => setQuery('')} disabled={!query} aria-label="Limpiar búsqueda">×</button></label></header>
 
-    <div className="opportunity-filter-tabs" role="tablist" aria-label="Filtrar oportunidades">
-      {filters.map(option => <button key={option.id} type="button" role="tab" aria-selected={filter === option.id} onClick={() => setFilter(option.id)}>
+    <div className="opportunity-filter-tabs" role="group" aria-label="Filtrar oportunidades">
+      {filters.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
         <span>{option.label}</span><span className="opportunity-tab-count" aria-label={counts[option.id] == null ? 'Conteo aún no cargado' : `${counts[option.id]} oportunidades`}>{counts[option.id] == null ? '—' : counts[option.id]}</span>
       </button>)}
     </div>
 
     {error && <div role="alert" className="opportunity-alert">{error}<button type="button" onClick={() => void load()}>Reintentar</button></div>}
-    {loading ? <div role="status" aria-live="polite" className="opportunity-state"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>
+    {feedView === 'loading' ? <div role="status" aria-live="polite" className="opportunity-state"><LoaderCircle className="spin" size={22} /> Cargando oportunidades…</div>
+      : feedView === 'error' ? <div role="status" className="opportunity-state"><CircleAlert size={24} /><b>No se pudieron cargar las oportunidades</b><span>La bandeja no está disponible ahora. Usa “Reintentar” para volver a consultar; todavía no podemos determinar si hay resultados.</span></div>
       : !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Oportuna podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
       : items.length === 0 ? <div className="opportunity-state"><Circle size={24} /><b>{filter === 'unread' ? 'No tienes oportunidades sin leer' : filter === 'discarded' ? 'No hay oportunidades descartadas' : 'No hay recomendaciones disponibles'}</b><span>{filter === 'recommended' ? 'No encontramos coincidencias para el catálogo y las preferencias de tu empresa en este momento.' : 'Cuando cambie este estado, las oportunidades aparecerán aquí.'}</span></div>
       : visibleItems.length === 0 ? <div className="opportunity-state"><Search size={24} /><b>No hay resultados para esta búsqueda</b><span>Prueba con otro nombre, código u organismo.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>

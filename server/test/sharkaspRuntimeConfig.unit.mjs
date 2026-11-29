@@ -6,6 +6,8 @@ assert.equal(origins[0], 'https://tailflow.pro', 'canonical email and CORS origi
 assert.deepEqual(origins, [
   'https://tailflow.pro',
   'https://luminiadev-001-site5.ltempurl.com',
-], 'the provider hostname remains available only as the explicit secondary staging origin');
+  'https://leasy.cl',
+  'https://www.leasy.cl',
+], 'existing origins remain allowed and both Leasy HTTPS origins are explicit');
 
-process.stdout.write('PASS SharkASP bootstrap uses tailflow.pro as canonical origin and keeps the provider hostname secondary.\n');
+process.stdout.write('PASS SharkASP bootstrap keeps existing origins and explicitly allows both Leasy HTTPS origins.\n');
