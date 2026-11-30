@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { loadRuntimeConfig } from './runtimeConfig.js';
+import { isConfiguredOrigin, loadRuntimeConfig } from './runtimeConfig.js';
 import { checkRateLimit, consumeRateLimit } from './rateLimitStore.js';
 import pool from './db.js';
 import { getByCode, listByDate, MercadoPublicoError } from './mercadoPublico.js';
@@ -16,7 +16,7 @@ import { startJob, getJob, pauseJob, resumeJob, retryJob, getHistory, recoverJob
 import { searchListings, analyzeListing, findEnrichmentCandidates, groqConfigured, clearSearchCache } from './smartSearch.js';
 import { parseTenderAmount, tenderAmountStatus, tenderAmountUpsertSql } from './tenderAmount.js';
 import { previewEnrichmentCandidates, enqueueEnrichment, enrichmentMetrics, enrichmentPilotStatus, enrichmentStatus, findPriorityCandidates, indexOfficialDetail, pauseEnrichmentPilot, resumeEnrichmentPilot, retryEnrichmentPilotFailures, startEnrichmentPilotBatch, recoverEnrichmentQueue, startEnrichmentWorker } from './listingEnrichment.js';
-import { deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
+import { deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyCoverage, saveCompanyKeywords, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
 import { addTrackedDate, deleteTrackedDate, deleteTrackedOpportunity, dismissTrackedOpportunity, getTrackedCounts, getTrackedStatus, listTrackedOpportunities, saveTrackedOpportunity, saveTrackingOutcome, trackingStates, updateTrackedDate, updateTrackedOpportunity } from './trackingService.js';
 import { trackingCurrencies, trackingOutcomes } from './trackingOutcome.js';
 import { deleteOfferDraft, getOfferDraft, saveOfferDraft } from './offerPreparationService.js';
@@ -34,12 +34,13 @@ import { normalizeChileanRut } from './chileanRut.js';
 import { logMysqlFailure } from './mysqlDiagnostics.js';
 import { runSmtpStartupProbeOnce } from './smtpStartupProbe.js';
 import { assertCanActivateMember, changeCompanyPlan, getCompanyPlan, getCompanyPlanSummary, isPlanId, listCompanySubscriptions, listCompanyPlanRequests, listPendingCompanyPlanRequests, planCatalog, requestCompanyPlanChange, reviewCompanyPlanRequest, runLimitedListingAnalysis, SubscriptionLimitError, PendingPlanRequestError, PlanRequestConflictError, type BillingPeriod } from './subscriptionService.js';
-import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOpportunityRead, restoreOpportunity } from './opportunityFeedService.js';
-import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { dismissProactiveMatch, getProactiveSearchPreferences, runCurrentCompanyProactiveSearch, runProactiveSearchPass, saveProactiveSearchPreferences, setProactiveMatchRead } from './proactiveSearchService.js';
 import { getAlertEmailPreference, saveAlertEmailPreference } from './alertEmailService.js';
 import { deletePriceBookItem, listPriceBookItems, savePriceBookItems } from './priceBookService.js';
-import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, saveAutomationRule, toggleAutomationRule } from './automationService.js';
+import { analyzeCompanyWebsite, CompanyWebsiteAnalysisError } from './companyWebsiteAnalysis.js';
+import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOpportunityRead, restoreOpportunity } from './opportunityFeedService.js';
+import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
+import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, runAutomationPass, saveAutomationRule, toggleAutomationRule } from './automationService.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
 
 const app = express();
@@ -54,7 +55,7 @@ const multer = (() => {
 const runtime = loadRuntimeConfig();
 app.disable('x-powered-by');
 app.set('trust proxy',runtime.trustProxyHops || false);
-app.use(cors({ origin: (origin, callback) => callback(null, !origin || runtime.allowedOrigins.includes(origin)), credentials: true, optionsSuccessStatus: 204 }));
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || isConfiguredOrigin(origin, runtime.allowedOrigins)), credentials: true, optionsSuccessStatus: 204 }));
 app.use(express.json({ limit: '1mb' }));
 app.use(requireSecureTransport);
 app.use((_req,res,next)=>{res.locals.requestId=randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();next();});
@@ -431,11 +432,14 @@ app.post('/api/company/offer-drafts/:code/analyze-document',requireDb,requireCom
   }catch(error){if(error instanceof OfferDocumentAnalysisError)return res.status(error.status).json({code:error.code,error:error.message});if(error instanceof z.ZodError)return res.status(400).json({error:'Revisa el nombre y el enlace del documento.'});next(error);}
 });
 app.put('/api/company/profile',requireDb,requestLimit(20,60_000),async(req,res,next)=>{try{if(typeof req.body?.rut==='string'&&req.body.rut.trim()&&!normalizeChileanRut(req.body.rut))return res.status(400).json({error:'Corrige el RUT indicado.',fieldErrors:{rut:'Ingresa un RUT válido.'}});const parsed=companyProfileSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Revisa los campos indicados.',fieldErrors:companyProfileFieldErrors(parsed.error)});res.json(await saveCompanyProfile(parsed.data));}catch(error){if((error as any)?.code==='ER_DUP_ENTRY'&&String((error as any)?.message).includes('uq_companies_rut_normalized'))return res.status(409).json({code:'COMPANY_ALREADY_REGISTERED',error:'Este RUT ya está registrado para otra empresa.',fieldErrors:{rut:'Este RUT ya está registrado para otra empresa.'}});if(error instanceof Error&&error.message==='El RUT de una empresa registrada no se puede dejar vacío.')return res.status(400).json({error:error.message,fieldErrors:{rut:error.message}});if(error instanceof Error&&error.message==='No se encontró la empresa activa.')return res.status(400).json({error:error.message});next(error);}});
+app.put('/api/company/keywords',requireDb,requireCompanyRole('admin','collaborator','read_only'),requestLimit(30,60_000,'company-keywords'),async(req,res,next)=>{try{const body=z.object({palabrasClave:keywordListSchema}).strict().parse(req.body);res.set('Cache-Control','no-store').json(await saveCompanyKeywords(body.palabrasClave));}catch(error){next(error);}});
+app.put('/api/company/coverage',requireDb,requireCompanyRole('admin','collaborator','read_only'),requestLimit(20,60_000,'company-coverage'),async(req,res,next)=>{try{const body=z.object({regiones:textListSchema,terminosExcluidos:textListSchema}).strict().parse(req.body);res.set('Cache-Control','no-store').json(await saveCompanyCoverage(body.regiones,body.terminosExcluidos));}catch(error){next(error);}});
 app.get('/api/company/catalog',requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{res.json({items:await searchCompanyProducts(String(req.query.q??''))});}catch(error){next(error);}});
 app.post('/api/company/catalog',requireDb,requestLimit(30,60_000),async(req,res,next)=>{try{res.status(201).json({items:await saveCompanyProduct(companyProductSchema.parse(req.body))});}catch(error){next(error);}});
 app.patch('/api/company/catalog/:id',requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().positive().parse(req.params.id);const items=await saveCompanyProduct(companyProductSchema.parse(req.body),id);if(!items)return res.status(404).json({error:'No se encontró el producto en el catálogo de esta empresa.'});res.json({items});}catch(error){next(error);}});
 app.delete('/api/company/catalog/:id',requireDb,requestLimit(30,60_000),async(req,res,next)=>{try{const deleted=await deleteCompanyProduct(z.coerce.number().int().positive().parse(req.params.id));if(!deleted)return res.status(404).json({error:'No se encontró el producto en el catálogo de esta empresa.'});res.json({ok:true});}catch(error){next(error);}});
 app.post('/api/company/catalog/suggestions',requireDb,requestLimit(10,60_000),async(req,res,next)=>{try{const body=z.object({nombre:z.string().trim().min(2).max(255),categoria:nullableText(160),descripcion:nullableText(1000)}).parse(req.body);res.json(await suggestCommercialTerms(body));}catch(error){if(error instanceof Error&&error.message.startsWith('Groq'))return res.status(502).json({error:error.message});next(error);}});
+app.post('/api/company/website-analysis',requireDb,requireCompanyRole('admin','collaborator','read_only'),requestLimit(4,60_000,'company-website-analysis'),async(req,res,next)=>{try{const body=z.object({url:z.string().trim().min(1).max(2048)}).strict().parse(req.body);res.set('Cache-Control','no-store').json(await analyzeCompanyWebsite(body.url));}catch(error){if(error instanceof CompanyWebsiteAnalysisError)return res.status(error.status).json({error:error.message,code:error.code});next(error);}});
 app.get('/api/company/matches', requireDb, requestLimit(30, 60_000), async (req, res, next) => {
   try {
     // Recorre todo el índice local vigente en lotes. Un prefiltrado por palabras
@@ -512,7 +516,7 @@ app.get('/api/alerts',requireDb,requestLimit(40,60_000),async(req,res,next)=>{tr
 app.post('/api/alerts/evaluate',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(12,60_000),async(_req,res,next)=>{try{res.json({...await evaluateAlerts(),counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/read',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await markAutomationNotificationRead(Math.abs(id)-1_000_000_000):id<0?await setProactiveMatchRead(Math.abs(id)):await markAlertRead(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/dismiss',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await dismissAutomationNotification(Math.abs(id)-1_000_000_000):id<0?await dismissProactiveMatch(Math.abs(id)):await dismissAlert(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
-app.post('/api/internal/proactive-search/run',requireDb,requireServiceOrAdmin,requestLimit(2,60_000,'proactive-search-run'),async(_req,res,next)=>{try{res.set('Cache-Control','no-store').json(await runProactiveSearchPass());}catch(error){next(error);}});
+app.post('/api/internal/proactive-search/run',requireDb,requireServiceOrAdmin,requestLimit(2,60_000,'proactive-search-run'),async(_req,res,next)=>{let search:any=null;let searchError:unknown;try{search=await runProactiveSearchPass();}catch(error){searchError=error;}try{const automations=await runAutomationPass();if(searchError)return next(searchError);const failed=Number(search?.failed??0)+Number(automations.failed??0);res.set('Cache-Control','no-store').json({...search,failed,locked:Boolean(search?.locked),automation:automations});}catch(error){next(error);}});
 app.use('/api/buscador/enrichment',requireAuth,requireCsrf,requireActiveCompany,requireCompanyRole('admin'));
 app.post('/api/buscador/enrichment',requireDb,requestLimit(5,60_000),async(req,res,next)=>{try{const body=z.object({query:z.string().trim().min(2).max(500).optional(),codes:z.array(z.string().trim().min(1).max(100)).max(10).optional()}).refine(value=>Boolean(value.query||value.codes?.length)).parse(req.body);const chosen=[...(body.codes??[]).slice(0,5)];if(body.query)chosen.push(...await findEnrichmentCandidates(body.query,Math.max(1,10-chosen.length)));const unique=[...new Set(chosen)].slice(0,10);res.status(202).json({...await enqueueEnrichment(unique),candidatesSelected:unique.length});}catch(error){next(error);}});
 app.post('/api/buscador/enrichment/prioritized',requireDb,requestLimit(2,60_000),async(req,res,next)=>{try{const body=z.object({limit:z.coerce.number().int().min(1).max(10).default(5)}).parse(req.body??{});const codes=await findPriorityCandidates(body.limit);res.status(202).json({...await enqueueEnrichment(codes),candidatesSelected:codes.length,limit:body.limit});}catch(error){next(error);}});
@@ -595,11 +599,17 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
   if(status>=500){
      console.error(`[api] internal_error ref=${requestId} method=${req.method} route=${req.path} type=${error instanceof Error?error.name:'unknown'} code=${dbCode||'none'}`);
     message='Ocurrió un error interno.';
-    if(isOfferDraft){
-      if(dbCode==='ER_NO_SUCH_TABLE'||dbCode==='ER_BAD_FIELD_ERROR'){
-        status=503;
-        message='El guardado de borradores no está habilitado correctamente en el servidor. Contacta al administrador e indica la referencia '+requestId+'.';
-      }else if(dbCode==='ER_NO_REFERENCED_ROW_2'||dbCode==='ER_ROW_IS_REFERENCED_2'){
+    if(isOfferDraft&&(dbCode==='ER_NO_SUCH_TABLE'||dbCode==='ER_BAD_FIELD_ERROR')){
+      status=503;
+      message='El guardado de borradores no está habilitado correctamente en el servidor. Contacta al administrador e indica la referencia '+requestId+'.';
+    }else if(dbCode==='ER_NO_SUCH_TABLE'){
+      status=503;
+      message='Falta una tabla requerida en la base de datos. Revisa las migraciones pendientes y confirma que se aplicaron sobre la base de datos activa.';
+    }else if(dbCode==='ER_BAD_FIELD_ERROR'){
+      status=503;
+      message='Falta una columna requerida en la base de datos. Una migración puede estar pendiente o haberse aplicado parcialmente; revisa el esquema antes de volver a ejecutarla.';
+    }else if(isOfferDraft){
+      if(dbCode==='ER_NO_REFERENCED_ROW_2'||dbCode==='ER_ROW_IS_REFERENCED_2'){
         status=409;
         message='La empresa, la sesión o la licitación ya no coincide con los datos del servidor. Recarga la ficha e inténtalo otra vez. Referencia: '+requestId+'.';
       }else{
@@ -608,7 +618,7 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
     }
   }
   const safeDiagnosticCode=/^[A-Z0-9_]+$/.test(dbCode)?dbCode:'INTERNAL';
-  return res.status(status).json({ error: message, ...(status>=500||isOfferDraft?{requestId}:{}), ...(status>=500&&req.path==='/api/company/matches'?{diagnosticCode:safeDiagnosticCode}:{}) });
+  return res.status(status).json({ error: message, ...(status>=500||isOfferDraft?{requestId}:{}), ...(status>=500?{diagnosticCode:safeDiagnosticCode}:{}) });
 });
 async function initializeWorker() {
   await pool.query('SELECT 1');

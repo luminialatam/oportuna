@@ -15,6 +15,7 @@ import {
   Filter,
   FlaskConical,
   LayoutDashboard,
+  List,
   LoaderCircle,
   LogOut,
   MailPlus,
@@ -47,6 +48,7 @@ import { PriceBookWorkspace } from './PriceBookWorkspace';
 import { AnalyticsWorkspace } from './AnalyticsWorkspace';
 import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
+import leasyLogo from './assets/leasy-app-logo.png';
 import { useLocation, useNavigate } from 'react-router';
 
 type Listing = {
@@ -158,7 +160,11 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   }
   const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'No fue posible completar la solicitud.');
+  if (!response.ok) {
+    const message = data.error || 'No fue posible completar la solicitud.';
+    const reference = typeof data.requestId === 'string' && data.requestId ? ` Referencia: ${data.requestId}.` : '';
+    throw new Error(`${message}${reference}`);
+  }
   return data as T;
 }
 
@@ -757,6 +763,7 @@ function App() {
   }, [userMenuOpen]);
   const [health, setHealth] = useState<Health | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [summaryMatches, setSummaryMatches] = useState<any>(null);
   const [companyPlan, setCompanyPlan] = useState<any>(null);
   const [companyPlanCompanyId, setCompanyPlanCompanyId] = useState<number | null>(null);
   const [config, setConfig] = useState<any>(null);
@@ -771,7 +778,7 @@ function App() {
   const [modalityFilter, setModalityFilter] = useState('');
   const [closeAfterFilter, setCloseAfterFilter] = useState('');
   const [closeBeforeFilter, setCloseBeforeFilter] = useState('');
-  const [searchView, setSearchView] = useState<'table' | 'cards'>('table');
+  const [searchView, setSearchView] = useState<'list' | 'board'>('list');
   const [page, setPage] = useState(1);
   const [searchResults, setSearchResults] = useState<any>(null);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -890,6 +897,43 @@ function App() {
       mounted = false;
     };
   }, [sessionCheck]);
+
+  // Company permissions can change while the app is open in another tab.
+  // Refresh the membership snapshot on return to the tab and periodically,
+  // so editors do not have to sign out or wait for a full page reload.
+  useEffect(() => {
+    if (authState !== 'authenticated') return;
+    let inFlight = false;
+    let lastCheck = 0;
+    const refreshMembership = async () => {
+      if (inFlight || document.visibilityState === 'hidden' || Date.now() - lastCheck < 3000) return;
+      inFlight = true;
+      lastCheck = Date.now();
+      try {
+        const session = await api<AuthState & { authenticated: boolean }>('/api/auth/session', { cache: 'no-store' });
+        if (!session.authenticated || !session.csrfToken) return;
+        csrfToken = session.csrfToken;
+        setAuth((current) => {
+          if (!current) return current;
+          const membershipChanged = current.role !== session.role || current.activeCompanyId !== session.activeCompanyId ||
+            JSON.stringify(current.memberships) !== JSON.stringify(session.memberships);
+          return membershipChanged ? { ...current, ...session } : current;
+        });
+      } catch {
+        // Preserve the current session and permissions during a temporary outage.
+      } finally {
+        inFlight = false;
+      }
+    };
+    window.addEventListener('focus', refreshMembership);
+    document.addEventListener('visibilitychange', refreshMembership);
+    const timer = window.setInterval(refreshMembership, 5_000);
+    return () => {
+      window.removeEventListener('focus', refreshMembership);
+      document.removeEventListener('visibilitychange', refreshMembership);
+      window.clearInterval(timer);
+    };
+  }, [authState]);
 
   const acceptAuth = (session: AuthState) => {
     csrfToken = session.csrfToken;
@@ -1272,6 +1316,7 @@ function App() {
         { name: 'Resumen', icon: LayoutDashboard },
         { name: 'Buscar oportunidades', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
+        ...(companyPlan?.plan?.marketAnalytics ? [{ name: 'Inteligencia de mercado', icon: BarChart3 }] : []),
         { name: 'Agentes IA', icon: FileSearch },
         { name: 'Inteligencia de mercado', icon: BarChart3 },
         { name: 'Analítica', icon: BarChart3, subItem: true },
@@ -1310,7 +1355,7 @@ function App() {
           {/* Brand header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center">
-              <img src="/assets/leasy-app-logo.png" alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" />
+              <img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" />
             </div>
             <button
               onClick={() => setMobileOpen(false)}
@@ -1742,29 +1787,37 @@ function App() {
                 <article className="summary-evolution-panel xl:col-span-4">
                   <div className="summary-section-heading">
                     <div>
-                      <h2>Evolución de oportunidades</h2>
-                      <p>Distribución actual por estado en el índice local</p>
+                      <h2>Panorama por modalidad de compra</h2>
+                      <p>Coincidencias del perfil en el índice local</p>
                     </div>
-                    <button onClick={() => goToSection('Inteligencia de mercado')} className="summary-text-link">Ver analítica <ArrowRight size={14} /></button>
+                    <button onClick={() => goToSection('Oportunidades')} className="summary-text-link">Ver todas <ArrowRight size={14} /></button>
                   </div>
-                  {summary?.estados?.length ? (
-                    <div className="summary-state-chart" aria-label="Licitaciones actuales por estado">
-                      {summary.estados.map((state) => {
-                        const denominator = summary.estados.reduce((sum, entry) => sum + Number(entry.total || 0), 0);
-                        const share = denominator ? Math.round((Number(state.total || 0) / denominator) * 100) : 0;
-                        const label = state.codigoEstado == null ? 'Sin estado' : statusNames[state.codigoEstado] || `Estado ${state.codigoEstado}`;
-                        return (
-                          <div className="summary-state-row" key={state.codigoEstado ?? 'unknown'}>
-                            <div className="summary-state-label"><span>{label}</span><b>{Number(state.total || 0).toLocaleString('es-CL')}</b></div>
-                            <div className="summary-state-track" role="img" aria-label={`${label}: ${share}%`}><span style={{ width: `${share}%` }} /></div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="summary-empty-state">No hay distribución por estado disponible.</div>
-                  )}
-                  <p className="summary-chart-note">Esta vista muestra el estado actual. El endpoint de Resumen todavía no entrega una serie histórica por mes.</p>
+                  {(() => {
+                    const buckets = new Map<string, { total: number; score: number }>([
+                      ['Licitación Pública', { total: 0, score: 0 }],
+                      ['Compra Ágil', { total: 0, score: 0 }],
+                      ['Convenio Marco', { total: 0, score: 0 }],
+                      ['Otras modalidades', { total: 0, score: 0 }],
+                    ]);
+                    for (const item of summaryMatches?.items ?? []) {
+                      const code = String(item.codigo_externo ?? '').toUpperCase();
+                      const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil'
+                        : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco'
+                          : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Otras modalidades';
+                      const bucket = buckets.get(modality)!;
+                      bucket.total += 1;
+                      bucket.score += Number(item.score || 0);
+                    }
+                    const rows = [...buckets.entries()];
+                    const max = Math.max(1, ...rows.map(([, value]) => value.total));
+                    return summaryMatches?.items ? <div className="summary-modality-chart" aria-label="Coincidencias recomendadas por modalidad de compra">
+                      {rows.map(([label, value]) => <div className="summary-modality-row" key={label}>
+                        <div className="summary-modality-caption"><span>{label}</span><b>{value.total.toLocaleString('es-CL')} {value.total === 1 ? 'oportunidad' : 'oportunidades'}{value.total > 0 && <small> · Match prom. {Math.round(value.score / value.total)} pts</small>}</b></div>
+                        <div className="summary-modality-track" role="img" aria-label={`${label}: ${value.total} oportunidades`}><span style={{ width: `${value.total ? Math.max(4, value.total / max * 100) : 0}%` }} /></div>
+                      </div>)}
+                    </div> : <div className="summary-empty-state">Cargando coincidencias de tu empresa…</div>;
+                  })()}
+                  <p className="summary-chart-note">Conteo dentro de las coincidencias evaluadas para tu empresa. La modalidad se identifica por el código de Mercado Público; el puntaje es evidencia textual, no una probabilidad de adjudicación.</p>
                 </article>
               </section>
 
@@ -1773,6 +1826,8 @@ function App() {
                 onConfigure={() => goToSection('Mi empresa')}
                 onOpenListing={(code) => void openDetail(code)}
                 onViewAll={() => goToSection('Oportunidades')}
+                onDataLoaded={setSummaryMatches}
+                summaryCards
               />
             </div>
           )}
@@ -1793,24 +1848,6 @@ function App() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E1E4EA] shadow-sm">
-                  <button
-                    onClick={() => setSearchView('table')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      searchView === 'table' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
-                    }`}
-                  >
-                    Tabla
-                  </button>
-                  <button
-                    onClick={() => setSearchView('cards')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      searchView === 'cards' ? 'bg-[#5636D9] text-white shadow-sm' : 'text-[#5D6472] hover:bg-gray-100'
-                    }`}
-                  >
-                    Tarjetas
-                  </button>
-                </div>
               </div>
 
               {/* Search and filters */}
@@ -1999,17 +2036,16 @@ function App() {
                 </div>
               </div>
 
-              {/* Search Results Summary */}
-              {searchResults && (
-                <div className="flex items-center justify-between text-xs text-[#5D6472]">
-                  <span>
-                    Encontradas <b>{searchResults.total.toLocaleString('es-CL')}</b> licitaciones reales (Página {page})
-                  </span>
-                  <span className="text-[11px] text-[#8A92A6]">
-                    Relevancia calculada con base en catálogo e inferencia contextual
-                  </span>
+              <div className="search-results-toolbar">
+                <div className="search-view-toggle" role="group" aria-label="Vista de resultados">
+                  <button type="button" aria-pressed={searchView === 'board'} onClick={() => setSearchView('board')}><LayoutDashboard size={16} /> Tablero</button>
+                  <button type="button" aria-pressed={searchView === 'list'} onClick={() => setSearchView('list')}><List size={16} /> Lista</button>
                 </div>
-              )}
+                {searchResults && <div className="search-results-summary">
+                  <span>Encontradas <b>{searchResults.total.toLocaleString('es-CL')}</b> licitaciones (página {page})</span>
+                  <span>Relevancia calculada con base en catálogo e inferencia contextual</span>
+                </div>}
+              </div>
 
               {/* Search Results View */}
               {searchLoading ? (
@@ -2029,7 +2065,7 @@ function App() {
                       : 'Prueba ajustando los términos o limpiando los filtros aplicados.'}
                   </p>
                 </div>
-              ) : searchView === 'table' ? (
+              ) : searchView === 'list' ? (
                 <div className="bg-white rounded-xl border border-[#E1E4EA] shadow-sm overflow-hidden">
                   <div className="search-results-table-wrap" role="region" aria-label="Resultados de búsqueda" tabIndex={0}>
                     <table className="search-results-table text-left text-xs">
@@ -2181,22 +2217,6 @@ function App() {
             </div>
           )}
 
-          {section === 'Oportunidades' && (
-            <div className="space-y-6">
-              <header>
-                <h1 className="text-2xl sm:text-3xl font-bold text-[#171A24] tracking-tight">Oportunidades</h1>
-                <p className="text-sm text-[#5D6472] mt-1">Revisa las licitaciones que coinciden con el catálogo de tu empresa.</p>
-              </header>
-              <CompanyOpportunities
-                key={auth.activeCompanyId}
-                csrfToken={auth.csrfToken}
-                board
-                onConfigure={() => goToSection('Mi empresa')}
-                onOpenListing={(code) => void openDetail(code)}
-              />
-            </div>
-          )}
-
           {section === 'Agentes IA' && (
             <AIAgentsWorkspace
               key={auth.activeCompanyId ?? 'no-company'}
@@ -2293,7 +2313,8 @@ function App() {
               onSaved={() => void refresh()}
               csrfToken={auth.csrfToken}
               canEdit={auth.role === 'admin'}
-              accessRole={auth.role}
+              canEditKeywords={auth.activeCompanyId !== null}
+              canEditCoverage={auth.activeCompanyId !== null}
             />
           )}
 

@@ -105,7 +105,7 @@ export function TrackingWorkspace({
   const [notice, setNotice] = useState('');
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('list');
   const [activeNotesId, setActiveNotesId] = useState<number | null>(null);
   const [activeTeamCode, setActiveTeamCode] = useState<string | null>(null);
   const [activeOutcomeId, setActiveOutcomeId] = useState<number | null>(null);
@@ -201,29 +201,6 @@ export function TrackingWorkspace({
           </p>
         </div>
 
-        {/* View mode switcher */}
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E1E4EA] shadow-sm self-start sm:self-auto">
-          <button
-            onClick={() => setViewMode('kanban')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              viewMode === 'kanban'
-                ? 'bg-[#5636D9] text-white shadow-sm'
-                : 'text-[#5D6472] hover:bg-gray-100'
-            }`}
-          >
-            <Kanban size={14} /> Tablero
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              viewMode === 'list'
-                ? 'bg-[#5636D9] text-white shadow-sm'
-                : 'text-[#5D6472] hover:bg-gray-100'
-            }`}
-          >
-            <List size={14} /> Lista
-          </button>
-        </div>
       </div>
 
       {/* Toolbar & Stage filter pills */}
@@ -267,6 +244,14 @@ export function TrackingWorkspace({
               </b>
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="tracking-view-toolbar">
+        <span>Vista del seguimiento</span>
+        <div className="opportunity-view-toggle" role="group" aria-label="Vista de seguimiento">
+          <button type="button" aria-pressed={viewMode === 'kanban'} onClick={() => setViewMode('kanban')}><Kanban size={16}/>Tablero</button>
+          <button type="button" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}><List size={16}/>Lista</button>
         </div>
       </div>
 
@@ -527,7 +512,7 @@ export function TrackingWorkspace({
         /* LIST VIEW */
         <div className="bg-white rounded-xl border border-[#E1E4EA] shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="tracking-opportunities-table w-full text-left text-xs">
               <thead className="bg-[#F8F9FA] border-b border-[#E1E4EA] text-[#5D6472] font-semibold">
                 <tr>
                   <th className="py-3 px-4">OPORTUNIDAD</th>
@@ -545,13 +530,13 @@ export function TrackingWorkspace({
                     <td className="py-3 px-4">
                       <button
                         onClick={() => onOpen(item.codigo)}
-                        className="font-bold text-[#171A24] hover:text-[#5636D9] text-left block max-w-sm truncate"
+                        className="tracking-listing-title font-bold text-[#171A24] hover:text-[#5636D9] text-left block"
                       >
                         {item.listing.nombre || 'Licitación sin nombre'}
                       </button>
                       <span className="font-mono text-[11px] text-[#8A92A6]">{item.codigo}</span>
                     </td>
-                    <td className="py-3 px-4 text-[#5D6472] max-w-xs truncate">
+                    <td className="tracking-organism py-3 px-4 text-[#5D6472]">
                       {item.listing.organismo || 'No informado'}
                     </td>
                     <td className="py-3 px-4 font-semibold text-[#171A24]">
@@ -572,7 +557,7 @@ export function TrackingWorkspace({
                         ))}
                       </select>
                     </td>
-                    <td className="py-3 px-4 text-right space-x-2">
+                    <td className="tracking-actions py-3 px-4 text-right">
                       <button type="button" onClick={() => setActiveTeamCode(activeTeamCode === item.codigo ? null : item.codigo)} className="text-[#5636D9] font-semibold hover:underline">Equipo</button>
                       <button type="button" onClick={() => setActiveOutcomeId(activeOutcomeId === item.id ? null : item.id)} className="text-[#5636D9] font-semibold hover:underline">Resultado</button>
                       <button

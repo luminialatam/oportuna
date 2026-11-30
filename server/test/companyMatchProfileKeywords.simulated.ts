@@ -9,7 +9,7 @@ const originalQuery = pool.query;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (async () => { throw new Error('Profile keyword matching must remain local.'); }) as typeof fetch;
 const keywords = Array.from({ length: 68 }, (_, index) => `criterio comercial ${index + 1}`);
-keywords.push('convertidor de voltaje trifásico', 'molino coloidal trifásico');
+keywords.push('molino coloidal trifásico', 'convertidor de voltaje trifásico');
 const rows = [
   { id: 1, codigo_externo: 'SIM-PROFILE-TAIL', nombre: 'Adquisición de convertidor de voltaje trifásico', codigo_estado: 5, fecha_cierre: '2026-12-01', organismo: 'Test', monto_estimado: null, moneda: null, region: null, official_description: '', item_text: '' },
   { id: 2, codigo_externo: 'SIM-PROFILE-SPLIT', nombre: 'Adquisición de molino para pequeña planta', codigo_estado: 5, fecha_cierre: '2026-12-01', organismo: 'Organismo de prueba', monto_estimado: null, moneda: null, region: 'Región Metropolitana', official_description: 'El proceso requiere un equipo coloidal para alimentos.', item_text: 'Equipo trifásico industrial' },

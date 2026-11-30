@@ -75,8 +75,8 @@ function CoverageMeter({ label, value, total }: { label: string; value: number; 
   return <div className="analytics-coverage-item"><div><span>{label}</span><b>{fmt(value)} <small>({percent}%)</small></b></div><div className="analytics-coverage-track"><span style={{ width: `${percent}%` }} /></div></div>;
 }
 
-function DataPanel({ title, subtitle, icon: Icon, children }: { title: string; subtitle?: string; icon: typeof BarChart3; children: React.ReactNode }) {
-  return <section className="analytics-panel"><header><div className="analytics-panel-icon"><Icon size={17} /></div><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></header>{children}</section>;
+function DataPanel({ title, subtitle, icon: Icon, className = '', children }: { title: string; subtitle?: string; icon: typeof BarChart3; className?: string; children: React.ReactNode }) {
+  return <section className={`analytics-panel ${className}`.trim()}><header><div className="analytics-panel-icon"><Icon size={17} /></div><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></header>{children}</section>;
 }
 
 export function AnalyticsWorkspace({ request, csrfToken }: { request: Request; csrfToken: string }) {
@@ -192,9 +192,9 @@ export function AnalyticsWorkspace({ request, csrfToken }: { request: Request; c
       </section>
       <div className="analytics-source-line"><span><DatabaseIcon /> Datos indexados por Leasy · {applied.dateFrom} a {applied.dateTo}</span><span>Actualizado {new Intl.DateTimeFormat('es-CL',{dateStyle:'short',timeStyle:'short'}).format(new Date(data.generatedAt))}</span></div>
 
-      {tab === 'market' && <div className="analytics-dashboard-grid">
-        <DataPanel title="Actividad del mercado" subtitle={`Fichas observadas por mes · ${monthCoverageText}`} icon={CalendarDays}><TrendChart rows={data.trend} />{data.trend.length < 2 ? <div className="analytics-trend-insight"><b>{data.trend.length ? data.trend[0].month : 'Sin actividad registrada'}</b><span>{data.trend.length ? `${fmt(data.trend[0].listings)} fichas en el único mes con datos. Aún no hay meses suficientes para comparar una tendencia.` : 'Prueba ampliar el período o quitar filtros para ver actividad.'}</span></div> : <p className="analytics-caption">Comparación mensual de fichas por fecha de publicación; si no está disponible, se usa la última sincronización local. No es una serie de ventas.</p>}</DataPanel>
-        <DataPanel title="Modalidades observadas" subtitle="Cantidad de fichas por modalidad informada o código del proceso" icon={Layers3}><BarList rows={data.modalities} /><p className="analytics-caption">El código de modalidad se extrae del identificador si la fuente no entrega un nombre.</p></DataPanel>
+      {tab === 'market' && <div className="analytics-dashboard-grid analytics-market-grid">
+        <DataPanel className="analytics-market-trend" title="Actividad del mercado" subtitle={`Fichas observadas por mes · ${monthCoverageText}`} icon={CalendarDays}><TrendChart rows={data.trend} />{data.trend.length < 2 ? <div className="analytics-trend-insight"><b>{data.trend.length ? data.trend[0].month : 'Sin actividad registrada'}</b><span>{data.trend.length ? `${fmt(data.trend[0].listings)} fichas en el único mes con datos. Aún no hay meses suficientes para comparar una tendencia.` : 'Prueba ampliar el período o quitar filtros para ver actividad.'}</span></div> : <p className="analytics-caption">Comparación mensual de fichas por fecha de publicación; si no está disponible, se usa la última sincronización local. No es una serie de ventas.</p>}</DataPanel>
+        <DataPanel className="analytics-market-modalities" title="Modalidades observadas" subtitle="Cantidad de fichas por modalidad informada o código del proceso" icon={Layers3}><BarList rows={data.modalities} /><p className="analytics-caption">El código de modalidad se extrae del identificador si la fuente no entrega un nombre.</p></DataPanel>
         <DataPanel title="Estados oficiales" subtitle="Distribución de las fichas del período filtrado" icon={Activity}><BarList rows={currentStateRows} /></DataPanel>
         <DataPanel title="Actividad por región" subtitle={`${fmt(data.coverage.withRegion)} fichas con región identificable`} icon={MapPin}><BarList rows={data.regions} /></DataPanel>
       </div>}

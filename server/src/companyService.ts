@@ -151,6 +151,47 @@ export async function saveCompanyProfile(profile: ProfileInput) {
   return getCompanyWorkspace();
 }
 
+export async function saveCompanyKeywords(keywords: string[]) {
+  const id = await companyContext();
+  const cleaned = cleanList(keywords);
+  await pool.execute(
+    `INSERT INTO commercial_profiles (company_id,rubros,regiones,palabras_clave,terminos_excluidos)
+     VALUES (?,JSON_ARRAY(),JSON_ARRAY(),?,JSON_ARRAY())
+     ON DUPLICATE KEY UPDATE palabras_clave=VALUES(palabras_clave)`,
+    [id, safeJson(cleaned)]
+  );
+  matchCache.clear();
+  return { palabrasClave: cleaned };
+}
+
+export async function saveCompanyCoverage(regions: string[], excludedTerms: string[]) {
+  const id = await companyContext();
+  const cleanRegions = cleanList(regions);
+  const cleanExcludedTerms = cleanList(excludedTerms);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(
+      `INSERT INTO commercial_profiles (company_id,rubros,regiones,palabras_clave,terminos_excluidos)
+       VALUES (?,JSON_ARRAY(),?,JSON_ARRAY(),?)
+       ON DUPLICATE KEY UPDATE regiones=VALUES(regiones),terminos_excluidos=VALUES(terminos_excluidos)`,
+      [id, safeJson(cleanRegions), safeJson(cleanExcludedTerms)]
+    );
+    await connection.execute(
+      'INSERT INTO company_search_preferences (company_id,estados,regiones) VALUES (?,JSON_ARRAY(5),?) ON DUPLICATE KEY UPDATE regiones=VALUES(regiones)',
+      [id, safeJson(cleanRegions)]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+  matchCache.clear();
+  return { regiones: cleanRegions, terminosExcluidos: cleanExcludedTerms };
+}
+
 export async function searchCompanyProducts(query: string) {
   const id = await companyContext(); const search = query.trim().slice(0, 120);
   const clauses = ['company_id=?']; const values: unknown[] = [id];
@@ -243,7 +284,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const profileTerms = [...new Set([...terms(String(profile?.actividad ?? '')), ...jsonList(profile?.rubros).flatMap(terms), ...jsonList(profile?.palabras_clave).flatMap(terms)])];
   for (const product of products) product.profileTerms = profileTerms;
   const nameKeywords = products.flatMap(product => commercialTerms(product.nombre, true).filter(term => !STOP.has(term)));
-  // Keep every configured term; an arbitrary cutoff dropped later profile keywords.
+  // Keep every configured term. The old arbitrary 90-token cutoff could drop
+  // the later keywords from a long company profile before candidate selection.
   const keywords = [...new Set([...nameKeywords, ...products.flatMap(product => [...terms(product.nombre), ...terms(product.categoria ?? ''), ...product.palabrasClave.flatMap(terms), ...product.sinonimos.flatMap(terms), ...product.terminosRelacionados.flatMap(terms), ...product.aplicaciones.flatMap(terms)]), ...profileTerms].flatMap(commercialTermVariants))];
   if (!keywords.length) return empty;
   const evaluationLimit = options.evaluationLimit == null ? null : Math.max(1, Math.min(800, Math.trunc(options.evaluationLimit) || 800));
