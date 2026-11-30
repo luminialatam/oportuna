@@ -94,7 +94,7 @@ const plan = spawnSync(process.execPath, [resolve(root, 'server/scripts/applySha
   env: { PATH: process.env.PATH, NODE_ENV: 'test' },
 });
 assert.equal(plan.status, 0, plan.stderr);
-assert.match(plan.stdout, /001–025; \d+ archivos ascendentes/);
+assert.match(plan.stdout, /001–026; 26 archivos ascendentes/);
 assert.match(plan.stdout, /017_company_offer_drafts\.sql/);
 assert.match(plan.stdout, /018_analytics_saved_views\.sql/);
 assert.match(plan.stdout, /025_team_activity_automation\.sql/);
