@@ -18,7 +18,7 @@ assert.equal(iisHost.host, '127.0.0.1');
 
 const sharkAspProductionTls = {
   APP_ENV: 'production', NODE_ENV: 'production', PROCESS_ROLE: 'web', PORT: '4000',
-  CLIENT_ORIGIN: 'https://tailflow.pro', TRUST_PROXY_HOPS: '1',
+  CLIENT_ORIGIN: 'https://leasy.cl,https://www.leasy.cl,https://tailflow.pro,https://www.tailflow.pro,https://luminiadev-001-site5.ltempurl.com', TRUST_PROXY_HOPS: '1',
   DB_HOST: 'mysql1002.site4now.net', DB_PORT: '3306', DB_USER: 'ac9392_licitapp',
   DB_PASSWORD: 'qa-only', DB_NAME: 'db_ac9392_licitapp', DB_SSL: 'true',
   DB_SSL_MODE: 'SHARKASP_INTERNAL_TRUST', DB_SSL_SHARKASP_COMPAT: 'true',
@@ -31,6 +31,9 @@ assert.equal(isConfiguredOrigin('https://www.leasy.cl', leasyRuntime.allowedOrig
 assert.equal(isConfiguredOrigin('https://tailflow.pro', leasyRuntime.allowedOrigins), true, 'existing canonical origin remains accepted');
 assert.equal(isConfiguredOrigin('https://attacker.example', leasyRuntime.allowedOrigins), false, 'unconfigured origins remain rejected');
 assert.equal(isConfiguredOrigin(undefined, leasyRuntime.allowedOrigins), false, 'origin validation still requires an explicit origin');
+assert.deepEqual(loadRuntimeConfig(sharkAspProductionTls).allowedOrigins, [
+  'https://leasy.cl', 'https://www.leasy.cl', 'https://tailflow.pro', 'https://www.tailflow.pro', 'https://luminiadev-001-site5.ltempurl.com',
+]);
 const sharkAspStagingAll = { ...sharkAspProductionTls, APP_ENV: 'staging', PROCESS_ROLE: 'all', DB_SSL_MODE: 'SHARKASP_STAGING_COMPAT', SYNC_SCHEDULER_ENABLED: 'true' } as NodeJS.ProcessEnv;
 assert.equal(loadRuntimeConfig(sharkAspStagingAll).processRole, 'all');
 assert.throws(() => loadRuntimeConfig({ ...sharkAspProductionTls, PROCESS_ROLE: 'all', DB_SSL_MODE: 'VERIFY_IDENTITY', DB_SSL_SHARKASP_COMPAT: 'false' } as NodeJS.ProcessEnv), /PROCESS_ROLE=all solo se permite en staging/);

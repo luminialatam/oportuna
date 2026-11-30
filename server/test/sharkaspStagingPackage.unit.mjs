@@ -94,10 +94,12 @@ const plan = spawnSync(process.execPath, [resolve(root, 'server/scripts/applySha
   env: { PATH: process.env.PATH, NODE_ENV: 'test' },
 });
 assert.equal(plan.status, 0, plan.stderr);
-assert.match(plan.stdout, /001–025; \d+ archivos ascendentes/);
+assert.match(plan.stdout, /001–027; 27 archivos ascendentes/);
 assert.match(plan.stdout, /017_company_offer_drafts\.sql/);
 assert.match(plan.stdout, /018_analytics_saved_views\.sql/);
 assert.match(plan.stdout, /025_team_activity_automation\.sql/);
+assert.match(plan.stdout, /026_company_opportunity_results\.sql/);
+assert.match(plan.stdout, /027_platform_brand_settings\.sql/);
 assert.doesNotMatch(plan.stdout, /012_authentication\.down\.sql/);
 assert.match(plan.stdout, /No se leyó configuración de base ni se conectó a ningún servidor/);
 
@@ -136,4 +138,4 @@ assert.notEqual(blockedTarget.status, 0);
 assert.match(blockedTarget.stderr, /se bloqueó la conexión de staging/);
 assert.doesNotMatch(blockedTarget.stderr, /Contraseña MySQL staging/);
 
-console.log('PASS SharkASP staging package: isolated DB settings, dedicated secrets, web-only workers off, and ordered migration plan through 025.');
+console.log('PASS SharkASP staging package: isolated DB settings, dedicated secrets, web-only workers off, and ordered migration plan through 027.');

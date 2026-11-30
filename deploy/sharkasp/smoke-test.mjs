@@ -1,4 +1,4 @@
-const origin = process.argv[2] || 'https://tailflow.pro';
+const origin = process.argv[2] || 'https://leasy.cl';
 const base = new URL(origin);
 
 if (base.protocol !== 'https:') {

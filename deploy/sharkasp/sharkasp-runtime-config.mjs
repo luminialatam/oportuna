@@ -6,8 +6,8 @@ export const fixedEnvironment = Object.freeze({
   PROCESS_ROLE: 'all',
   HOST: '127.0.0.1',
   // Canonical origin is first because emailService uses the first configured origin.
-  // The provider hostname remains available for the existing staging smoke/access path.
-  CLIENT_ORIGIN: 'https://tailflow.pro,https://luminiadev-001-site5.ltempurl.com,https://leasy.cl,https://www.leasy.cl',
+  // Keep Leasy canonical and both legacy/provider origins allowed until their dependencies are retired.
+  CLIENT_ORIGIN: 'https://leasy.cl,https://www.leasy.cl,https://tailflow.pro,https://www.tailflow.pro,https://luminiadev-001-site5.ltempurl.com',
   DB_HOST: 'mysql1002.site4now.net',
   DB_PORT: '3306',
   DB_NAME: 'db_ac9392_licitapp',

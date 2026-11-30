@@ -48,7 +48,7 @@ import { PriceBookWorkspace } from './PriceBookWorkspace';
 import { AnalyticsWorkspace } from './AnalyticsWorkspace';
 import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
-import leasyLogo from './assets/leasy-app-logo.png';
+import { BrandLogo } from './BrandLogo';
 import { useLocation, useNavigate } from 'react-router';
 
 type Listing = {
@@ -1355,7 +1355,7 @@ function App() {
           {/* Brand header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center">
-              <img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" />
+              <BrandLogo alt="Leasy.cl" className="block max-w-full object-contain" />
             </div>
             <button
               onClick={() => setMobileOpen(false)}

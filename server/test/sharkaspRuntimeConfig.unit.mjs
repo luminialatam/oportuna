@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fixedEnvironment } from '../../deploy/sharkasp/sharkasp-runtime-config.mjs';
 
 const origins = fixedEnvironment.CLIENT_ORIGIN.split(',');
-assert.equal(origins[0], 'https://tailflow.pro', 'canonical email and CORS origin must be tailflow.pro');
+assert.equal(origins[0], 'https://leasy.cl', 'canonical email and CORS origin must be leasy.cl');
 assert.deepEqual(origins, [
-  'https://tailflow.pro',
-  'https://luminiadev-001-site5.ltempurl.com',
   'https://leasy.cl',
   'https://www.leasy.cl',
-], 'existing origins remain allowed and both Leasy HTTPS origins are explicit');
+  'https://tailflow.pro',
+  'https://www.tailflow.pro',
+  'https://luminiadev-001-site5.ltempurl.com',
+], 'legacy/provider origins remain allowed while their dependencies are active');
 
-process.stdout.write('PASS SharkASP bootstrap keeps existing origins and explicitly allows both Leasy HTTPS origins.\n');
+const proactiveWorkflow = readFileSync(new URL('../../.github/workflows/proactive-search.yml', import.meta.url), 'utf8');
+assert.match(proactiveWorkflow, /https:\/\/leasy\.cl\/api\/internal\/proactive-search\/run/);
+assert.doesNotMatch(proactiveWorkflow, /https:\/\/tailflow\.pro\/api\/internal\/proactive-search\/run/);
+const ciWorkflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+assert.match(ciWorkflow, /smoke-test\.mjs https:\/\/leasy\.cl/);
+const smokeScript = readFileSync(new URL('../../deploy/sharkasp/smoke-test.mjs', import.meta.url), 'utf8');
+assert.match(smokeScript, /process\.argv\[2\] \|\| 'https:\/\/leasy\.cl'/);
+const repairWorkflow = readFileSync(new URL('../../.github/workflows/sharkasp-bootstrap-repair.yml', import.meta.url), 'utf8');
+assert.match(repairWorkflow, /https:\/\/leasy\.cl\/api\/health/);
+assert.match(repairWorkflow, /https:\/\/tailflow\.pro\//, 'the legacy domain remains monitored until a redirect is deliberately verified');
+
+process.stdout.write('PASS SharkASP uses leasy.cl as canonical origin; cron and smoke checks target leasy.cl; legacy/provider origins remain transitional.\n');

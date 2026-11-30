@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Duplex } from 'node:stream';
-import { emailMode, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, sendSmtp, smtpConfigurationStatus } from '../src/emailService.js';
+import { appBaseUrl, emailMode, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, sendSmtp, smtpConfigurationStatus } from '../src/emailService.js';
 
 class FakeSmtpSocket extends Duplex {
   private dataMode=false;
@@ -30,6 +30,7 @@ assert.equal(localMailPreviewEnabled({ APP_ENV: 'development' }), true);
 assert.equal(localMailPreviewEnabled({ APP_ENV: 'production', EMAIL_TRANSPORT: 'simulated' }), false);
 const smtpBase={SMTP_HOST:'smtp.example.invalid',SMTP_USERNAME:'qa-user',SMTP_PASSWORD:'not-a-real-secret',SMTP_FROM:'no-reply@example.invalid'};
 assert.deepEqual(smtpConfigurationStatus(smtpBase),{configured:true,valid:true,missing:[]},'implicit TLS defaults correctly on 465 without exposing values');
+assert.equal(smtpConfigurationStatus({...smtpBase,SMTP_HOST:'mail5010.site4now.net',SMTP_PORT:'465',SMTP_SECURE:'true',SMTP_USERNAME:'contacto@leasy.cl',SMTP_FROM:'contacto@leasy.cl'}).valid,true,'the SharkASP secure SMTP profile for leasy.cl is accepted without requiring credentials in source');
 assert.equal(smtpConfigurationStatus({...smtpBase,SMTP_PORT:'587'}).valid,true,'587 defaults to STARTTLS');
 assert.equal(smtpConfigurationStatus({...smtpBase,SMTP_PORT:'587',SMTP_SECURE:'true'}).valid,false,'implicit TLS on the standard STARTTLS port is rejected');
 assert.equal(smtpConfigurationStatus({...smtpBase,SMTP_PORT:'465',SMTP_SECURE:'false'}).valid,false,'plain SMTP on the implicit TLS port is rejected');
@@ -43,6 +44,7 @@ assert.equal(sanitizedSmtpFailureCode(new Error('SMTP_CONNECTION_FAILED')),'SMTP
 const smtpTestConfig={...smtpBase,SMTP_PORT:'465',SMTP_SECURE:'true'};
 const fakeConnect=async()=>new FakeSmtpSocket() as any;
 const smtpLink='https://example.invalid/?verifyEmail=fake-token';
+assert.equal(appBaseUrl({ CLIENT_ORIGIN: 'https://leasy.cl,https://tailflow.pro' } as NodeJS.ProcessEnv), 'https://leasy.cl', 'email links use the first canonical origin');
 const smtpMessage={to:'qa@example.invalid',purpose:'verification' as const,subject:'QA verify',text:`Open ${smtpLink}`,link:smtpLink};
 const acceptedLogs:string[]=[];const originalConsoleInfo=console.info;console.info=(line?:unknown)=>acceptedLogs.push(String(line));
 try { assert.equal(await sendSmtp(smtpMessage,smtpTestConfig,fakeConnect),'accepted','a local SMTP server accepting DATA confirms SMTP acceptance'); }

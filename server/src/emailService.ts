@@ -179,7 +179,7 @@ export async function sendEmail(message: MailMessage) {
   return sendSmtp(message);
 }
 
-export function appBaseUrl() {
-  const origin = process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() || 'http://127.0.0.1:5180';
+export function appBaseUrl(env: NodeJS.ProcessEnv = process.env) {
+  const origin = env.CLIENT_ORIGIN?.split(',')[0]?.trim() || 'http://127.0.0.1:5180';
   return origin.replace(/\/$/, '');
 }

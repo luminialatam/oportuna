@@ -24,7 +24,7 @@ El worker existente solo ejecuta búsquedas si `PROCESS_ROLE` es `all` o `alert-
 
 Alternativa compatible: configura un cron externo con la solicitud siguiente:
 
-- URL: `https://tailflow.pro/api/internal/proactive-search/run`
+- URL: `https://leasy.cl/api/internal/proactive-search/run`
 - Frecuencia: cada 5 minutos.
 - Método: `POST`, sin cuerpo.
 - Autenticación: encabezado `Authorization: Bearer <SYNC_API_TOKEN>`. Guarda el valor existente de `SYNC_API_TOKEN` en el almacén de secretos del scheduler; nunca lo pegues en el repositorio, la URL ni los registros del job.

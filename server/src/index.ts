@@ -17,7 +17,8 @@ import { searchListings, analyzeListing, findEnrichmentCandidates, groqConfigure
 import { parseTenderAmount, tenderAmountStatus, tenderAmountUpsertSql } from './tenderAmount.js';
 import { previewEnrichmentCandidates, enqueueEnrichment, enrichmentMetrics, enrichmentPilotStatus, enrichmentStatus, findPriorityCandidates, indexOfficialDetail, pauseEnrichmentPilot, resumeEnrichmentPilot, retryEnrichmentPilotFailures, startEnrichmentPilotBatch, recoverEnrichmentQueue, startEnrichmentWorker } from './listingEnrichment.js';
 import { deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyCoverage, saveCompanyKeywords, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
-import { addTrackedDate, deleteTrackedDate, deleteTrackedOpportunity, dismissTrackedOpportunity, getTrackedCounts, getTrackedStatus, listTrackedOpportunities, saveTrackedOpportunity, trackingStates, updateTrackedDate, updateTrackedOpportunity } from './trackingService.js';
+import { addTrackedDate, deleteTrackedDate, deleteTrackedOpportunity, dismissTrackedOpportunity, getTrackedCounts, getTrackedStatus, listTrackedOpportunities, saveTrackedOpportunity, saveTrackingOutcome, trackingStates, updateTrackedDate, updateTrackedOpportunity } from './trackingService.js';
+import { trackingCurrencies, trackingOutcomes } from './trackingOutcome.js';
 import { deleteOfferDraft, getOfferDraft, saveOfferDraft } from './offerPreparationService.js';
 import { offerDraftSchema } from './offerDraftValidation.js';
 import { deleteAnalyticsView, exportAnalyticsCsv, getAnalytics, listAnalyticsViews, saveAnalyticsView } from './analyticsService.js';
@@ -41,6 +42,7 @@ import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOppo
 import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, runAutomationPass, saveAutomationRule, toggleAutomationRule } from './automationService.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
+import { getPlatformBrandImage, getPlatformBrandSettings, inspectBrandImage, MAX_BRAND_FILE_BYTES, restoreDefaultPlatformBrand, savePlatformBrandImage, validateBrandBounds } from './platformBrandService.js';
 
 const app = express();
 const runtimeRequire = createRequire(import.meta.url);
@@ -116,6 +118,8 @@ app.get('/api/health', async (req, res) => {
   return res.json(payload);
 });
 app.get('/api/auth/email-mode',(_req,res)=>res.set('Cache-Control','no-store').json({localPreview:localMailPreviewEnabled(),mode:emailMode()}));
+app.get('/api/brand',requireDb,async(_req,res,next)=>{try{res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate').set('Pragma','no-cache').json(await getPlatformBrandSettings());}catch(error){next(error);}});
+app.get('/api/brand/logo',requireDb,async(_req,res,next)=>{try{const logo=await getPlatformBrandImage();if(!logo)return res.status(404).set('Cache-Control','no-store').json({error:'No hay un logo personalizado.'});return res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate').set('Pragma','no-cache').type(logo.mime).send(logo.data);}catch(error){next(error);}});
 app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(3,60*60_000,'smtp-check'),async(_req,res)=>{
   res.set('Cache-Control','no-store');
   try {
@@ -127,6 +131,24 @@ app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requ
     console.error(`[email] smtp_probe_failed code=${code}`);
     return res.status(503).json({ok:false,code});
   }
+});
+const platformBrandUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_BRAND_FILE_BYTES,files:1,fields:2,parts:3}});
+function parsePlatformBrandUpload(req:express.Request,res:express.Response,next:express.NextFunction){platformBrandUpload.single('logo')(req,res,error=>{if(!error)return next();if((error as any).code==='LIMIT_FILE_SIZE')return res.status(413).json({error:'El logo supera el máximo de 2 MB.'});res.status(400).json({error:'No se pudo recibir el logo. Usa un archivo PNG, JPG o WebP y vuelve a intentar.'});});}
+app.post('/api/platform/brand',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(8,60*60_000,'platform-brand'),parsePlatformBrandUpload,async(req,res,next)=>{
+  try{
+    const file=req.file;
+    if(!file)return res.status(400).json({error:'Selecciona una imagen PNG, JPG o WebP.'});
+    const bounds=z.object({maxWidthPx:z.coerce.number().int().min(24).max(1000),maxHeightPx:z.coerce.number().int().min(16).max(600)}).strict().safeParse(req.body);
+    if(!bounds.success)return res.status(400).json({error:'Las medidas máximas deben ser de 24–1000 px de ancho y 16–600 px de alto.'});
+    const safeBounds=validateBrandBounds(bounds.data.maxWidthPx,bounds.data.maxHeightPx);
+    const image=inspectBrandImage(file.buffer);
+    if(!image)return res.status(415).json({error:'El archivo no es una imagen PNG, JPG o WebP válida o supera los límites de dimensiones permitidos.'});
+    const brand=await savePlatformBrandImage(file.buffer,image.mime,safeBounds.maxWidthPx,safeBounds.maxHeightPx);
+    return res.set('Cache-Control','no-store').json({ok:true,brand});
+  }catch(error){next(error);}
+});
+app.delete('/api/platform/brand',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(8,60*60_000,'platform-brand'),async(_req,res,next)=>{
+  try{await restoreDefaultPlatformBrand();return res.set('Cache-Control','no-store').json({ok:true,brand:await getPlatformBrandSettings()});}catch(error){next(error);}
 });
 app.get('/api/platform/users',requireDb,requireAuth,requirePlatformAdmin,async(req,res,next)=>{
   try {
@@ -497,11 +519,13 @@ app.delete('/api/analytics/views/:id',requireDb,requireCompanyRole('admin','coll
   res.json({ok:true});
 }catch(error){next(error);}});
 const trackedStateSchema=z.enum(trackingStates);
+const trackingOutcomeSchema=z.object({outcome:z.enum(trackingOutcomes),offerAmount:z.number().finite().nonnegative().max(9999999999999999).nullable(),awardedAmount:z.number().finite().nonnegative().max(9999999999999999).nullable(),actualCost:z.number().finite().nonnegative().max(9999999999999999).nullable(),currency:z.enum(trackingCurrencies),sourceType:z.enum(['official','company']),sourceUrl:z.string().trim().url().max(2048).refine(value=>new URL(value).protocol==='https:','La fuente debe usar HTTPS.').nullable(),decidedAt:z.string().date().nullable(),notes:z.string().trim().max(2000).nullable()}).strict();
 app.get('/api/company/tracking/lookup',requireDb,requestLimit(120,60_000),async(req,res,next)=>{try{const codigo=z.string().trim().min(1).max(100).parse(req.query.codigo);res.json(await getTrackedStatus(codigo));}catch(error){next(error);}});
 app.get('/api/company/tracking',requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{const estado=String(req.query.estado??'');const q=String(req.query.q??'').slice(0,120);const [items,counts]=await Promise.all([listTrackedOpportunities({estado,q}),getTrackedCounts()]);res.json({items,counts});}catch(error){next(error);}});
 app.post('/api/company/tracking',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(30,60_000),async(req,res,next)=>{try{const body=z.object({codigo:z.string().trim().min(1).max(100)}).parse(req.body);const item=await saveTrackedOpportunity(body.codigo);if(!item)return res.status(404).json({error:'La licitación no existe en los registros locales.'});res.status(201).json(item);}catch(error){next(error);}});
 app.patch('/api/company/tracking/:id',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(60,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().positive().parse(req.params.id);const body=z.object({estado:trackedStateSchema.optional(),notes:z.string().trim().max(5000).nullable().optional()}).refine(value=>value.estado!==undefined||value.notes!==undefined).parse(req.body);if(!await updateTrackedOpportunity(id,body))return res.status(404).json({error:'No se encontró la oportunidad en este espacio local.'});res.json({ok:true});}catch(error){next(error);}});
 app.delete('/api/company/tracking/:id',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(30,60_000),async(req,res,next)=>{try{if(!await deleteTrackedOpportunity(z.coerce.number().int().positive().parse(req.params.id)))return res.status(404).json({error:'No se encontró la oportunidad en este espacio local.'});res.json({ok:true});}catch(error){next(error);}});
+app.put('/api/company/tracking/:id/result',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(30,60_000,'tracking-result'),async(req,res,next)=>{try{const id=z.coerce.number().int().positive().parse(req.params.id);const body=trackingOutcomeSchema.parse(req.body);if(!await saveTrackingOutcome(id,req.auth!.userId,body))return res.status(404).json({error:'No se encontró la oportunidad en este espacio local.'});res.json({ok:true});}catch(error){next(error);}});
 const trackedDateSchema=z.object({label:z.string().trim().min(1).max(160),dueAt:z.string().datetime({offset:true}),notes:z.string().trim().max(1000).nullable().optional()});
 app.post('/api/company/tracking/:id/dates',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(40,60_000),async(req,res,next)=>{try{const trackingId=z.coerce.number().int().positive().parse(req.params.id);const body=trackedDateSchema.parse(req.body);const id=await addTrackedDate(trackingId,{...body,dueAt:new Date(body.dueAt).toISOString().slice(0,19).replace('T',' ')});if(!id)return res.status(404).json({error:'No se encontró la oportunidad en este espacio local.'});res.status(201).json({id});}catch(error){next(error);}});
 app.patch('/api/company/tracking/:id/dates/:dateId',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(60,60_000),async(req,res,next)=>{try{const trackingId=z.coerce.number().int().positive().parse(req.params.id);const dateId=z.coerce.number().int().positive().parse(req.params.dateId);const body=z.object({label:z.string().trim().min(1).max(160).optional(),dueAt:z.string().datetime({offset:true}).optional(),notes:z.string().trim().max(1000).nullable().optional(),completed:z.boolean().optional()}).refine(value=>Object.keys(value).length>0).parse(req.body);if(!await updateTrackedDate(trackingId,dateId,{...body,dueAt:body.dueAt?new Date(body.dueAt).toISOString().slice(0,19).replace('T',' '):undefined}))return res.status(404).json({error:'No se encontró la fecha en este espacio.'});res.json({ok:true});}catch(error){next(error);}});
