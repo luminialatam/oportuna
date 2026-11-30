@@ -284,42 +284,58 @@ export function OpportunityInbox({
             const isUnread = !item.readAt;
             const isNew = isUnread && isRecentlyRecommended(item.firstRecommendedAt);
             const reasons = Array.isArray(item.matchReasons) ? item.matchReasons : [];
+            const selected = selectedCodes.includes(item.codigo_externo);
             return <article key={item.codigo_externo} className="opportunity-card">
-              <div className="opportunity-card-heading">
-                {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} disabled={!selectedCodes.includes(item.codigo_externo) && selectedCodes.length >= 100} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
-                <div className="min-w-0"><h2>{item.nombre || 'Nombre no informado'}</h2><p>{item.codigo_externo || 'Código no informado'}</p></div>
-                <div className="opportunity-card-badges">
-                  {filter !== 'discarded' && <span className={`opportunity-read-badge${isUnread ? ' is-unread' : ''}`}>{isNew ? 'Nueva · no leída' : isUnread ? 'No leída' : 'Leída'}</span>}
-                  {filter !== 'discarded' && typeof item.score === 'number' && <span className="opportunity-match-badge">{Math.round(item.score)} pts · {levelFor(item)}</span>}
-                  {filter !== 'discarded' && typeof item.score !== 'number' && <span className="opportunity-match-badge">{levelFor(item)}</span>}
+              <header className="opportunity-card-header">
+                <div className="opportunity-card-topline">
+                  {canManage && <input type="checkbox" aria-label={'Seleccionar ' + item.codigo_externo} disabled={!selected && selectedCodes.length >= 100} checked={selected} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
+                  {filter !== 'discarded' && <div className="opportunity-card-badges">
+                    <span className={isUnread ? 'opportunity-read-badge is-unread' : 'opportunity-read-badge'}>{isNew ? 'Nueva · no leída' : isUnread ? 'No leída' : 'Leída'}</span>
+                    <span className="opportunity-match-badge">{typeof item.score === 'number' ? Math.round(item.score) + ' pts · ' + levelFor(item) : levelFor(item)}</span>
+                  </div>}
                 </div>
-              </div>
+                <h2>{item.nombre || 'Nombre no informado'}</h2>
+                <p className="opportunity-card-code">{item.codigo_externo || 'Código no informado'}</p>
+              </header>
 
               <dl className="opportunity-facts">
                 <div><dt>Organismo</dt><dd>{item.organismo || 'Organismo no informado'}</dd></div>
                 <div><dt>Cierre</dt><dd>{chileDate(item.fecha_cierre)}</dd></div>
                 <div><dt>Monto estimado</dt><dd>{money(item.monto_estimado, item.moneda)}</dd></div>
-                {item.region && <div><dt>Región</dt><dd>{item.region}</dd></div>}
+                <div><dt>Región</dt><dd>{item.region || 'No informada'}</dd></div>
               </dl>
 
-              {filter !== 'discarded' && <div className="opportunity-reason"><b>Motivo de coincidencia</b>{reasons.length ? <ul>{reasons.slice(0, 4).map((reason, index) => <li key={`${item.codigo_externo}-${index}`}>{reason}</li>)}</ul> : <p>El backend no informó un motivo detallado para esta coincidencia.</p>}</div>}
-              {filter !== 'discarded' && <div className="opportunity-match-explanation">
-                <div className="opportunity-match-explanation-heading"><b>Por qué aparece</b><span>{matchKindName[item.matchKind ?? ''] ?? (item.level === 'exploratory' ? 'Coincidencia exploratoria' : 'Afinidad textual')}</span></div>
-                <p>{item.explanation || (item.level === 'exploratory' ? 'La ficha contiene señales parciales. Revísala antes de considerar que coincide con tu oferta.' : `Afinidad ${levelFor(item).toLowerCase()} calculada con señales del perfil y texto indexado; no predice una adjudicación.`)}</p>
-                {item.matchedTerms?.length ? <p><b>Términos encontrados:</b> {item.matchedTerms.join(', ')}</p> : null}
-                {item.matchedCategories?.length ? <p><b>Categoría del catálogo:</b> {item.matchedCategories.join(', ')}</p> : null}
-                {item.matchedProfileTerms?.length ? <p><b>Perfil:</b> {item.matchedProfileTerms.join(', ')}</p> : null}
-                {item.preferredRegion ? <p><b>Región preferida:</b> {item.preferredRegion} <span>(contexto, no suma puntaje)</span></p> : null}
-                {item.evidence?.length ? <ul className="opportunity-evidence" aria-label="Evidencia textual de la coincidencia">{item.evidence.map((entry, index) => <li key={`${item.codigo_externo}-${entry.source}-${index}`}><b>{entry.source}:</b> “{entry.text}”{entry.matchedTerms?.length ? <small>Término literal: {entry.matchedTerms.join(', ')}</small> : null}</li>)}</ul> : null}
-                {item.exclusionsChecked ? <small className="opportunity-exclusion-check">{item.exclusionTermsChecked ? `Se revisaron ${item.exclusionTermsChecked} términos de exclusión; ninguno coincide con esta ficha.` : 'No hay términos de exclusión configurados para este match.'}</small> : null}
-              </div>}
-              <div className="opportunity-entry-meta"><span><b>Ingreso a Recomendadas:</b> automática · {dateTime(item.firstRecommendedAt)}</span>{item.trackingCreatedAt ? <span><b>En Seguimiento:</b> guardada manualmente · {dateTime(item.trackingCreatedAt)}</span> : null}</div>
+              {filter !== 'discarded' && <section className="opportunity-reason">
+                <div className="opportunity-card-section-label">Motivo principal</div>
+                <p>{reasons[0] || 'El backend no informó un motivo detallado para esta coincidencia.'}</p>
+                {reasons.length > 1 && <details className="opportunity-more-reasons">
+                  <summary>Ver {reasons.length - 1} señales adicionales</summary>
+                  <ul>{reasons.slice(1, 4).map((reason, index) => <li key={item.codigo_externo + '-reason-' + index}>{reason}</li>)}</ul>
+                </details>}
+              </section>}
+
+              {filter !== 'discarded' && <details className="opportunity-card-analysis">
+                <summary><span>Ver análisis completo</span><span>{item.evidence?.length ? item.evidence.length + ' evidencias' : 'Detalles'}</span></summary>
+                <div className="opportunity-match-explanation">
+                  <div className="opportunity-match-explanation-heading"><b>{matchKindName[item.matchKind ?? ''] ?? (item.level === 'exploratory' ? 'Coincidencia exploratoria' : 'Afinidad textual')}</b><span>{levelFor(item)}</span></div>
+                  <p>{item.explanation || (item.level === 'exploratory' ? 'La ficha contiene señales parciales. Revísala antes de considerar que coincide con tu oferta.' : 'La afinidad se calcula con señales del perfil y texto indexado; no predice una adjudicación.')}</p>
+                  {item.matchedTerms?.length ? <p><b>Términos encontrados:</b> {item.matchedTerms.join(', ')}</p> : null}
+                  {item.matchedCategories?.length ? <p><b>Categoría del catálogo:</b> {item.matchedCategories.join(', ')}</p> : null}
+                  {item.matchedProfileTerms?.length ? <p><b>Perfil:</b> {item.matchedProfileTerms.join(', ')}</p> : null}
+                  {item.preferredRegion ? <p><b>Región preferida:</b> {item.preferredRegion} <span>(contexto, no suma puntaje)</span></p> : null}
+                  {item.evidence?.length ? <ul className="opportunity-evidence" aria-label="Evidencia textual de la coincidencia">{item.evidence.map((entry, index) => <li key={item.codigo_externo + '-' + entry.source + '-' + index}><b>{entry.source}:</b> “{entry.text}”{entry.matchedTerms?.length ? <small>Término literal: {entry.matchedTerms.join(', ')}</small> : null}</li>)}</ul> : null}
+                  {item.exclusionsChecked ? <small className="opportunity-exclusion-check">{item.exclusionTermsChecked ? 'Se revisaron ' + item.exclusionTermsChecked + ' términos de exclusión; ninguno coincide con esta ficha.' : 'No hay términos de exclusión configurados para este match.'}</small> : null}
+                </div>
+              </details>}
+
+              <div className="opportunity-entry-meta">
+                <span><b>Recomendada:</b> {dateTime(item.firstRecommendedAt)}</span>
+                {item.trackingCreatedAt ? <span><b>Seguimiento:</b> guardada manualmente · {dateTime(item.trackingCreatedAt)}</span> : <span><b>Seguimiento:</b> todavía no guardada</span>}
+              </div>
 
               <div className="opportunity-card-actions">
-                {filter === 'discarded' ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, true)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />} Recuperar</button> : <>
-                  {isUnread && <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void markRead(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Marcar como leída</button>}
-                  <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, false)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Archive size={14} />} Descartar</button>
-                </>}
+                {filter === 'discarded' ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, true)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />} Recuperar</button> : isUnread ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void markRead(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Marcar leída</button> : <button type="button" className="opportunity-read-action" disabled title="Esta oportunidad ya está marcada como leída"><Check size={14} /> Leída</button>}
+                {filter !== 'discarded' && <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, false)}><Archive size={14} /> Descartar</button>}
                 <button type="button" className="opportunity-secondary-action" disabled={savingCode === item.codigo_externo || Boolean(item.trackingCreatedAt)} onClick={() => void save(item.codigo_externo)}>{savingCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <ArrowRight size={14} />} {item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar en Seguimiento'}</button>
                 <button type="button" className="opportunity-primary-action" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14} /></button>
               </div>
