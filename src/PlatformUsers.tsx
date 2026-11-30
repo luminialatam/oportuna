@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { LoaderCircle, Search, ShieldCheck, UserPlus, Users, CreditCard } from 'lucide-react';
+import { LoaderCircle, Search, ShieldCheck, UserPlus, Users, CreditCard, Image as ImageIcon, RotateCcw, Upload } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 import { captureResource, queryView } from './captureResource';
 
 type PlatformUser = {
@@ -17,6 +18,7 @@ type PlatformUser = {
 const pageSize = 50;
 type CompanyPlanRow = { companyId: number; companyName: string; plan: 'crece' | 'vuela' | 'brilla'; billingPeriod: 'monthly' | 'annual'; activeUsers: number; trackedOpportunities: number };
 type PlanChangeRequest = { id: number; companyId: number; companyName: string; requestedPlan: CompanyPlanRow['plan']; billingPeriod: CompanyPlanRow['billingPeriod']; requestedAt: string; requesterFirstName: string; requesterLastName: string };
+type BrandSettings = { isCustom: boolean; logoUrl: string | null; maxWidthPx: number; maxHeightPx: number; version: string };
 const planLabels = { crece: 'Crece', vuela: 'Vuela', brilla: 'Brilla' } as const;
 
 export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
@@ -45,6 +47,72 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
   const [planSaving, setPlanSaving] = useState<number | null>(null);
   const [planRequests, setPlanRequests] = useState<PlanChangeRequest[]>([]);
   const [requestAction, setRequestAction] = useState<number | null>(null);
+  const [brandSettings, setBrandSettings] = useState<BrandSettings>({ isCustom: false, logoUrl: null, maxWidthPx: 180, maxHeightPx: 56, version: 'default' });
+  const [brandLoading, setBrandLoading] = useState(true);
+  const [brandSaving, setBrandSaving] = useState(false);
+  const [brandError, setBrandError] = useState('');
+  const [brandNotice, setBrandNotice] = useState('');
+  const [brandFile, setBrandFile] = useState<File | null>(null);
+  const [brandPreview, setBrandPreview] = useState('');
+  const [maxWidthPx, setMaxWidthPx] = useState(180);
+  const [maxHeightPx, setMaxHeightPx] = useState(56);
+
+  const loadBrandSettings = useCallback(async () => {
+    setBrandLoading(true); setBrandError('');
+    try {
+      const response = await fetch('/api/brand', { credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo cargar la configuración de marca.');
+      setBrandSettings(data);
+      setMaxWidthPx(data.maxWidthPx);
+      setMaxHeightPx(data.maxHeightPx);
+    } catch (cause) { setBrandError(cause instanceof Error ? cause.message : 'No se pudo cargar la configuración de marca.'); }
+    finally { setBrandLoading(false); }
+  }, []);
+  useEffect(() => { void loadBrandSettings(); }, [loadBrandSettings]);
+  useEffect(() => {
+    if (!brandFile) { setBrandPreview(''); return; }
+    const url = URL.createObjectURL(brandFile);
+    setBrandPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [brandFile]);
+
+  const saveBrand = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!brandFile) { setBrandError('Selecciona una imagen PNG, JPG o WebP antes de guardar.'); return; }
+    setBrandSaving(true); setBrandError(''); setBrandNotice('');
+    try {
+      const form = new FormData();
+      form.append('logo', brandFile);
+      form.append('maxWidthPx', String(maxWidthPx));
+      form.append('maxHeightPx', String(maxHeightPx));
+      const response = await fetch('/api/platform/brand', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrfToken }, body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo guardar el logo.');
+      setBrandSettings(data.brand);
+      setBrandFile(null);
+      setBrandNotice('Logo de Leasy actualizado en todas las vistas.');
+      window.dispatchEvent(new Event('leasy:brand-updated'));
+    } catch (cause) { setBrandError(cause instanceof Error ? cause.message : 'No se pudo guardar el logo.'); }
+    finally { setBrandSaving(false); }
+  };
+
+  const restoreBrand = async () => {
+    if (!brandSettings?.isCustom || !window.confirm('¿Restaurar el logo predeterminado de Leasy en todas las vistas?')) return;
+    setBrandSaving(true); setBrandError(''); setBrandNotice('');
+    try {
+      const response = await fetch('/api/platform/brand', { method: 'DELETE', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrfToken } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo restaurar el logo predeterminado.');
+      setBrandSettings(data.brand);
+      setBrandFile(null);
+      setMaxWidthPx(data.brand.maxWidthPx);
+      setMaxHeightPx(data.brand.maxHeightPx);
+      setBrandNotice('Logo predeterminado restaurado.');
+      window.dispatchEvent(new Event('leasy:brand-updated'));
+    } catch (cause) { setBrandError(cause instanceof Error ? cause.message : 'No se pudo restaurar el logo predeterminado.'); }
+    finally { setBrandSaving(false); }
+  };
 
   const loadUsers = useCallback(async (nextOffset = offset, search = query) => {
     setLoading(true);
@@ -175,6 +243,44 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
+
+      <section aria-labelledby="platform-brand-title" className="rounded-2xl border border-[#DDD6FE] bg-white p-5 shadow-sm">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[#EEEAFD] pb-4">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F0EDFF] text-[#5636D9]"><ImageIcon size={19} /></span>
+            <div><h2 id="platform-brand-title" className="font-bold text-[#171A24]">Logo global de Leasy</h2><p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#737D91]">Solo administradores de plataforma pueden actualizar la marca. El archivo y las medidas se guardan en la base de datos y se reflejan en navegación y acceso.</p></div>
+          </div>
+          <span className="rounded-full bg-[#EEF8F1] px-3 py-1 text-xs font-semibold text-[#18794E]">{brandSettings?.isCustom ? 'Logo personalizado activo' : 'Logo predeterminado activo'}</span>
+        </div>
+        {brandError && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{brandError}</p>}
+        {brandNotice && <p role="status" className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{brandNotice}</p>}
+        {brandLoading ? <div role="status" className="flex items-center gap-2 py-5 text-sm text-[#5D6472]"><LoaderCircle size={17} className="animate-spin" /> Cargando marca actual…</div> : <form onSubmit={saveBrand} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
+          <div className="space-y-4">
+            <label className="block space-y-1.5 text-sm font-medium text-[#4C5568]">Imagen del logo
+              <input type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" disabled={brandSaving} onChange={event => { setBrandError(''); setBrandFile(event.target.files?.[0] ?? null); }} className="block min-h-11 w-full rounded-xl border border-[#DCE1EA] bg-white p-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#F0EDFF] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#5636D9]" />
+              <span className="block text-xs font-normal text-[#737D91]">PNG, JPG o WebP · máximo 2 MB. La imagen se valida antes de guardarse.</span>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-sm font-medium text-[#4C5568]">Ancho máximo (px)
+                <input type="number" min={24} max={1000} step={1} required value={maxWidthPx} disabled={brandSaving} onChange={event => setMaxWidthPx(Number(event.target.value))} className="h-10 w-full rounded-lg border border-[#DCE1EA] px-3 text-sm outline-none focus:border-[#5636D9]" />
+              </label>
+              <label className="space-y-1 text-sm font-medium text-[#4C5568]">Alto máximo (px)
+                <input type="number" min={16} max={600} step={1} required value={maxHeightPx} disabled={brandSaving} onChange={event => setMaxHeightPx(Number(event.target.value))} className="h-10 w-full rounded-lg border border-[#DCE1EA] px-3 text-sm outline-none focus:border-[#5636D9]" />
+              </label>
+            </div>
+            <p className="text-xs text-[#737D91]">Ancho permitido: 24–1000 px. Alto permitido: 16–600 px. La imagen conserva su proporción.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={brandSaving || !brandFile} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#5636D9] px-4 text-sm font-semibold text-white hover:bg-[#4b2ec7] disabled:cursor-not-allowed disabled:opacity-50">{brandSaving ? <LoaderCircle size={16} className="animate-spin" /> : <Upload size={16} />}{brandSaving ? 'Guardando…' : 'Guardar logo'}</button>
+              <button type="button" disabled={brandSaving || !brandSettings.isCustom} onClick={() => void restoreBrand()} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#DCE1EA] px-4 text-sm font-semibold text-[#4C5568] hover:bg-[#F7F8FA] disabled:cursor-not-allowed disabled:opacity-50"><RotateCcw size={15} />Restaurar predeterminado</button>
+            </div>
+          </div>
+          <aside className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[#D6DCE7] bg-[#F8F9FB] p-4" aria-label="Vista previa de la marca">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-[#737D91]">Vista previa</span>
+            {brandPreview ? <img src={brandPreview} alt="Vista previa del logo seleccionado" className="block object-contain" style={{ maxWidth: `${maxWidthPx}px`, maxHeight: `${maxHeightPx}px` }} /> : <BrandLogo alt="Logo global actual" className="block object-contain" />}
+            <span className="text-center text-[11px] text-[#737D91]">{brandFile ? brandFile.name : brandSettings.isCustom ? 'Logo personalizado actual' : 'Logo predeterminado de Leasy'}</span>
+          </aside>
+        </form>}
+      </section>
 
       <section className="overflow-hidden rounded-2xl border border-[#E1E4EA] bg-white shadow-sm">
         <div className="border-b border-[#E1E4EA] p-4"><h2 className="font-bold text-[#171A24]">Solicitudes de cambio de plan</h2><p className="mt-1 text-xs text-[#737D91]">La aprobación aplica el plan y sus cupos inmediatamente. No procesa cobros.</p></div>

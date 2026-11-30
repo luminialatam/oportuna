@@ -42,6 +42,7 @@ import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOppo
 import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, runAutomationPass, saveAutomationRule, toggleAutomationRule } from './automationService.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
+import { getPlatformBrandImage, getPlatformBrandSettings, inspectBrandImage, MAX_BRAND_FILE_BYTES, restoreDefaultPlatformBrand, savePlatformBrandImage, validateBrandBounds } from './platformBrandService.js';
 
 const app = express();
 const runtimeRequire = createRequire(import.meta.url);
@@ -117,6 +118,8 @@ app.get('/api/health', async (req, res) => {
   return res.json(payload);
 });
 app.get('/api/auth/email-mode',(_req,res)=>res.set('Cache-Control','no-store').json({localPreview:localMailPreviewEnabled(),mode:emailMode()}));
+app.get('/api/brand',requireDb,async(_req,res,next)=>{try{res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate').set('Pragma','no-cache').json(await getPlatformBrandSettings());}catch(error){next(error);}});
+app.get('/api/brand/logo',requireDb,async(_req,res,next)=>{try{const logo=await getPlatformBrandImage();if(!logo)return res.status(404).set('Cache-Control','no-store').json({error:'No hay un logo personalizado.'});return res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate').set('Pragma','no-cache').type(logo.mime).send(logo.data);}catch(error){next(error);}});
 app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(3,60*60_000,'smtp-check'),async(_req,res)=>{
   res.set('Cache-Control','no-store');
   try {
@@ -128,6 +131,24 @@ app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requ
     console.error(`[email] smtp_probe_failed code=${code}`);
     return res.status(503).json({ok:false,code});
   }
+});
+const platformBrandUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_BRAND_FILE_BYTES,files:1,fields:2,parts:3}});
+function parsePlatformBrandUpload(req:express.Request,res:express.Response,next:express.NextFunction){platformBrandUpload.single('logo')(req,res,error=>{if(!error)return next();if((error as any).code==='LIMIT_FILE_SIZE')return res.status(413).json({error:'El logo supera el máximo de 2 MB.'});res.status(400).json({error:'No se pudo recibir el logo. Usa un archivo PNG, JPG o WebP y vuelve a intentar.'});});}
+app.post('/api/platform/brand',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(8,60*60_000,'platform-brand'),parsePlatformBrandUpload,async(req,res,next)=>{
+  try{
+    const file=req.file;
+    if(!file)return res.status(400).json({error:'Selecciona una imagen PNG, JPG o WebP.'});
+    const bounds=z.object({maxWidthPx:z.coerce.number().int().min(24).max(1000),maxHeightPx:z.coerce.number().int().min(16).max(600)}).strict().safeParse(req.body);
+    if(!bounds.success)return res.status(400).json({error:'Las medidas máximas deben ser de 24–1000 px de ancho y 16–600 px de alto.'});
+    const safeBounds=validateBrandBounds(bounds.data.maxWidthPx,bounds.data.maxHeightPx);
+    const image=inspectBrandImage(file.buffer);
+    if(!image)return res.status(415).json({error:'El archivo no es una imagen PNG, JPG o WebP válida o supera los límites de dimensiones permitidos.'});
+    const brand=await savePlatformBrandImage(file.buffer,image.mime,safeBounds.maxWidthPx,safeBounds.maxHeightPx);
+    return res.set('Cache-Control','no-store').json({ok:true,brand});
+  }catch(error){next(error);}
+});
+app.delete('/api/platform/brand',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(8,60*60_000,'platform-brand'),async(_req,res,next)=>{
+  try{await restoreDefaultPlatformBrand();return res.set('Cache-Control','no-store').json({ok:true,brand:await getPlatformBrandSettings()});}catch(error){next(error);}
 });
 app.get('/api/platform/users',requireDb,requireAuth,requirePlatformAdmin,async(req,res,next)=>{
   try {

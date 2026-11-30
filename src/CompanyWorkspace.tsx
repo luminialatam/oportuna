@@ -1469,11 +1469,11 @@ export function CompanyOpportunities({
                       ? 'No informado'
                       : new Intl.NumberFormat('es-CL', { style: 'currency', currency: item.moneda || 'CLP', maximumFractionDigits: 0 }).format(Number(item.monto_estimado));
                     return (
-                      <tr key={item.codigo_externo}>
+                      <tr key={item.codigo_externo} className="summary-match-data-row">
                         <td>
                           <b className="summary-match-title">{item.nombre || 'Nombre no disponible'}</b>
                           <small>{item.codigo_externo}{item.productName ? ` · Coincide con ${item.productName}` : ''}</small>
-                          {item.evidence?.length > 0 && <ul className="summary-match-evidence" aria-label="Texto que respalda la coincidencia">{item.evidence.map((entry: any) => <li key={entry.source}><b>{entry.source}:</b> “{entry.text}”</li>)}</ul>}
+                          {item.evidence?.length > 0 && <details className="summary-match-evidence-disclosure"><summary>Ver respaldo completo ({item.evidence.length})</summary><ul className="summary-match-evidence" aria-label="Texto que respalda la coincidencia">{item.evidence.map((entry: any) => <li key={`${entry.source}-${entry.text}`}><b>{entry.source}:</b> “{entry.text}”</li>)}</ul></details>}
                         </td>
                         <td><span className="summary-match-buyer">{item.organismo || 'No informado'}</span></td>
                         <td className="summary-match-nowrap">{closingLabel}</td>
