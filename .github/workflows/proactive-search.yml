@@ -37,7 +37,7 @@ jobs:
             --request POST \
             --header "Authorization: Bearer ${SYNC_API_TOKEN}" \
             --header "Content-Length: 0" \
-            https://tailflow.pro/api/internal/proactive-search/run)"
+            https://leasy.cl/api/internal/proactive-search/run)"
 
           cat "$response_file"
           printf '\nHTTP %s\n' "$status"

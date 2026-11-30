@@ -216,12 +216,24 @@ jobs:
           }
           if (@($results | Where-Object { $_.status -ne 200 }).Count -gt 0) { throw 'Temporary-domain smoke test failed; custom domains were not queried.' }
           Write-Output 'TEMPORARY_DOMAIN_CHECK=PASS'
+          foreach ($url in @('https://leasy.cl/','https://leasy.cl/api/health','https://www.leasy.cl/','https://www.leasy.cl/api/health')) {
+            try { $response = Invoke-WebRequest -Uri $url -Method Get -UseBasicParsing -TimeoutSec 20; $code = [int]$response.StatusCode }
+            catch { if ($null -ne $_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode } else { $code = 0 } }
+            Write-Output "HTTP $url = $code"
+            if ($code -ne 200) { throw 'Canonical-domain smoke test failed; legacy-domain checks were not reached.' }
+            if ($url.EndsWith('/api/health')) {
+              try { $health = $response.Content | ConvertFrom-Json } catch { throw 'Canonical /api/health did not return JSON.' }
+              if ($health.mysql -ne $true) { throw 'Canonical /api/health did not report mysql=true.' }
+            }
+          }
+          Write-Output 'CANONICAL_DOMAIN_CHECK=PASS'
           foreach ($url in @('https://tailflow.pro/','https://www.tailflow.pro/')) {
             try { $response = Invoke-WebRequest -Uri $url -Method Get -UseBasicParsing -TimeoutSec 20; $code = [int]$response.StatusCode }
             catch { if ($null -ne $_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode } else { $code = 0 } }
             Write-Output "HTTP $url = $code"
-            if ($code -ne 200) { Write-Output 'CUSTOM_DOMAIN_CHECK=FAIL' }
+            if ($code -ne 200) { throw 'Legacy domain stopped responding before migration verification completed.' }
           }
+          Write-Output 'LEGACY_DOMAIN_REMAINS_AVAILABLE=PASS'
 
       - name: Remove runner temporary files
         if: always()

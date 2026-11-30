@@ -1,8 +1,9 @@
 # Oportuna: production guardrails
 
-## SharkASP / tailflow.pro
+## SharkASP / leasy.cl
 
 - Hosting site: `luminiadev-001-site5`; app root: `/Liciapp`.
+- `https://leasy.cl` is the canonical production origin. Keep `tailflow.pro` available as a secondary origin until its dependencies are checked and a redirect is verified.
 - The Node startup file is `sharkasp-bootstrap.mjs`.
 - Build with `npm run build:sharkasp`; the GitHub deployment start command is `node sharkasp-bootstrap.mjs`.
 - SharkASP's GitHub deployment post-processing has been observed replacing the correct `web.config` with empty handlers and SPA rewrite rules. This produces HTTP 503 and sends API paths away from Node, even when the deployment history says “Éxito”.
