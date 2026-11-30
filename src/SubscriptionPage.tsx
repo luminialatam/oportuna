@@ -73,10 +73,10 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
   const current = features.find(item => item.id === plan?.id);
   const pendingRequest = requests.find(item => item.status === 'pending');
   const used = [
-    ['Usuarios activos', usage?.activeUsers ?? 0, plan?.users ?? 1],
-    ['Análisis este mes', usage?.analysesMonthly ?? 0, plan?.analysesMonthly ?? 3],
-    ['Recomendaciones esta semana', usage?.recommendationsWeekly ?? 0, plan?.recommendationsWeekly ?? 5],
-    ['Oportunidades en seguimiento', usage?.trackedOpportunities ?? 0, plan?.trackedOpportunities ?? 10],
+    { label: 'Usuarios activos', value: usage?.activeUsers ?? 0, limit: plan!.users, unit: 'usuarios' },
+    { label: 'Análisis este mes', value: usage?.analysesMonthly ?? 0, limit: plan!.analysesMonthly, unit: 'análisis este mes' },
+    { label: 'Recomendaciones esta semana', value: usage?.recommendationsWeekly ?? 0, limit: plan!.recommendationsWeekly, unit: 'recomendaciones esta semana' },
+    { label: 'Oportunidades en seguimiento', value: usage?.trackedOpportunities ?? 0, limit: plan!.trackedOpportunities, unit: 'oportunidades en seguimiento' },
   ] as const;
 
   return <div className="mx-auto w-full max-w-6xl space-y-7">
@@ -95,9 +95,12 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
           <span className="rounded-full bg-[#f0edff] px-3 py-1 text-xs font-semibold text-[#5636D9]">Activación manual</span>
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          {used.map(([label, value, limit]) => <div key={label}>
-            <div className="mb-1 flex justify-between gap-2 text-xs"><span className="text-[#5D6472]">{label}</span><b className="text-[#171A24]">{value.toLocaleString('es-CL')} / {limit === null ? 'Sin tope' : limit.toLocaleString('es-CL')}</b></div>
-            {limit !== null ? <div className="h-2 overflow-hidden rounded-full bg-[#F0F1F4]"><div className="h-full rounded-full bg-[#5636D9]" style={{ width: `${Math.min(100, limit ? value / limit * 100 : 0)}%` }} /></div> : <div className="h-2 rounded-full bg-emerald-100" />}
+          {used.map(({ label, value, limit, unit }) => <div key={label}>
+            <div className="mb-1 flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs">
+              <span className="text-[#5D6472]">{label}</span>
+              <b className="text-[#171A24]">{limit === null ? `${value.toLocaleString('es-CL')} ${unit} · Sin tope` : `${value.toLocaleString('es-CL')} de ${limit.toLocaleString('es-CL')} ${unit}`}</b>
+            </div>
+            {limit !== null ? <div className="h-2 overflow-hidden rounded-full bg-[#F0F1F4]" aria-label={`${value} de ${limit} ${unit}`}><div className="h-full rounded-full bg-[#5636D9]" style={{ width: `${Math.min(100, limit ? value / limit * 100 : 0)}%` }} /></div> : <p className="text-[11px] text-emerald-700">Este beneficio no tiene límite en tu plan.</p>}
           </div>)}
         </div>
       </section>
@@ -118,9 +121,7 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
           const optionPrice = option.id === 'crece' ? 'Gratis' : `$${money(period === 'annual' ? planCatalogPrice(option.id, 'annual') : planCatalogPrice(option.id, 'monthly'))} CLP al ${period === 'annual' ? 'año' : 'mes'} + IVA`;
           const isCurrent = option.id === current.id;
           const isCurrentSelection = isCurrent && (option.id === 'crece' || summary.billingPeriod === period);
-          const isRecommended = option.id === 'vuela';
-          return <article key={option.id} className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${isRecommended ? 'border-[#5636D9] ring-1 ring-[#5636D9]' : 'border-[#E1E4EA]'}`}>
-            {isRecommended ? <span className="absolute -top-3 right-4 rounded-full bg-[#5636D9] px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-white">Recomendado</span> : null}
+          return <article key={option.id} className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${isCurrent ? 'border-[#5636D9] ring-1 ring-[#5636D9]' : 'border-[#E1E4EA]'}`}>
             <div className="flex items-start justify-between gap-2"><div><h3 className="text-lg font-bold text-[#171A24]">{option.title}</h3><p className="mt-1 min-h-10 text-sm font-semibold text-[#5636D9]">{optionPrice}</p></div>{isCurrent && <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-semibold text-[#5636D9]">Plan actual</span>}</div>
             <ul className="mt-4 flex-1 space-y-3 text-sm text-[#4C5568]">{[option.users, option.analyses, option.recommendations, option.tracking, ...(option.analytics ? ['Inteligencia de mercado'] : ['Resumen y buscador'])].map(feature => <li key={feature} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /><span>{feature}</span></li>)}</ul>
             {option.analytics && <p className="mt-4 text-xs text-[#737D91]">Incluye los cinco principales compradores por licitaciones indexadas de los últimos 30 días.</p>}
