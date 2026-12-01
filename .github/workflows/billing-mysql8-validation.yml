@@ -36,6 +36,13 @@ jobs:
           mkdir "$SOCKET_DIR"
           chmod 777 "$SOCKET_DIR"
           cleanup() {
+            status=$?
+            trap - EXIT INT TERM
+            if [[ "$status" -ne 0 ]]; then
+              echo "::group::Disposable MySQL container logs"
+              docker logs "$CONTAINER" 2>&1 || true
+              echo "::endgroup::"
+            fi
             docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
             case "$ROOT" in
               /tmp/oportuna-billing-mysql8-*) rm -rf -- "$ROOT" ;;
@@ -56,7 +63,11 @@ jobs:
 
           ready=false
           for attempt in $(seq 1 90); do
-            if docker exec "$CONTAINER" mysqladmin --protocol=SOCKET --socket=/socket/mysql.sock --user=root ping >/dev/null 2>&1; then
+            # The official image briefly starts a bootstrap server to initialize
+            # system tables. Do not connect to that server: it shuts down before
+            # the final mysqld starts, which can interrupt DDL on the test schema.
+            ready_count=$(docker logs "$CONTAINER" 2>&1 | grep -c 'ready for connections' || true)
+            if [[ "$ready_count" -ge 2 ]] && docker exec "$CONTAINER" mysqladmin --protocol=SOCKET --socket=/socket/mysql.sock --user=root ping >/dev/null 2>&1; then
               ready=true
               break
             fi
@@ -64,7 +75,7 @@ jobs:
           done
           if [[ "$ready" != true ]]; then
             docker logs "$CONTAINER" | tail -80
-            echo "Disposable MySQL 8 did not become ready." >&2
+            echo "Disposable MySQL 8 did not become ready after initialization." >&2
             exit 1
           fi
 
