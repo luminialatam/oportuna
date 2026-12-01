@@ -9,6 +9,7 @@ const runtimeConfig = resolve(root, 'deploy/sharkasp/sharkasp-runtime-config.sta
 const webConfig = readFileSync(resolve(root, 'deploy/sharkasp/web.config.staging.template'), 'utf8');
 const packager = readFileSync(resolve(root, 'deploy/sharkasp/Prepare-Windows-Package.ps1'), 'utf8');
 const bootstrap = readFileSync(resolve(root, 'sharkasp-bootstrap.mjs'), 'utf8');
+const billingMigration = readFileSync(resolve(root, 'server/migrations/028_uf_checkout_trials.sql'), 'utf8');
 
 function loadStagingConfig(env) {
   const code = `const { fixedEnvironment } = await import(${JSON.stringify(runtimeConfig)}); process.stdout.write(JSON.stringify(fixedEnvironment));`;
@@ -94,12 +95,20 @@ const plan = spawnSync(process.execPath, [resolve(root, 'server/scripts/applySha
   env: { PATH: process.env.PATH, NODE_ENV: 'test' },
 });
 assert.equal(plan.status, 0, plan.stderr);
-assert.match(plan.stdout, /001–025; \d+ archivos ascendentes/);
+assert.match(plan.stdout, /001–028; \d+ archivos ascendentes/);
 assert.match(plan.stdout, /017_company_offer_drafts\.sql/);
 assert.match(plan.stdout, /018_analytics_saved_views\.sql/);
 assert.match(plan.stdout, /025_team_activity_automation\.sql/);
+assert.match(plan.stdout, /028_uf_checkout_trials\.sql/);
+assert.doesNotMatch(plan.stdout, /026_uf_checkout_trials\.sql/);
 assert.doesNotMatch(plan.stdout, /012_authentication\.down\.sql/);
 assert.match(plan.stdout, /No se leyó configuración de base ni se conectó a ningún servidor/);
+assert.match(billingMigration, /MODIFY COLUMN plan ENUM\('crece','vuela','brilla','escala','pro'\)/);
+assert.match(billingMigration, /ADD COLUMN trial_started_at DATETIME NULL/);
+assert.match(billingMigration, /CREATE TABLE company_checkout_quotes/);
+assert.match(billingMigration, /CREATE TABLE company_flow_customers/);
+assert.doesNotMatch(billingMigration, /^\s*USE\s+/im);
+assert.doesNotMatch(billingMigration, /\b(DROP|TRUNCATE|DELETE FROM)\b/i);
 
 function runStagingCheck(env) {
   return spawnSync(process.execPath, [resolve(root, 'server/scripts/applySharkAspStagingMigrations.mjs'), '--check'], {
@@ -136,4 +145,4 @@ assert.notEqual(blockedTarget.status, 0);
 assert.match(blockedTarget.stderr, /se bloqueó la conexión de staging/);
 assert.doesNotMatch(blockedTarget.stderr, /Contraseña MySQL staging/);
 
-console.log('PASS SharkASP staging package: isolated DB settings, dedicated secrets, web-only workers off, and ordered migration plan through 025.');
+console.log('PASS SharkASP staging package: isolated DB settings, dedicated secrets, web-only workers off, and ordered migration plan through 028.');
