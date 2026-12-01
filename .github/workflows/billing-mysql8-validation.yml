@@ -36,6 +36,13 @@ jobs:
           mkdir "$SOCKET_DIR"
           chmod 777 "$SOCKET_DIR"
           cleanup() {
+            status=$?
+            trap - EXIT INT TERM
+            if [[ "$status" -ne 0 ]]; then
+              echo "::group::Disposable MySQL container logs"
+              docker logs "$CONTAINER" 2>&1 || true
+              echo "::endgroup::"
+            fi
             docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
             case "$ROOT" in
               /tmp/oportuna-billing-mysql8-*) rm -rf -- "$ROOT" ;;
