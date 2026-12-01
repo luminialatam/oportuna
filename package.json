@@ -24,6 +24,7 @@
     "test:runtime": "tsx server/test/runtimeConfig.unit.ts",
     "test:company-seeds": "node --import tsx src/companyWebsiteSeeds.unit.ts",
     "test:mysql-diagnostics": "tsx server/test/mysqlDiagnostics.unit.ts",
+    "validate:billing-migration:local": "tsx scripts/validateBillingMigration.local.ts",
     "test:sharkasp-runtime-config": "node server/test/sharkaspRuntimeConfig.unit.mjs",
     "test:sharkasp-staging-config": "node server/test/sharkaspStagingPackage.unit.mjs",
     "test:matching": "tsx server/test/commercialMatching.unit.ts",
