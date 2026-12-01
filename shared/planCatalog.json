@@ -1,0 +1,36 @@
+{
+  "currency": "UF",
+  "billingPeriod": "monthly",
+  "vatRate": 0.19,
+  "trialDays": 30,
+  "plans": [
+    {
+      "id": "crece",
+      "name": "Crece",
+      "priceUf": 0,
+      "description": "Para comenzar a ordenar el trabajo de oportunidades de tu empresa.",
+      "benefits": ["1 usuario activo", "3 análisis de fichas al mes", "Hasta 5 recomendaciones semanales", "Hasta 10 oportunidades activas en seguimiento", "Resumen y buscador"],
+      "limits": { "users": 1, "analysesMonthly": 3, "recommendationsWeekly": 5, "trackedOpportunities": 10, "marketAnalytics": false }
+    },
+    {
+      "id": "escala",
+      "name": "Escala",
+      "priceUf": 1.2,
+      "description": "Más capacidad para equipos que trabajan oportunidades cada semana.",
+      "benefits": ["3 usuarios activos", "30 análisis de fichas al mes", "Recomendaciones completas según el catálogo", "Seguimiento sin tope del plan", "Inteligencia de mercado"],
+      "limits": { "users": 3, "analysesMonthly": 30, "recommendationsWeekly": null, "trackedOpportunities": null, "marketAnalytics": true }
+    },
+    {
+      "id": "pro",
+      "name": "Pro",
+      "priceUf": 1.9,
+      "description": "Mayor capacidad y herramientas para equipos con más actividad.",
+      "benefits": ["5 usuarios activos", "100 análisis de fichas al mes", "Recomendaciones completas según el catálogo", "Seguimiento sin tope del plan", "Inteligencia de mercado"],
+      "limits": { "users": 5, "analysesMonthly": 100, "recommendationsWeekly": null, "trackedOpportunities": null, "marketAnalytics": true }
+    }
+  ],
+  "legacyMapping": {
+    "vuela": { "canonicalPlanId": "escala", "legacyName": "Vuela", "policy": "Conservar el plan, modalidad, límites y condiciones existentes hasta que la empresa acepte un cambio." },
+    "brilla": { "canonicalPlanId": "pro", "legacyName": "Brilla", "policy": "Conservar el plan, modalidad, límites y condiciones existentes hasta que la empresa acepte un cambio." }
+  }
+}
