@@ -6,6 +6,10 @@ type TrialConnection = Pick<PoolConnection, 'query' | 'execute'>;
 
 export type TrialStartResult = 'started' | 'company-not-found' | 'ineligible' | 'conflict';
 
+export function isMissingBillingSchemaColumn(error: unknown): boolean {
+  return !!error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'ER_BAD_FIELD_ERROR';
+}
+
 export async function startCompanyTrialOnConnection(
   connection: TrialConnection,
   companyId: number,
