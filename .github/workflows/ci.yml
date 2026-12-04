@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/finish-oportuna-today]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -229,7 +229,7 @@ jobs:
   deploy-production:
     name: Publish combined Leasy and Oportuna site with rollback package
     needs: [verify, verify-railpack-runtime, verify-iis-windows-runtime]
-    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/codex/finish-oportuna-today"]'), github.ref)) || github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
