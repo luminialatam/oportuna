@@ -9,6 +9,7 @@ const flowCalls: string[] = [];
 let savedCustomer: string | undefined;
 let markedPending = false;
 const adapter: CardRegistrationAdapter = {
+  async assertBillingSchemaReady() {},
   async findCustomer() { return savedCustomer; },
   async saveCustomer(_companyId, _userId, customerId) { savedCustomer = customerId; },
   async markRegistrationPending() { markedPending = true; },
@@ -36,6 +37,7 @@ assert.equal(markedPending, true);
 
 let invalidEmailFlowCalls = 0;
 const invalidEmailResponse = await registerCompanyCardResponse(900005, 900002, 'qa-user@example.invalid', 'QA Smoke User', {
+  async assertBillingSchemaReady() {},
   async findCustomer() { return undefined; },
   async saveCustomer() { throw new Error('must not persist a customer'); },
   async markRegistrationPending() { throw new Error('must not mark registration pending'); },
@@ -54,6 +56,7 @@ process.env.APP_ENV = 'development';
 process.env.FLOW_QA_CUSTOMER_EMAIL = 'qa-override@example.com';
 try {
   const overrideAdapter: CardRegistrationAdapter = {
+    async assertBillingSchemaReady() {},
     async findCustomer() { return undefined; },
     async saveCustomer() {},
     async markRegistrationPending() {},

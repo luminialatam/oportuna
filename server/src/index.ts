@@ -112,7 +112,6 @@ function requireDb(_req: express.Request, _res: express.Response, next: express.
     next(new MercadoPublicoError('MySQL no está disponible o la migración aún no se ha ejecutado.', 503));
   });
 }
-app.get('/api', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, service: 'leasy-api' }));
 app.get('/api/health', async (req, res) => {
   let mysqlOk = false;
   let mysqlFailureCode: ReturnType<typeof logMysqlFailure> | undefined;
@@ -124,6 +123,7 @@ app.get('/api/health', async (req, res) => {
   }
   return res.json(payload);
 });
+app.get('/api', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, service: 'leasy-api' }));
 app.get('/api/auth/email-mode',(_req,res)=>res.set('Cache-Control','no-store').json({localPreview:localMailPreviewEnabled(),mode:emailMode()}));
 app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(3,60*60_000,'smtp-check'),async(_req,res)=>{
   res.set('Cache-Control','no-store');
@@ -310,7 +310,7 @@ app.post('/api/billing/flow/card-confirmation',requestLimit(60,60_000,'flow-card
   }
 });
 app.use('/api/company',requireAuth,requireCsrf,requireVerifiedEmail,requireActiveCompany);
-app.post('/api/company/trial',requireDb,requireCompanyRole('admin'),requestLimit(5,60*60_000,'company-trial'),async(req,res,next)=>{try{const body=z.object({plan:z.enum(['escala','pro'])}).strict().parse(req.body);await startCompanyTrial(req.auth!.activeCompanyId!,req.auth!.userId,body.plan);res.status(201).set('Cache-Control','private, no-store').json(await getCompanyPlanSummary(req.auth!.activeCompanyId!));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});next(error);}});
+app.post('/api/company/trial',requireDb,requireCompanyRole('admin'),requestLimit(5,60*60_000,'company-trial'),async(req,res,next)=>{try{const body=z.object({plan:z.enum(['escala','pro'])}).strict().parse(req.body);await startCompanyTrial(req.auth!.activeCompanyId!,req.auth!.userId,body.plan);res.status(201).set('Cache-Control','private, no-store').json(await getCompanyPlanSummary(req.auth!.activeCompanyId!));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});if(error instanceof BillingUnavailableError)return res.status(503).json({error:error.message,code:error.code});next(error);}});
 app.get('/api/company/billing/status',requireDb,requireCompanyRole('admin'),async(req,res,next)=>{try{res.set('Cache-Control','private, no-store').json(await getCompanyBillingStatus(req.auth!.activeCompanyId!));}catch(error){next(error);}});
 app.post('/api/company/billing/quote',requireDb,requireCompanyRole('admin'),requestLimit(8,60*60_000,'company-billing-quote'),async(req,res,next)=>{try{const body=z.object({plan:z.enum(['escala','pro'])}).strict().parse(req.body);res.set('Cache-Control','private, no-store').json(await quoteCompanyPlan(req.auth!.activeCompanyId!,req.auth!.userId,body.plan));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});if(error instanceof BillingUnavailableError)return res.status(503).json({error:error.message,code:error.code});next(error);}});
 app.post('/api/company/billing/checkout',requireDb,requireCompanyRole('admin'),requestLimit(5,60*60_000,'company-billing-checkout'),async(req,res,next)=>{try{const body=z.object({quoteId:z.string().uuid()}).strict().parse(req.body);res.set('Cache-Control','private, no-store').json(await createCompanyCheckout(req.auth!.activeCompanyId!,body.quoteId,req.auth!.email));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});if(error instanceof BillingUnavailableError)return res.status(503).json({error:error.message,code:error.code});next(error);}});

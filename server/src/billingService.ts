@@ -1,13 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import pool from './db.js';
-import { buildUfQuote, callFlow, FlowRequestError, flowPaymentDecision, getDailyUf, safeFlowRedirect, type UfQuote } from './billing.js';
-import { expireCompanyPlanIfNeeded } from './subscriptionService.js';
-import { isMissingBillingSchemaColumn } from './subscriptionState.js';
-import { startCompanyTrialOnConnection } from './subscriptionState.js';
+import { buildUfQuote, callFlow, FlowRequestError, flowPaymentDecision, getDailyUf, getSandboxFlowConfig, safeFlowRedirect, type UfQuote } from './billing.js';
+import { expireCompanyPlanIfNeeded, getBillingSchemaReadiness } from './subscriptionService.js';
+import { isMissingBillingSchemaColumn, startCompanyTrialOnConnection } from './subscriptionState.js';
 import type { CanonicalPlanId } from '../../shared/planCatalog.js';
 
 export class BillingConflictError extends Error { readonly code = 'BILLING_CONFLICT'; }
 export class BillingUnavailableError extends Error { readonly code = 'BILLING_UNAVAILABLE'; constructor(message: string, readonly referenceId?: string) { super(message); } }
+
+async function requireBillingSchemaReady() {
+  const readiness = await getBillingSchemaReadiness();
+  if (!readiness.available) {
+    throw new BillingUnavailableError(`La facturación está deshabilitada: esquema incompleto (${readiness.missing.join(', ') || 'company_subscriptions.billing_columns'}).`);
+  }
+  if (!billingProviderConfigured()) throw new BillingUnavailableError('La facturación está deshabilitada: Flow Sandbox o la URL pública no están configurados correctamente.');
+}
 
 function isFlowUsableEmail(email: string): boolean {
   const value = email.trim();
@@ -16,8 +23,8 @@ function isFlowUsableEmail(email: string): boolean {
   return !/\.(?:invalid|example|test|localhost)$/i.test(match[1]);
 }
 
-export function billingAppBaseUrl() {
-  const value = process.env.APP_PUBLIC_URL?.trim();
+export function billingAppBaseUrl(env: NodeJS.ProcessEnv = process.env) {
+  const value = env.APP_PUBLIC_URL?.trim();
   if (!value) throw new BillingUnavailableError('Configura APP_PUBLIC_URL con el origen HTTPS de leasy.cl antes de habilitar Flow.');
   let parsed: URL;
   try { parsed = new URL(value); } catch { throw new BillingUnavailableError('APP_PUBLIC_URL no es un origen válido.'); }
@@ -27,7 +34,16 @@ export function billingAppBaseUrl() {
   return parsed.origin;
 }
 
+export function billingProviderConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  try {
+    getSandboxFlowConfig(env);
+    billingAppBaseUrl(env);
+    return true;
+  } catch { return false; }
+}
+
 export async function startCompanyTrial(companyId: number, userId: number, planId: Exclude<CanonicalPlanId, 'crece'>) {
+  await requireBillingSchemaReady();
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -41,6 +57,7 @@ export async function startCompanyTrial(companyId: number, userId: number, planI
 }
 
 export async function quoteCompanyPlan(companyId: number, userId: number, planId: Exclude<CanonicalPlanId, 'crece'>, fetcher: typeof fetch = fetch): Promise<{ id: string; purchaseType: 'initial'|'renewal'; quote: UfQuote; expiresAt: string }> {
+  await requireBillingSchemaReady();
   const [subscriptions] = await pool.query<any[]>(`SELECT status,trial_ends_at,paid_until,trial_started_at,
     (status='free' OR (status='trialing' AND trial_ends_at<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY)) OR (status='active' AND paid_until<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 DAY))) can_quote FROM company_subscriptions WHERE company_id=? LIMIT 1`, [companyId]);
   const subscription = subscriptions[0];
@@ -62,6 +79,7 @@ export async function quoteCompanyPlan(companyId: number, userId: number, planId
 }
 
 export async function createCompanyCheckout(companyId: number, quoteId: string, email: string): Promise<{ checkoutUrl: string }> {
+  await requireBillingSchemaReady();
   const connection = await pool.getConnection();
   let quote: any;
   try {
@@ -96,6 +114,7 @@ export async function createCompanyCheckout(companyId: number, quoteId: string, 
 }
 
 export type CardRegistrationAdapter = {
+  assertBillingSchemaReady?(): Promise<void>;
   findCustomer(companyId: number): Promise<string | undefined>;
   saveCustomer(companyId: number, userId: number, customerId: string): Promise<void>;
   markRegistrationPending(companyId: number): Promise<void>;
@@ -117,6 +136,7 @@ const cardRegistrationAdapter: CardRegistrationAdapter = {
 };
 
 export async function registerCompanyCard(companyId: number, userId: number, email: string, fullName: string, adapter: CardRegistrationAdapter = cardRegistrationAdapter): Promise<{ checkoutUrl: string }> {
+  await (adapter.assertBillingSchemaReady?.() ?? requireBillingSchemaReady());
   let stage = 'customer_lookup';
   try {
     let customerId = await adapter.findCustomer(companyId);
@@ -197,11 +217,15 @@ export async function confirmCompanyPayment(token: string): Promise<boolean> {
 }
 
 export async function getCompanyBillingStatus(companyId: number) {
+  const schemaReadiness = await getBillingSchemaReadiness();
+  if (!schemaReadiness.available) {
+    return { subscription: null, paymentMethod: null, latestQuote: null, billingSchemaAvailable: false, billingSchemaMissing: schemaReadiness.missing, billingActionsAvailable: false };
+  }
   try { await expireCompanyPlanIfNeeded(companyId); }
   catch (error) {
     if (!isMissingBillingSchemaColumn(error)) throw error;
     console.warn('[billing] billing schema is incomplete; payment status is unavailable');
-    return { subscription: null, paymentMethod: null, latestQuote: null, billingSchemaAvailable: false };
+    return { subscription: null, paymentMethod: null, latestQuote: null, billingSchemaAvailable: false, billingSchemaMissing: ['company_subscriptions.billing_columns'], billingActionsAvailable: false };
   }
   const [[subscriptions], [cards], [quotes]] = await Promise.all([
     pool.query<any[]>('SELECT status,trial_started_at trialStartedAt,trial_ends_at trialEndsAt,paid_until paidUntil FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]),
@@ -209,5 +233,5 @@ export async function getCompanyBillingStatus(companyId: number) {
     pool.query<any[]>('SELECT id,plan,purchase_type purchaseType,uf_date ufDate,uf_value ufValue,price_uf priceUf,net_clp netClp,vat_clp vatClp,total_clp totalClp,expires_at expiresAt,status FROM company_checkout_quotes WHERE company_id=? ORDER BY created_at DESC LIMIT 1', [companyId]),
   ]);
   const quote = quotes[0] ?? null;
-  return { subscription: subscriptions[0] ?? null, paymentMethod: cards[0] ?? null, latestQuote: quote ? { ...quote, ufValue: Number(quote.ufValue), priceUf: Number(quote.priceUf), netClp: Number(quote.netClp), vatClp: Number(quote.vatClp), totalClp: Number(quote.totalClp) } : null, billingSchemaAvailable: true };
+  return { subscription: subscriptions[0] ?? null, paymentMethod: cards[0] ?? null, latestQuote: quote ? { ...quote, ufValue: Number(quote.ufValue), priceUf: Number(quote.priceUf), netClp: Number(quote.netClp), vatClp: Number(quote.vatClp), totalClp: Number(quote.totalClp) } : null, billingSchemaAvailable: true, billingSchemaMissing: [], billingActionsAvailable: billingProviderConfigured() };
 }

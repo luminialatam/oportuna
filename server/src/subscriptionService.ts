@@ -1,7 +1,7 @@
 import type { PoolConnection } from 'mysql2/promise';
 import pool from './db.js';
 import { canonicalPlans, commercialCatalog, isPlanId, resolveCanonicalPlanId, type PlanId } from '../../shared/planCatalog.js';
-import { expireCompanyPlanOnConnection, isMissingBillingSchemaColumn } from './subscriptionState.js';
+import { expireCompanyPlanOnConnection, isMissingBillingSchemaColumn, isMissingBillingSchemaObject } from './subscriptionState.js';
 
 const canonicalPlanEntries = Object.fromEntries(canonicalPlans.map(plan => [plan.id, { id: plan.id, name: plan.name, priceUf: plan.priceUf, description: plan.description, benefits: plan.benefits, ...plan.limits, legacy: false }])) as Record<'crece'|'escala'|'pro', any>;
 export const planCatalog = {
@@ -33,6 +33,24 @@ export async function expireCompanyPlanIfNeeded(companyId: number, connection: P
   await expireCompanyPlanOnConnection(connection, companyId);
 }
 
+const billingSchemaProbes: Array<{ name: string; sql: string }> = [
+  { name: 'company_subscriptions.billing_columns', sql: 'SELECT billing_period,status,trial_started_at,trial_ends_at,paid_until,changed_by FROM company_subscriptions LIMIT 0' },
+  { name: 'company_checkout_quotes', sql: 'SELECT id,company_id,requested_by,plan,purchase_type,uf_date,uf_value,price_uf,net_clp,vat_clp,total_clp,status,checkout_token,flow_order,expires_at,paid_at,created_at,updated_at FROM company_checkout_quotes LIMIT 0' },
+  { name: 'company_flow_customers', sql: 'SELECT company_id,flow_customer_id,status,card_type,last4,created_by,updated_at,created_at FROM company_flow_customers LIMIT 0' },
+];
+
+export async function getBillingSchemaReadiness(connection: Pick<PoolConnection, 'query'> = pool) {
+  const missing: string[] = [];
+  for (const probe of billingSchemaProbes) {
+    try { await connection.query(probe.sql); }
+    catch (error) {
+      if (!isMissingBillingSchemaObject(error)) throw error;
+      missing.push(probe.name);
+    }
+  }
+  return { available: missing.length === 0, missing };
+}
+
 export async function getCompanyPlan(companyId: number, connection: Pick<PoolConnection, 'query'> = pool) {
   try { await expireCompanyPlanIfNeeded(companyId, connection); }
   catch (error) {
@@ -47,7 +65,8 @@ export async function getCompanyPlan(companyId: number, connection: Pick<PoolCon
 export async function getCompanyPlanSummary(companyId: number, connection: Pick<PoolConnection, 'query'> = pool) {
   const plan = await getCompanyPlan(companyId, connection);
   let subscription: any[] = [];
-  let billingSchemaAvailable = true;
+  const schemaReadiness = await getBillingSchemaReadiness(connection);
+  let billingSchemaAvailable = schemaReadiness.available;
   try {
     [subscription] = await connection.query<any[]>('SELECT billing_period billingPeriod,status,trial_started_at trialStartedAt,trial_ends_at trialEndsAt,paid_until paidUntil FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]);
   } catch (error) {
@@ -67,6 +86,7 @@ export async function getCompanyPlanSummary(companyId: number, connection: Pick<
     billingPeriod: subscription[0]?.billingPeriod === 'annual' ? 'annual' : 'monthly',
     commercial: { currency: commercialCatalog.currency, billingPeriod: commercialCatalog.billingPeriod, vatRate: commercialCatalog.vatRate, trialDays: commercialCatalog.trialDays, legacyPlanId: plan.legacy ? plan.id : null, mappedPlanId: resolveCanonicalPlanId(plan.id as PlanId) },
     billingSchemaAvailable,
+    billingSchemaMissing: schemaReadiness.missing,
     billingStatus: billingSchemaAvailable ? subscription[0]?.status ?? 'free' : 'unknown',
     trialStartedAt: subscription[0]?.trialStartedAt ?? null,
     trialEndsAt: subscription[0]?.trialEndsAt ?? null,
@@ -78,6 +98,7 @@ export async function getCompanyPlanSummary(companyId: number, connection: Pick<
     },
   };
 }
+
 export async function assertCanInviteMember(connection: PoolConnection, companyId: number) {
   const plan = await getCompanyPlan(companyId, connection);
   const [[active], [pending]] = await Promise.all([

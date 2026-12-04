@@ -10,6 +10,12 @@ export function isMissingBillingSchemaColumn(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'ER_BAD_FIELD_ERROR';
 }
 
+export function isMissingBillingSchemaObject(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = (error as { code?: unknown }).code;
+  return code === 'ER_BAD_FIELD_ERROR' || code === 'ER_NO_SUCH_TABLE';
+}
+
 export async function startCompanyTrialOnConnection(
   connection: TrialConnection,
   companyId: number,
