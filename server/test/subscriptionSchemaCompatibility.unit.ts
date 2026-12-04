@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { getCompanyPlanSummary } from '../src/subscriptionService.js';
+import pool from '../src/db.js';
 
 const calls: string[] = [];
 const legacySchema = {
@@ -26,3 +27,4 @@ assert.deepEqual(summary.usage, {
 });
 assert.equal(calls.filter((sql) => sql.startsWith('UPDATE')).length, 1, 'expiry attempt fails before any state change on the legacy schema');
 process.stdout.write('Subscription schema compatibility passed; stored plan is preserved and billing status remains unknown.\\n');
+await pool.end();
