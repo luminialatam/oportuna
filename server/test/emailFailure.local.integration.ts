@@ -40,7 +40,7 @@ try{
     '--require',resolve(root,'node_modules/tsx/dist/preflight.cjs'),
     '--import',pathToFileURL(resolve(root,'node_modules/tsx/dist/loader.mjs')).href,
     resolve(root,'server/src/index.ts'),
-  ],{cwd:root,env:{...process.env,PORT:String(port),HOST:'127.0.0.1',CLIENT_ORIGIN:`http://127.0.0.1:${port}`,APP_ENV:'development',PROCESS_ROLE:'web',SYNC_SCHEDULER_ENABLED:'false',ENRICHMENT_WORKER_ENABLED:'false',ALERT_SCHEDULER_ENABLED:'false',EMAIL_TRANSPORT:'smtp',SMTP_HOST:'127.0.0.1',SMTP_PORT:String(smtpDownPort),SMTP_SECURE:'true',SMTP_USERNAME:'qa-only',SMTP_PASSWORD:'QA-SECRET-MUST-NOT-APPEAR',SMTP_FROM:'no-reply@example.invalid',SMTP_TIMEOUT_MS:'2000'},stdio:['ignore','pipe','pipe']});
+  ],{cwd:root,env:{...process.env,PORT:String(port),HOST:'127.0.0.1',CLIENT_ORIGIN:`http://127.0.0.1:${port}`,APP_ENV:'development',RATE_LIMIT_SHARED:'false',PROCESS_ROLE:'web',SYNC_SCHEDULER_ENABLED:'false',ENRICHMENT_WORKER_ENABLED:'false',ALERT_SCHEDULER_ENABLED:'false',EMAIL_TRANSPORT:'smtp',SMTP_HOST:'127.0.0.1',SMTP_PORT:String(smtpDownPort),SMTP_SECURE:'true',SMTP_USERNAME:'qa-only',SMTP_PASSWORD:'QA-SECRET-MUST-NOT-APPEAR',SMTP_FROM:'no-reply@example.invalid',SMTP_TIMEOUT_MS:'2000'},stdio:['ignore','pipe','pipe']});
   child.stdout?.on('data',chunk=>{childOutput+=String(chunk);});
   child.stderr?.on('data',chunk=>{childOutput+=String(chunk);});
   const origin=`http://127.0.0.1:${port}`;
