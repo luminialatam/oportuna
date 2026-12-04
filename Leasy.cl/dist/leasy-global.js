@@ -22,15 +22,30 @@
 
   function routeFor(label) {
     const text = normalize(label);
-    if (/demo|whatsapp|hablar con|contactar/.test(text)) return DEMO_URL;
-    if (/crear cuenta|comenzar gratis|prueba gratis|solicitar acceso/.test(text)) return REGISTER_URL;
+    if (/demo|whatsapp|hablar con|contactar|agendar|llamada técnica/.test(text)) return DEMO_URL;
+    if (/crear cuenta|comenzar gratis|prueba gratis|prueba gratuita|probar gratis|probar leasy|prueba leasy|solicitar acceso/.test(text)) return REGISTER_URL;
     if (/(iniciar sesión|iniciar sesion|acceder|ir a la aplicación|ir a la aplicacion)/.test(text)) return APP_URL;
+    if (/^#?(conveniomarco|chilecompra|mercadopublico|licitacioneschile)$/.test(text.replace(/\s/g, ''))) return '/recursos/categoria/convenio-marco/';
+    if (/motor de licitaciones|motor de búsqueda|licitaciones en tiempo real|explorador/.test(text)) return '/app/buscar';
+    if (/alertas/.test(text)) return '/app/alertas';
+    if (/gestor de documentación|gestor de documentacion/.test(text)) return '/app/seguimiento';
+    if (/predictor de adjudicación|predictor de adjudicacion|reportes de mercado/.test(text)) return '/inteligencia/';
+    if (/integración api|integracion api|api y datos abiertos/.test(text)) return 'mailto:contacto@leasy.cl?subject=Consulta%20sobre%20integraci%C3%B3n%20API';
+    if (/copiar enlace/.test(text)) return '#copiar-enlace';
+    if (/leer\b|ver todas|categorías|categorias|orden de compra en mercado público/.test(text)) return '/recursos/';
+    if (/ver grabación|ver grabacion|tour interactivo/.test(text)) return DEMO_URL;
+    if (/explorar mapa territorial|ver ficha técnica completa/.test(text)) return '/inteligencia/';
+    if (/linkedin|orcid|^𝕏$/.test(text)) return 'mailto:contacto@leasy.cl?subject=Consulta%20por%20contacto%20de%20Leasy';
     if (/simular|simulador|calculadora|ponderaciones|garantías|garantias/.test(text)) return '/simulador/';
     if (/auditar|competidor|competencia|proveedor de ejemplo/.test(text)) return '/inteligencia/competencia/';
     if (/conectar catálogo|conectar catalogo|gestionar mi catálogo|gestionar mi catalogo|ver ficha leasy/.test(text)) return APP_URL;
     if (/organismos compradores|organismo comprador|buscar|explorar oportunidades/.test(text)) return '/buscar/';
     if (/autor|publicaciones/.test(text)) return '/autores/rodrigo-astudillo/';
     if (/descargar|plantilla|informe pdf|modelo/.test(text)) return 'mailto:contacto@leasy.cl?subject=Consulta%20por%20recurso%20Leasy';
+    if (/sobre leasy|qué es leasy|que es leasy/.test(text)) return '/producto/';
+    if (/términos|terminos|condiciones|privacidad|seguridad/.test(text)) return 'mailto:contacto@leasy.cl?subject=Consulta%20sobre%20condiciones%20y%20privacidad';
+    if (/datos abiertos|api/.test(text)) return '/recursos/';
+    if (/centro de ayuda|ayuda/.test(text)) return '/ayuda/';
     if (/artículo|articulo|guía|guia|análisis|analisis/.test(text)) return '/recursos/convenio-marco-2026/';
     if (/volver a (todos los )?recursos|biblioteca completa|todos los recursos|blog/.test(text)) return '/recursos/';
     for (const [key, path] of ROUTES) if (text.includes(key)) return path;
@@ -61,6 +76,19 @@
       const destination = routeFor(label);
       if (destination) {
         anchor.href = destination;
+        if (destination === '#copiar-enlace') {
+          anchor.setAttribute('aria-label', 'Copiar enlace de esta página');
+          anchor.addEventListener('click', async (event) => {
+            event.preventDefault();
+            try {
+              await navigator.clipboard.writeText(location.href);
+              anchor.textContent = 'Enlace copiado';
+            } catch {
+              anchor.href = location.href;
+              anchor.textContent = 'Abrir este artículo';
+            }
+          });
+        }
         return;
       }
 

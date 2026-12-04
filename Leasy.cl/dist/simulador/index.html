@@ -47,10 +47,10 @@
 
       // Format currency
       document.getElementById('priceDisplayFmt').innerText = '$' + myPrice.toLocaleString('es-CL') + ' CLP';
-      
+
       // Update Economic criterion score tags
       document.getElementById('myEconPtsTag').innerText = (myEconPts * 0.5).toFixed(1) + ' / 50 pts';
-      
+
       // Update probability estimate
       const probBadge = document.getElementById('winProbabilityBadge');
       if (gapA > 2.5) {

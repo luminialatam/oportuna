@@ -145,13 +145,13 @@
 </div>
 </a>
 <!-- Card 5 -->
-<a class="group bg-surface rounded-xl p-space-lg shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between hover:-translate-y-0.5" href="#cat-seguridad">
+<a class="group bg-surface rounded-xl p-space-lg shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between hover:-translate-y-0.5" href="mailto:contacto@leasy.cl?subject=Consulta%20sobre%20seguridad%20y%20privacidad">
 <div>
 <div class="flex items-center justify-between mb-space-md">
 <div class="w-12 h-12 rounded-lg bg-surface-container-low text-warning flex items-center justify-center group-hover:bg-warning group-hover:text-on-primary transition-colors">
 <span class="material-symbols-outlined text-[26px]">security</span>
 </div>
-<span class="px-space-xs py-0.5 rounded-full bg-app-bg text-text-secondary font-label-sm text-label-sm">6 preguntas</span>
+<span class="px-space-xs py-0.5 rounded-full bg-app-bg text-text-secondary font-label-sm text-label-sm">Contacto</span>
 </div>
 <h3 class="font-headline-sm text-headline-sm text-text-primary group-hover:text-warning transition-colors mb-space-xs">
             Seguridad, Datos &amp; Privacidad
@@ -161,7 +161,7 @@
           </p>
 </div>
 <div class="flex items-center gap-1 font-label-md text-label-md text-warning mt-space-md">
-<span>Ver consultas</span>
+<span>Escribir a Leasy</span>
 <span class="material-symbols-outlined text-[16px] group-hover:translate-x-1 transition-transform">chevron_right</span>
 </div>
 </a>
@@ -642,7 +642,7 @@
 
     function filterFAQs(query) {
       const cleanQuery = query.toLowerCase().trim();
-      
+
       if (cleanQuery === '') {
         clearBtn.classList.add('hidden');
         faqItems.forEach(item => {
@@ -658,8 +658,8 @@
         const keywords = item.getAttribute('data-keywords') || '';
         const bodyContent = item.querySelector('.faq-content').textContent.toLowerCase();
 
-        const match = questionText.includes(cleanQuery) || 
-                      keywords.includes(cleanQuery) || 
+        const match = questionText.includes(cleanQuery) ||
+                      keywords.includes(cleanQuery) ||
                       bodyContent.includes(cleanQuery);
 
         if (match) {
