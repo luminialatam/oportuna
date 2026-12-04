@@ -18,7 +18,8 @@ assert.match(authGate, /params\.get\('intent'\) === 'register' \? 'register'/);
 assert.match(backend, /app\.get\('\/app\/\*'/);
 assert.match(backend, /app\.get\('\*'/);
 assert.match(globalPublicScript, /const APP_URL = '\/app\/login'/);
-assert.match(globalPublicScript, /data-path.*solicitar-demo|Solicitar demo/);
+assert.match(globalPublicScript, /function routeFor[\s\S]*demo[\s\S]*DEMO_URL/);
+assert.match(globalPublicScript, /function connectPublicSearch[\s\S]*window\.location\.assign\('\/app\/buscar'\)/);
 assert.match(flowBilling, /\/app\/suscripcion\?checkout=return/);
 assert.match(flowBilling, /\/api\/billing\/flow\/card-confirmation/);
 process.env.CLIENT_ORIGIN = 'https://leasy.cl';
@@ -27,10 +28,37 @@ assert.equal(appBaseUrl(), 'https://leasy.cl/app');
 for (const path of ['Leasy.cl/dist/index.html', 'Leasy.cl/dist/plan-catalog.json']) {
   assert.ok(existsSync(resolve(root, path)), `Existe el artefacto público ${path}`);
 }
+for (const path of [
+  'Leasy.cl/dist/producto/index.html',
+  'Leasy.cl/dist/buscar/index.html',
+  'Leasy.cl/dist/inteligencia/index.html',
+  'Leasy.cl/dist/planes/index.html',
+  'Leasy.cl/dist/recursos/index.html',
+  'Leasy.cl/dist/recursos/convenio-marco-2026/index.html',
+  'Leasy.cl/dist/recursos/categoria/convenio-marco/index.html',
+  'Leasy.cl/dist/ayuda/index.html',
+  'Leasy.cl/dist/inteligencia/competencia/index.html',
+  'Leasy.cl/dist/inteligencia/competencia/comparar/index.html',
+  'Leasy.cl/dist/simulador/index.html',
+  'Leasy.cl/dist/autores/rodrigo-astudillo/index.html',
+]) assert.ok(existsSync(resolve(root, path)), `Existe la pantalla Stitch ${path}`);
+const publicHome = readFileSync(resolve(root, 'Leasy.cl/dist/index.html'), 'utf8');
+const publicPlans = readFileSync(resolve(root, 'Leasy.cl/dist/planes/index.html'), 'utf8');
+const competitionPage = readFileSync(resolve(root, 'Leasy.cl/dist/inteligencia/competencia/index.html'), 'utf8');
+assert.match(publicHome, /id="mockup"[\s\S]*?Vista de demostración/);
+assert.match(publicHome, /\/app\/login\?intent=register/);
+assert.match(publicHome, /Solicitar demo/);
+assert.doesNotMatch(publicHome, /1\.500 proveedores/);
+assert.match(publicPlans, /data-leasy-plan-catalog/);
+assert.doesNotMatch(publicPlans, /2,2 UF|3,2 UF|5,0 UF|14 días/);
+assert.doesNotMatch(publicPlans, /Facturación Anual|Ahorra 15%|Todos los planes incluyen/);
+assert.match(publicPlans, /Escala y Pro incluyen 30 días de prueba; Crece es gratuito/);
+assert.match(competitionPage, /Vista de demostración/);
+assert.doesNotMatch(competitionPage, /Laboratorios Chile S\.A\./);
 assert.ok(existsSync(resolve(root, 'dist/index.html')), 'La raíz de producción contiene el sitio público');
 assert.ok(existsSync(resolve(root, 'dist/app/index.html')), 'La app compilada queda bajo /app');
 assert.match(readFileSync(resolve(root, 'dist/app/index.html'), 'utf8'), /\/app\/assets\//);
-assert.match(readFileSync(resolve(root, 'dist/index.html'), 'utf8'), /Leasy\.cl/);
+assert.match(readFileSync(resolve(root, 'dist/index.html'), 'utf8'), /<title>Leasy \| Oportunidades/);
 
 assert.match(readFileSync(resolve(root, 'server/src/authMiddleware.ts'), 'utf8'), /Path=\/; HttpOnly; SameSite=Lax/);
 
