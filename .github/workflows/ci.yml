@@ -59,6 +59,7 @@ jobs:
             test:script-targets \
             test:leasy-domain \
             test:plan-catalog \
+            test:subscription-schema-compat \
             test:plan-intent \
             test:billing \
             test:flow-contract \
