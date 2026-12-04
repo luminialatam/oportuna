@@ -1,12 +1,15 @@
 import type { PoolConnection } from 'mysql2/promise';
 import pool from './db.js';
+import { canonicalPlans, commercialCatalog, isPlanId, resolveCanonicalPlanId, type PlanId } from '../../shared/planCatalog.js';
+import { expireCompanyPlanOnConnection } from './subscriptionState.js';
 
+const canonicalPlanEntries = Object.fromEntries(canonicalPlans.map(plan => [plan.id, { id: plan.id, name: plan.name, priceUf: plan.priceUf, description: plan.description, benefits: plan.benefits, ...plan.limits, legacy: false }])) as Record<'crece'|'escala'|'pro', any>;
 export const planCatalog = {
-  crece: { id: 'crece', name: 'Crece', priceClp: 0, annualPriceClp: 0, users: 1, analysesMonthly: 3, recommendationsWeekly: 5, trackedOpportunities: 10, marketAnalytics: false },
-  vuela: { id: 'vuela', name: 'Vuela', priceClp: 49_900, annualPriceClp: 508_980, users: 3, analysesMonthly: 30, recommendationsWeekly: null, trackedOpportunities: null, marketAnalytics: true },
-  brilla: { id: 'brilla', name: 'Brilla', priceClp: 79_900, annualPriceClp: 814_980, users: 5, analysesMonthly: 100, recommendationsWeekly: null, trackedOpportunities: null, marketAnalytics: true },
+  ...canonicalPlanEntries,
+  vuela: { ...canonicalPlanEntries.escala, id: 'vuela', name: 'Vuela', legacy: true, canonicalPlanId: 'escala' },
+  brilla: { ...canonicalPlanEntries.pro, id: 'brilla', name: 'Brilla', legacy: true, canonicalPlanId: 'pro' },
 } as const;
-export type PlanId = keyof typeof planCatalog;
+export type { PlanId };
 export type BillingPeriod = 'monthly' | 'annual';
 
 export class SubscriptionLimitError extends Error {
@@ -24,9 +27,14 @@ export class PlanRequestConflictError extends Error {
   constructor(message: string) { super(message); }
 }
 
-export function isPlanId(value: unknown): value is PlanId { return typeof value === 'string' && value in planCatalog; }
+export { isPlanId };
+
+export async function expireCompanyPlanIfNeeded(companyId: number, connection: Pick<PoolConnection, 'query'> = pool) {
+  await expireCompanyPlanOnConnection(connection, companyId);
+}
 
 export async function getCompanyPlan(companyId: number, connection: Pick<PoolConnection, 'query'> = pool) {
+  await expireCompanyPlanIfNeeded(companyId, connection);
   const [rows] = await connection.query<any[]>('SELECT plan FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]);
   const plan = isPlanId(rows[0]?.plan) ? rows[0].plan as PlanId : 'crece';
   return planCatalog[plan];
@@ -35,7 +43,7 @@ export async function getCompanyPlan(companyId: number, connection: Pick<PoolCon
 export async function getCompanyPlanSummary(companyId: number) {
   const plan = await getCompanyPlan(companyId);
   const [[subscription], [users], [pending], [analyses], [tracked], [recommendations]] = await Promise.all([
-    pool.query<any[]>('SELECT billing_period billingPeriod FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]),
+    pool.query<any[]>('SELECT billing_period billingPeriod,status,trial_started_at trialStartedAt,trial_ends_at trialEndsAt,paid_until paidUntil FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]),
     pool.query<any[]>('SELECT COUNT(*) total FROM company_memberships WHERE company_id=? AND status=\'active\'', [companyId]),
     pool.query<any[]>("SELECT COUNT(*) total FROM company_invitations WHERE company_id=? AND accepted_at IS NULL AND expires_at>UTC_TIMESTAMP()", [companyId]),
     pool.query<any[]>("SELECT COUNT(*) total FROM company_plan_analysis_usage WHERE company_id=? AND created_at>=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-01')", [companyId]),
@@ -45,6 +53,11 @@ export async function getCompanyPlanSummary(companyId: number) {
   return {
     plan,
     billingPeriod: subscription[0]?.billingPeriod === 'annual' ? 'annual' : 'monthly',
+    commercial: { currency: commercialCatalog.currency, billingPeriod: commercialCatalog.billingPeriod, vatRate: commercialCatalog.vatRate, trialDays: commercialCatalog.trialDays, legacyPlanId: plan.legacy ? plan.id : null, mappedPlanId: resolveCanonicalPlanId(plan.id as PlanId) },
+    billingStatus: subscription[0]?.status ?? 'free',
+    trialStartedAt: subscription[0]?.trialStartedAt ?? null,
+    trialEndsAt: subscription[0]?.trialEndsAt ?? null,
+    paidUntil: subscription[0]?.paidUntil ?? null,
     usage: {
       activeUsers: Number(users[0]?.total ?? 0), pendingInvitations: Number(pending[0]?.total ?? 0),
       analysesMonthly: Number(analyses[0]?.total ?? 0), trackedOpportunities: Number(tracked[0]?.total ?? 0),
@@ -85,6 +98,7 @@ export async function runLimitedListingAnalysis<T>(companyId: number, userId: nu
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    await expireCompanyPlanIfNeeded(companyId, connection);
     const [subscription] = await connection.query<any[]>('SELECT plan FROM company_subscriptions WHERE company_id=? FOR UPDATE', [companyId]);
     const planId: PlanId = isPlanId(subscription[0]?.plan) ? subscription[0].plan : 'crece';
     const plan = planCatalog[planId];
@@ -110,6 +124,7 @@ async function applyCompanyPlan(connection: PoolConnection, companyId: number, p
 }
 
 export async function changeCompanyPlan(companyId: number, plan: PlanId, adminUserId: number, billingPeriod?: BillingPeriod) {
+  if (plan === 'escala' || plan === 'pro') throw new PlanRequestConflictError('Escala y Pro solo se activan después de una confirmación de pago del backend.');
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -121,6 +136,7 @@ export async function changeCompanyPlan(companyId: number, plan: PlanId, adminUs
 }
 
 export async function requestCompanyPlanChange(companyId: number, requestedBy: number, plan: PlanId, billingPeriod: BillingPeriod) {
+  if (plan === 'escala' || plan === 'pro' || plan === 'vuela' || plan === 'brilla') throw new PlanRequestConflictError('Los planes pagados nuevos se inician desde la prueba y el checkout; no se activan mediante una solicitud manual.');
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();

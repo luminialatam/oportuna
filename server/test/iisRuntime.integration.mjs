@@ -171,15 +171,24 @@ try {
   const page = await fetch(`${origin}/`, { headers: forwardedHeaders });
   assert.equal(page.status, 200, 'Express must serve frontend HTML after IIS handoff.');
   const html = await page.text();
-  assert.match(html, /<div id="root">/);
+  assert.match(html, /Leasy/i, 'IIS root must serve the public Leasy site.');
+  assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i, 'IIS root must not serve the internal app shell.');
   const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
   assert.ok(assets.some((asset) => asset.endsWith('.js')) && assets.some((asset) => asset.endsWith('.css')));
   for (const asset of assets) assert.equal((await fetch(`${origin}${asset}`, { headers: forwardedHeaders })).status, 200, `IIS handoff serves ${asset}`);
 
+  const appPage = await fetch(`${origin}/app/suscripcion`, { headers: forwardedHeaders });
+  assert.equal(appPage.status, 200, 'IIS must return the SPA shell for a refreshed app route.');
+  const appHtml = await appPage.text();
+  assert.match(appHtml, /<div id="root">/);
+  const appAssets = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
+  assert.ok(appAssets.some((asset) => asset.endsWith('.js')) && appAssets.some((asset) => asset.endsWith('.css')));
+  for (const asset of appAssets) assert.equal((await fetch(`${origin}${asset}`, { headers: forwardedHeaders })).status, 200, `IIS handoff serves ${asset}`);
+
   assert.match(output, new RegExp(`API Oportuna escuchando en 127\\.0\\.0\\.1:${httpPlatformPort} `), 'bootstrap must prefer HTTP_PLATFORM_PORT and bind loopback for IIS.');
   assert.ok(!output.includes(String(decoyPort)), 'the unrelated PORT value must not override HTTP_PLATFORM_PORT');
   for (const value of Object.values(fakeSecrets)) assert.ok(!output.includes(value), 'startup logs must not expose even test secrets');
-  console.log('PASS IIS runtime reproduction: Linux-built artifact starts under Windows x64; Argon2id loads; web.config routes to bootstrap; HTTP_PLATFORM_PORT wins; loopback serves HTML/assets and /api/health. MySQL was not contacted beyond loopback port 1.');
+  console.log('PASS IIS runtime reproduction: Linux-built artifact starts under Windows x64; Argon2id loads; public root, /app/suscripcion, app assets, web.config handoff, and /api/health pass. MySQL was not contacted beyond loopback port 1.');
 } catch (error) {
   console.error(`FAIL IIS runtime reproduction: ${error instanceof Error ? error.message : 'unclassified error'}`);
   process.exitCode = 1;

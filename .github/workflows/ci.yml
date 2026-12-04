@@ -57,6 +57,13 @@ jobs:
           set -euo pipefail
           for test_name in \
             test:script-targets \
+            test:leasy-domain \
+            test:plan-catalog \
+            test:plan-intent \
+            test:billing \
+            test:flow-contract \
+            test:payment-method \
+            test:billing-return \
             test:runtime \
             test:mysql-diagnostics \
             test:sharkasp-runtime-config \
@@ -218,14 +225,19 @@ jobs:
         run: node server/test/iisRuntime.integration.mjs "$env:APPLICATION_ROOT"
 
   deploy-production:
-    name: Deploy validated Oportuna package over FTP
+    name: Publish combined Leasy and Oportuna site with rollback package
     needs: [verify, verify-railpack-runtime, verify-iis-windows-runtime]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    timeout-minutes: 35
     steps:
       - name: Check out smoke-test script
         uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 for production smoke tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Download the exact IIS-verified deployment package
         uses: actions/download-artifact@v4
@@ -233,45 +245,64 @@ jobs:
           name: oportuna-iis-runtime-linux-artifact
           path: ${{ runner.temp }}/oportuna-iis-linux-artifact
 
-      - name: Validate package and versioned IIS configuration
-        shell: bash
+      - name: Validate package, IIS configuration, and app bundle paths
+        shell: pwsh
         run: |
-          set -euo pipefail
-          package="$RUNNER_TEMP/oportuna-iis-linux-artifact"
-          for required in web.config index.html sharkasp-bootstrap.mjs sharkasp-runtime-config.mjs package.json dist-server/server/src/index.js node_modules/argon2/prebuilds/win32-x64/argon2.glibc.node; do
-            test -f "$package/$required" || { echo "Deployment package is missing $required."; exit 1; }
-          done
-          cmp web.config "$package/web.config"
-          python3 scripts/validateSharkaspWebConfig.py "$package/web.config"
-          if test -e "$package/.env" || test -e "$package/secrets.json"; then
-            echo 'Deployment package contains a private root configuration file.'
-            exit 1
-          fi
-          if grep -Eq '/src/main\.tsx|@vite/client' "$package/index.html"; then
-            echo 'Deployment package contains Vite source HTML instead of the compiled frontend.'
-            exit 1
-          fi
-          echo 'PACKAGE_VALIDATION=PASS; WEB_CONFIG_FROM_GIT=PASS; PRIVATE_ROOT_FILES=ABSENT'
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'oportuna-iis-linux-artifact'
+          $required = @('web.config','index.html','dist\app\index.html','sharkasp-bootstrap.mjs','sharkasp-runtime-config.mjs','package.json','dist-server\server\src\index.js','node_modules\argon2\prebuilds\win32-x64\argon2.glibc.node')
+          foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) { throw "Deployment package is missing a required file ($file)." } }
+          if ((Get-FileHash web.config).Hash -ne (Get-FileHash (Join-Path $package 'web.config')).Hash) { throw 'Deployment web.config differs from the validated repository version.' }
+          [xml]$config = Get-Content -Raw (Join-Path $package 'web.config')
+          if ($null -ne $config.configuration.'system.webServer'.rewrite) { throw 'Deployment web.config contains rewrite rules.' }
+          $publicHtml = Get-Content -Raw (Join-Path $package 'index.html')
+          $appHtml = Get-Content -Raw (Join-Path $package 'dist\app\index.html')
+          if ($publicHtml -notmatch 'Leasy' -or $publicHtml -match '<div[^>]+id=["'']root["'']') { throw 'Root HTML is not the public Leasy site.' }
+          if ($appHtml -notmatch '<div[^>]+id=["'']root["'']' -or $appHtml -notmatch '/app/assets/index-[A-Za-z0-9_-]+\.js' -or $appHtml -notmatch '/app/assets/index-[A-Za-z0-9_-]+\.css') { throw 'App shell or /app bundle paths are invalid.' }
+          if (Test-Path -LiteralPath (Join-Path $package '.env') -PathType Leaf) { throw 'Deployment package includes a root .env file.' }
+          Write-Output 'PACKAGE_VALIDATION=PASS; public root, /app assets, API runtime, and IIS config verified.'
+
+      - name: Prepare site-scoped rollback package and verify restore plan
+        id: backup
+        shell: pwsh
+        env:
+          WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
+          WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @("$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe", "${env:ProgramFiles(x86)}\IIS\Microsoft Web Deploy V3\msdeploy.exe")
+          $msdeploy = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $msdeploy) { throw 'Web Deploy client is not installed on the deployment runner.' }
+          if ([string]::IsNullOrWhiteSpace($env:WEBDEPLOY_USERNAME) -or [string]::IsNullOrWhiteSpace($env:WEBDEPLOY_PASSWORD)) { throw 'Site-scoped rollback credentials are unavailable.' }
+          $endpoint = 'https://win1006.site4now.net:8172/MsDeploy.axd?site=luminiadev-001-site5'
+          $auth = "computerName=$endpoint,userName=$env:WEBDEPLOY_USERNAME,password=$env:WEBDEPLOY_PASSWORD,authType=Basic"
+          $package = Join-Path $env:RUNNER_TEMP 'leasy-site-before-deploy.zip'
+          $source = "iisApp=luminiadev-001-site5,$auth"
+          $output = & $msdeploy -verb:sync "-source:$source" "-dest:package=$package" 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $package -PathType Leaf)) { throw 'Site-scoped rollback package could not be created; publish was stopped.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($package)
+          try {
+            if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)Content/' -and -not $_.FullName.EndsWith('/') })) { throw 'Rollback package contains no site content; publish was stopped.' }
+          } finally { $archive.Dispose() }
+          $restoreOutput = & $msdeploy -verb:sync "-source:package=$package" "-dest:iisApp=luminiadev-001-site5,$auth" -whatif 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'Rollback restore simulation failed; publish was stopped.' }
+          "MSDEPLOY_PATH=$msdeploy" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ROLLBACK_PACKAGE=$package" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output 'SITE_BACKUP=PASS; site-scoped package exists and restore simulation passed.'
 
       - name: Recycle the IIS Node process for this deployment
         env:
           DEPLOYMENT_SHA: ${{ github.sha }}
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          config = Path(os.environ['RUNNER_TEMP']) / 'oportuna-iis-linux-artifact' / 'web.config'
-          content = config.read_text(encoding='utf-8')
-          marker = f'    <!-- Oportuna deployment {os.environ["DEPLOYMENT_SHA"]} -->'
-          if '</configuration>' not in content:
-              raise SystemExit('No se pudo marcar web.config para reciclar el proceso IIS.')
-          content = content.replace('</configuration>', f'{marker}\n</configuration>', 1)
-          config.write_text(content, encoding='utf-8')
-          print('IIS deployment marker set; web.config will recycle the Node process after package upload.')
-          PY
+          $ErrorActionPreference = 'Stop'
+          $config = Join-Path $env:RUNNER_TEMP 'oportuna-iis-linux-artifact\web.config'
+          $content = Get-Content -Raw $config
+          if (-not $content.Contains('</configuration>')) { throw 'Could not mark web.config to recycle the IIS Node process.' }
+          $content = $content.Replace('</configuration>', "    <!-- Leasy deployment $env:DEPLOYMENT_SHA -->`n</configuration>")
+          Set-Content -LiteralPath $config -Value $content -Encoding utf8
+          Write-Output 'IIS recycle marker added to the deployment package.'
 
       - name: Publish only inside the restricted /Liciapp FTP account
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -291,15 +322,33 @@ jobs:
             **/secrets.json
 
       - name: Verify the public site and database
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          for attempt in $(seq 1 12); do
-            if node deploy/sharkasp/smoke-test.mjs https://tailflow.pro; then
-              exit 0
-            fi
-            echo "Post-deploy health check is not ready (attempt $attempt of 12)."
-            if [ "$attempt" -lt 12 ]; then sleep 10; fi
-          done
-          echo 'Production smoke test failed after 12 attempts; inspect the deployment run and site health.'
-          exit 1
+          $ErrorActionPreference = 'Stop'
+          for ($attempt = 1; $attempt -le 12; $attempt++) {
+            node deploy/sharkasp/smoke-test.mjs https://leasy.cl
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Output "Post-deploy check is not ready (attempt $attempt of 12)."
+            if ($attempt -lt 12) { Start-Sleep -Seconds 10 }
+          }
+          throw 'Production smoke test failed after 12 attempts.'
+
+      - name: Restore pre-deployment site after any publish or smoke failure
+        if: failure() && steps.backup.outcome == 'success'
+        shell: pwsh
+        env:
+          WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
+          WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $endpoint = 'https://win1006.site4now.net:8172/MsDeploy.axd?site=luminiadev-001-site5'
+          $auth = "computerName=$endpoint,userName=$env:WEBDEPLOY_USERNAME,password=$env:WEBDEPLOY_PASSWORD,authType=Basic"
+          $output = & $env:MSDEPLOY_PATH -verb:sync "-source:package=$env:ROLLBACK_PACKAGE" "-dest:iisApp=luminiadev-001-site5,$auth" 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'Automatic restoration of the pre-deployment site failed; inspect the Web Deploy result.' }
+          Write-Output 'ROLLBACK=PASS; pre-deployment site package restored.'
+
+      - name: Remove temporary plaintext rollback package
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:ROLLBACK_PACKAGE -and (Test-Path -LiteralPath $env:ROLLBACK_PACKAGE)) { Remove-Item -LiteralPath $env:ROLLBACK_PACKAGE -Force -ErrorAction SilentlyContinue }

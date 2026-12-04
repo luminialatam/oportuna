@@ -91,15 +91,26 @@ try {
   const page = await fetchReady(`${base}/`, { headers: secureHeaders });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /<div id="root">/);
-  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+\.(?:js|css))"/g)].map((match) => match[1]);
-  assert.ok(assets.some((asset) => asset.endsWith('.js')), 'built HTML must reference a JavaScript bundle');
-  assert.ok(assets.some((asset) => asset.endsWith('.css')), 'built HTML must reference a CSS bundle');
+  assert.match(html, /Leasy/i, 'root must serve the public Leasy site');
+  assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i, 'public root must not serve the internal app shell');
+  const assets = [...html.matchAll(/<(?:script|link|img)[^>]+(?:src|href)="([^"#]+)"[^>]*>/g)]
+    .map((match) => match[1]).filter((asset) => !/^(?:[a-z]+:|\/\/)/i.test(asset));
+  assert.ok(assets.some((asset) => asset.includes('leasy-global.js')), 'public site must reference its shared navigation script');
+  assert.ok(assets.some((asset) => asset.includes('leasy-global.css')), 'public site must reference its shared stylesheet');
   for (const asset of assets) {
-    const response = await fetchReady(`${base}${asset}`, { headers: secureHeaders });
+    const localAsset = asset.split(/[?#]/, 1)[0];
+    const response = await fetchReady(new URL(localAsset, base).href, { headers: secureHeaders });
     assert.equal(response.status, 200, `built asset must be served: ${asset}`);
     assert.ok(Number(response.headers.get('content-length') ?? '0') > 0 || (await response.text()).length > 0);
   }
+
+  const appPage = await fetchReady(`${base}/app/suscripcion`, { headers: secureHeaders });
+  assert.equal(appPage.status, 200, 'deep app route must survive a direct refresh');
+  const appHtml = await appPage.text();
+  assert.match(appHtml, /<div id="root">/);
+  const appAssets = [...appHtml.matchAll(/(?:src|href)="(\/app\/assets\/[^\"]+\.(?:js|css))"/g)].map((match) => match[1]);
+  assert.ok(appAssets.some((asset) => asset.endsWith('.js')) && appAssets.some((asset) => asset.endsWith('.css')));
+  for (const asset of appAssets) assert.equal((await fetchReady(`${base}${asset}`, { headers: secureHeaders })).status, 200, `app asset must be served: ${asset}`);
 
   const healthResponse = await fetchReady(`${base}/api/health`, { headers: secureHeaders });
   assert.equal(healthResponse.status, 200);

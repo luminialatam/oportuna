@@ -1,7 +1,7 @@
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { getCompanyMatches } from './companyService.js';
-import { planCatalog, isPlanId, type PlanId } from './subscriptionService.js';
+import { expireCompanyPlanIfNeeded, planCatalog, isPlanId, type PlanId } from './subscriptionService.js';
 import { getOpportunityTeam, recordCompanyActivity, saveOpportunityTeam } from './collaborationService.js';
 
 export type OpportunityFeedFilter = 'recommended' | 'unread' | 'discarded';
@@ -40,6 +40,7 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
   try {
     await connection.beginTransaction();
     // Serializes weekly recommendation assignment and plan changes for this company.
+    await expireCompanyPlanIfNeeded(companyId, connection);
     let [subscription] = await connection.query<any[]>('SELECT plan FROM company_subscriptions WHERE company_id=? FOR UPDATE', [companyId]);
     if (!subscription.length) {
       await connection.execute("INSERT IGNORE INTO company_subscriptions (company_id,plan) VALUES (?,'crece')", [companyId]);

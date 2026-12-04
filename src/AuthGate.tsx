@@ -13,6 +13,8 @@ import {
   User,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { clearPlanIntent, getPlanIntent } from './planIntent';
+import leasyLogo from './assets/leasy-app-logo.png';
 
 export type AuthResult = {
   authenticated: true;
@@ -35,8 +37,9 @@ export type AuthResult = {
 
 export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticated: (session: AuthResult) => void; initialError?: string }) {
   const params = new URLSearchParams(window.location.search);
+  const [selectedPlan] = useState(() => getPlanIntent(window.location.search));
   const [mode, setMode] = useState<'login' | 'register' | 'invite' | 'reset'>(
-    params.has('resetPassword') ? 'reset' : params.has('invitation') ? 'invite' : 'login'
+    params.has('resetPassword') ? 'reset' : params.has('invitation') ? 'invite' : params.get('intent') === 'register' ? 'register' : 'login'
   );
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -135,11 +138,13 @@ export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticat
         if (!accepted.ok) throw new Error(acceptedResult.error || 'No se pudo aceptar la invitación.');
         history.replaceState({}, '', window.location.pathname);
         onAuthenticated(acceptedResult);
-        navigate(acceptedResult.emailVerified && !acceptedResult.activeCompanyId ? '/onboarding' : '/');
+        navigate(acceptedResult.emailVerified && !acceptedResult.activeCompanyId ? `/onboarding${selectedPlan ? `?plan=${selectedPlan}` : ''}` : selectedPlan ? `/suscripcion?plan=${selectedPlan}` : '/');
+        if (acceptedResult.emailVerified && selectedPlan) clearPlanIntent();
         return;
       }
       onAuthenticated(result);
-      navigate(result.emailVerified && !result.activeCompanyId ? '/onboarding' : '/');
+      navigate(result.emailVerified && !result.activeCompanyId ? `/onboarding${selectedPlan ? `?plan=${selectedPlan}` : ''}` : selectedPlan ? `/suscripcion?plan=${selectedPlan}` : '/');
+      if (result.emailVerified && selectedPlan) clearPlanIntent();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No fue posible completar la solicitud.');
     } finally {
@@ -234,7 +239,7 @@ export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticat
     return (
       <main className="min-h-screen bg-gradient-to-br from-[#001F3F] via-[#5636D9] to-[#001F3F] flex items-center justify-center p-4">
         <header className="flex justify-between items-center w-full max-w-lg px-4 mb-6 text-white">
-  <h1 className="m-0"><img src="/assets/leasy-app-logo.png" alt="Leasy.cl" className="block h-auto w-[148px] rounded-md bg-white p-1.5 object-contain" /></h1>
+  <h1 className="m-0"><a href="/" aria-label="Volver al sitio público de Leasy"><img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[148px] rounded-md bg-white p-1.5 object-contain" /></a></h1>
   <a href="#" className="text-sm underline cursor-not-allowed" title="Prototipo">Centro de Ayuda</a>
 </header>
 <div className="w-full max-w-lg bg-white rounded-2xl border border-[#E1E4EA] p-8 shadow-sm space-y-6 relative z-10">
@@ -302,8 +307,8 @@ export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticat
     <main className="auth-screen min-h-screen bg-[#0a0914] flex items-center justify-center px-4 py-28 sm:px-6 relative overflow-x-hidden">
       <div aria-hidden="true" className="auth-ambient pointer-events-none fixed inset-0" />
       <header className="auth-topbar fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-5 py-5 sm:px-8 lg:px-12 text-white">
-        <a href="/" className="flex items-center gap-3 no-underline text-white">
-          <span className="rounded-md bg-white p-1.5"><img src="/assets/leasy-app-logo.png" alt="Leasy.cl" className="block h-auto w-[148px] object-contain" /></span>
+        <a href="/" className="flex items-center gap-3 no-underline text-white" aria-label="Volver al sitio público de Leasy">
+          <span className="rounded-md bg-white p-1.5"><img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[148px] object-contain" /></span>
           <span className="sr-only">Mercado Público · Chile</span>
         </a>
         <span className="auth-help">Centro de Ayuda</span>
@@ -575,6 +580,7 @@ export function EmailVerificationGate({
   session: AuthResult;
   onAuthenticated: (session: AuthResult) => void;
 }) {
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -584,6 +590,7 @@ export function EmailVerificationGate({
   const [verificationToken, setVerificationToken] = useState(
     () => new URLSearchParams(window.location.search).get('verifyEmail') ?? ''
   );
+  const [selectedPlan] = useState(() => getPlanIntent(window.location.search));
   const [invitationToken] = useState(
     () => new URLSearchParams(window.location.search).get('invitation') ?? ''
   );
@@ -591,7 +598,14 @@ export function EmailVerificationGate({
   const refreshSession = async () => {
     const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
     const result = await response.json();
-    if (result.authenticated && result.csrfToken) onAuthenticated(result);
+    if (result.authenticated && result.csrfToken) {
+      onAuthenticated(result);
+      if (result.emailVerified && selectedPlan) {
+        const destination = result.activeCompanyId ? `/suscripcion?plan=${selectedPlan}` : `/onboarding?plan=${selectedPlan}`;
+        navigate(destination, { replace: true });
+        clearPlanIntent();
+      }
+    }
     else setMessage('Correo verificado. Inicia sesión para continuar.');
   };
 
@@ -634,6 +648,10 @@ export function EmailVerificationGate({
           if (!accepted.ok)
             throw new Error(acceptedResult.error || 'No se pudo aceptar la invitación.');
           onAuthenticated(acceptedResult);
+          if (selectedPlan) {
+            navigate(acceptedResult.activeCompanyId ? `/suscripcion?plan=${selectedPlan}` : `/onboarding?plan=${selectedPlan}`, { replace: true });
+            clearPlanIntent();
+          }
           return;
         }
       }

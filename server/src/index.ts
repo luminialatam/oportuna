@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { isConfiguredOrigin, loadRuntimeConfig } from './runtimeConfig.js';
+import { buildRuntimeMemoryDiagnostics } from './runtimeMemoryDiagnostics.js';
 import { checkRateLimit, consumeRateLimit } from './rateLimitStore.js';
 import pool from './db.js';
 import { getByCode, listByDate, MercadoPublicoError } from './mercadoPublico.js';
@@ -16,14 +17,15 @@ import { startJob, getJob, pauseJob, resumeJob, retryJob, getHistory, recoverJob
 import { searchListings, analyzeListing, findEnrichmentCandidates, groqConfigured, clearSearchCache } from './smartSearch.js';
 import { parseTenderAmount, tenderAmountStatus, tenderAmountUpsertSql } from './tenderAmount.js';
 import { previewEnrichmentCandidates, enqueueEnrichment, enrichmentMetrics, enrichmentPilotStatus, enrichmentStatus, findPriorityCandidates, indexOfficialDetail, pauseEnrichmentPilot, resumeEnrichmentPilot, retryEnrichmentPilotFailures, startEnrichmentPilotBatch, recoverEnrichmentQueue, startEnrichmentWorker } from './listingEnrichment.js';
-import { deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
+import { companyMatchCacheStats, deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
 import { addTrackedDate, deleteTrackedDate, deleteTrackedOpportunity, dismissTrackedOpportunity, getTrackedCounts, getTrackedStatus, listTrackedOpportunities, saveTrackedOpportunity, trackingStates, updateTrackedDate, updateTrackedOpportunity } from './trackingService.js';
 import { deleteOfferDraft, getOfferDraft, saveOfferDraft } from './offerPreparationService.js';
 import { offerDraftSchema } from './offerDraftValidation.js';
-import { deleteAnalyticsView, exportAnalyticsCsv, getAnalytics, listAnalyticsViews, saveAnalyticsView } from './analyticsService.js';
+import { deleteAnalyticsView, streamAnalyticsCsv, getAnalytics, listAnalyticsViews, saveAnalyticsView } from './analyticsService.js';
 import { normalizeAnalyticsFilters } from './analyticsFilters.js';
 import { alertCounts, dismissAlert, evaluateAlerts, getAlertOverview, listAlerts, markAlertRead } from './alertService.js';
 import { startAlertScheduler } from './alertScheduler.js';
+import { billingAppBaseUrl, confirmCompanyCardRegistration, confirmCompanyPayment, createCompanyCheckout, getCompanyBillingStatus, quoteCompanyPlan, registerCompanyCardResponse, startCompanyTrial, BillingConflictError, BillingUnavailableError } from './billingService.js';
 import type { ApiListing } from './types.js';
 import { acceptInvitationForUser, changePasswordForSession, createInvitation, createPasswordReset, createSession, createUser, registerPendingUser, issueEmailVerification, issueEmailVerificationForAddress, completeEmailVerification, consumePasswordReset, getSession, login, normalizeEmail, revokeSession, rotateCsrf, setActiveCompany, updatePersonalProfile } from './authService.js';
 import { clearSessionCookies, csrfCookieName, getRequestCsrfToken, getRequestSessionToken, requireActiveCompany, requireAdministrator, requireAuth, requireCompanyRole, requireCsrf, requirePlatformAdmin, requireRequestOrigin, requireSecureTransport, requireServiceOrAdmin, requireVerifiedEmail, setSessionCookies } from './authMiddleware.js';
@@ -41,6 +43,7 @@ import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOppo
 import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, runAutomationPass, saveAutomationRule, toggleAutomationRule } from './automationService.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
+import { FlowRequestError } from './billing.js';
 
 const app = express();
 const runtimeRequire = createRequire(import.meta.url);
@@ -56,6 +59,7 @@ app.disable('x-powered-by');
 app.set('trust proxy',runtime.trustProxyHops || false);
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || isConfiguredOrigin(origin, runtime.allowedOrigins)), credentials: true, optionsSuccessStatus: 204 }));
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '8kb' }));
 app.use(requireSecureTransport);
 app.use((_req,res,next)=>{res.locals.requestId=randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();next();});
 app.use('/api/platform/test-center',requireAuth,requirePlatformAdmin);
@@ -70,9 +74,13 @@ if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processR
     throw new Error('No existe el frontend compilado en dist/index.html; ejecuta el build antes de iniciar el rol web.');
   }
   app.use(express.static(frontendDirectory, {
-    index: false,
     setHeaders: (response, filePath) => {
-      response.setHeader('Cache-Control', filePath.endsWith('.html') ? 'no-store' : 'public, max-age=31536000, immutable');
+      const cacheControl = filePath.endsWith('.html')
+        ? 'no-store'
+        : /[.-][a-zA-Z0-9_-]{8,}\.[^/]+$/.test(filePath)
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=300';
+      response.setHeader('Cache-Control', cacheControl);
     },
   }));
 }
@@ -128,6 +136,14 @@ app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requ
     return res.status(503).json({ok:false,code});
   }
 });
+app.get('/api/platform/diagnostics/memory',requireAuth,requirePlatformAdmin,requestLimit(30,60_000,'runtime-memory-diagnostics'),(_req,res)=>{
+  res.set('Cache-Control','no-store').json(buildRuntimeMemoryDiagnostics({
+    memoryUsage: process.memoryUsage(),
+    uptimeSeconds: process.uptime(),
+    processRole: runtime.processRole,
+    matchCache: companyMatchCacheStats(),
+  }));
+});
 app.get('/api/platform/users',requireDb,requireAuth,requirePlatformAdmin,async(req,res,next)=>{
   try {
     const query=String(req.query.q??'').trim().slice(0,160);
@@ -176,9 +192,10 @@ app.patch('/api/platform/companies/:companyId/plan',requireDb,requireAuth,requir
   try {
     const companyId=z.coerce.number().int().positive().parse(req.params.companyId);
     const body=z.object({plan:z.string().refine(isPlanId,'Selecciona un plan válido.'),billingPeriod:z.enum(['monthly','annual']).optional()}).strict().parse(req.body);
+    if(body.plan==='escala'||body.plan==='pro')return res.status(409).json({code:'PAYMENT_REQUIRED',error:'Escala y Pro solo se activan después de una confirmación de pago del backend.'});
     if(!await changeCompanyPlan(companyId,body.plan as keyof typeof planCatalog,req.auth!.userId,body.billingPeriod as BillingPeriod|undefined))return res.status(404).json({error:'No se encontró la empresa.'});
     res.set('Cache-Control','no-store').json({ok:true,companyId,plan:planCatalog[body.plan as keyof typeof planCatalog]});
-  } catch(error) { next(error); }
+  } catch(error) { if(error instanceof PlanRequestConflictError)return res.status(409).json({code:error.code,error:error.message});next(error); }
 });
 app.get('/api/licitaciones', requireDb, async (req, res, next) => {
   try {
@@ -274,7 +291,29 @@ app.post('/api/onboarding/access-requests',requireDb,requireAuth,requireVerified
 app.get('/api/onboarding/progress',requireDb,requireAuth,requireActiveCompany,async(_req,res,next)=>{try{const workspace=await getCompanyWorkspace();const profile=workspace.profile;const profileComplete=Boolean(profile.razonSocial&&profile.actividad&&profile.regiones.length&&profile.emailContacto);const activeProducts=workspace.products.filter(product=>product.activo).length;res.json({steps:[{id:'account',label:'Crear cuenta',complete:true},{id:'company',label:'Registrar empresa',complete:true},{id:'profile',label:'Completar perfil comercial',complete:profileComplete},{id:'catalog',label:'Configurar catálogo',complete:activeProducts>0},{id:'opportunities',label:'Revisar primeras oportunidades',complete:false}],completed:2+Number(profileComplete)+Number(activeProducts>0),total:5,activeProducts,profileComplete,representationStatus:workspace.representationStatus});}catch(error){next(error);}});
 app.post('/api/auth/invitations/accept',requireDb,requireAuth,requireVerifiedEmail,requireCsrf,requestLimit(6,60*60_000,'invitation-accept'),async(req,res,next)=>{try{const body=z.object({invitationToken:z.string().min(32).max(128)}).parse(req.body);const companyId=await acceptInvitationForUser(body.invitationToken,req.auth!.userId,req.auth!.email);if(!await setActiveCompany(req.auth!.id,req.auth!.userId,companyId))return res.status(403).json({error:'No fue posible activar la empresa invitada.'});const session=await getSession(getRequestSessionToken(req),getRequestCsrfToken(req));if(!session)return res.status(401).json({error:'La sesión expiró.'});res.json({authenticated:true,...session});}catch(error){next(error);}});
 app.post('/api/auth/company',requireDb,requireAuth,requireCsrf,async(req,res,next)=>{try{const body=z.object({companyId:z.coerce.number().int().positive()}).parse(req.body);if(!await setActiveCompany(req.auth!.id,req.auth!.userId,body.companyId))return res.status(403).json({error:'No tienes una membresía activa en esa empresa.'});const token=getRequestSessionToken(req);const session=await getSession(token,getRequestCsrfToken(req));if(!session)return res.status(401).json({error:'La sesión expiró.'});res.json({authenticated:true,...session});}catch(error){next(error);}});
+app.post('/api/billing/flow/payment-confirmation',requestLimit(60,60_000,'flow-payment-confirmation'),async(req,res)=>{
+  const token=typeof req.body?.token==='string'&&req.body.token.length<=128?req.body.token:'';
+  if(!token)return res.status(400).send('Invalid callback');
+  try { const handled=await confirmCompanyPayment(token); return handled?res.status(200).send('OK'):res.status(503).send('Retry'); }
+  catch(error) { console.error(`[billing-flow] payment_confirmation_failed type=${error instanceof Error?error.name:'error'}`); return res.status(503).send('Retry'); }
+});
+app.post('/api/billing/flow/card-confirmation',requestLimit(60,60_000,'flow-card-confirmation'),async(req,res)=>{
+  const token=typeof req.body?.token==='string'&&req.body.token.length<=128?req.body.token:'';
+  if(!token){try{return res.redirect(303,`${billingAppBaseUrl()}/suscripcion?paymentMethod=unverified`);}catch{return res.status(503).send('Registration verification unavailable');}}
+  try { const active=await confirmCompanyCardRegistration(token); return res.redirect(303,`${billingAppBaseUrl()}/suscripcion?paymentMethod=${active?'registered':'unverified'}`); }
+  catch(error) {
+    const type=error instanceof Error?error.name.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40)||'Error':'UnknownError';
+    if(error instanceof FlowRequestError) console.error(`[billing-flow] card_confirmation_failed reference=${error.referenceId} endpoint=/customer/getRegisterStatus status=${error.httpStatus} code=${error.flowCode} type=${type}`);
+    else console.error(`[billing-flow] card_confirmation_failed reference=${String(res.locals.requestId||randomUUID())} endpoint=/customer/getRegisterStatus type=${type}`);
+    return res.status(503).send('Registration verification unavailable');
+  }
+});
 app.use('/api/company',requireAuth,requireCsrf,requireVerifiedEmail,requireActiveCompany);
+app.post('/api/company/trial',requireDb,requireCompanyRole('admin'),requestLimit(5,60*60_000,'company-trial'),async(req,res,next)=>{try{const body=z.object({plan:z.enum(['escala','pro'])}).strict().parse(req.body);await startCompanyTrial(req.auth!.activeCompanyId!,req.auth!.userId,body.plan);res.status(201).set('Cache-Control','private, no-store').json(await getCompanyPlanSummary(req.auth!.activeCompanyId!));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});next(error);}});
+app.get('/api/company/billing/status',requireDb,requireCompanyRole('admin'),async(req,res,next)=>{try{res.set('Cache-Control','private, no-store').json(await getCompanyBillingStatus(req.auth!.activeCompanyId!));}catch(error){next(error);}});
+app.post('/api/company/billing/quote',requireDb,requireCompanyRole('admin'),requestLimit(8,60*60_000,'company-billing-quote'),async(req,res,next)=>{try{const body=z.object({plan:z.enum(['escala','pro'])}).strict().parse(req.body);res.set('Cache-Control','private, no-store').json(await quoteCompanyPlan(req.auth!.activeCompanyId!,req.auth!.userId,body.plan));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});if(error instanceof BillingUnavailableError)return res.status(503).json({error:error.message,code:error.code});next(error);}});
+app.post('/api/company/billing/checkout',requireDb,requireCompanyRole('admin'),requestLimit(5,60*60_000,'company-billing-checkout'),async(req,res,next)=>{try{const body=z.object({quoteId:z.string().uuid()}).strict().parse(req.body);res.set('Cache-Control','private, no-store').json(await createCompanyCheckout(req.auth!.activeCompanyId!,body.quoteId,req.auth!.email));}catch(error){if(error instanceof BillingConflictError)return res.status(409).json({error:error.message,code:error.code});if(error instanceof BillingUnavailableError)return res.status(503).json({error:error.message,code:error.code});next(error);}});
+app.post('/api/company/billing/payment-method',requireDb,requireCompanyRole('admin'),requestLimit(3,60*60_000,'company-billing-card'),async(req,res,next)=>{try{const fullName=[req.auth!.firstName,req.auth!.lastName].filter(Boolean).join(' ').trim();if(!fullName)return res.status(400).json({error:'Completa el nombre de tu cuenta antes de continuar.'});const result=await registerCompanyCardResponse(req.auth!.activeCompanyId!,req.auth!.userId,req.auth!.email,fullName);res.set('Cache-Control','private, no-store').status(result.status).json(result.body);}catch(error){if(error instanceof BillingUnavailableError)return res.status(503).json({error:error.message,code:error.code,...(error.referenceId?{referenceId:error.referenceId}:{})});next(error);}});
 app.get('/api/company/plan',requireDb,async(req,res,next)=>{try{res.set('Cache-Control','no-store').json(await getCompanyPlanSummary(req.auth!.activeCompanyId!));}catch(error){next(error);}});
 app.get('/api/company/plan-requests',requireDb,requireCompanyRole('admin'),async(req,res,next)=>{try{res.set('Cache-Control','private, no-store').json({requests:await listCompanyPlanRequests(req.auth!.activeCompanyId!)});}catch(error){next(error);}});
 app.post('/api/company/plan-requests',requireDb,requireCompanyRole('admin'),requestLimit(10,60*60_000,'company-plan-request'),async(req,res,next)=>{
@@ -282,7 +321,7 @@ app.post('/api/company/plan-requests',requireDb,requireCompanyRole('admin'),requ
     const body=z.object({plan:z.string().refine(isPlanId,'Selecciona un plan válido.'),billingPeriod:z.enum(['monthly','annual'])}).strict().parse(req.body);
     const id=await requestCompanyPlanChange(req.auth!.activeCompanyId!,req.auth!.userId,body.plan as keyof typeof planCatalog,body.billingPeriod);
     res.status(201).set('Cache-Control','private, no-store').json({id,status:'pending'});
-  } catch(error) { next(error); }
+  } catch(error) { if(error instanceof PlanRequestConflictError)return res.status(409).json({code:error.code,error:error.message});next(error); }
 });
 app.post('/api/company/bridge/resolve',requireDb,requestLimit(12,60_000,'marketplace-bridge-resolve'),async(req,res,next)=>{
   try {
@@ -474,13 +513,21 @@ app.get('/api/analytics',requireDb,requestLimit(30,60_000),async(req,res,next)=>
 }catch(error){if(error instanceof Error&&error.message.startsWith('El período'))return res.status(400).json({error:error.message});next(error);}});
 app.get('/api/analytics/export.csv',requireDb,requestLimit(12,60_000),async(req,res,next)=>{try{
   const filters=analyticsFiltersFrom(req.query);
-  const result=await exportAnalyticsCsv(filters);
   res.setHeader('Content-Type','text/csv; charset=utf-8');
   res.setHeader('Content-Disposition','attachment; filename="oportuna-analitica.csv"');
-  res.setHeader('X-Oportuna-Exported-Rows',String(result.exported));
-  res.setHeader('X-Oportuna-Export-Limit',String(result.limit));
-  res.send(result.csv);
-}catch(error){if(error instanceof Error&&error.message.startsWith('El período'))return res.status(400).json({error:error.message});next(error);}});
+  res.setHeader('X-Oportuna-Export-Limit','20000');
+  const writeChunk=(chunk:string)=>new Promise<void>((resolve,reject)=>{
+    if(res.destroyed)return reject(new Error('CSV client disconnected'));
+    if(res.write(chunk))return resolve();
+    const cleanup=()=>{res.off('drain',onDrain);res.off('close',onClose);res.off('error',onError);};
+    const onDrain=()=>{cleanup();resolve();};
+    const onClose=()=>{cleanup();reject(new Error('CSV client disconnected'));};
+    const onError=()=>{cleanup();reject(new Error('CSV response stream failed'));};
+    res.once('drain',onDrain);res.once('close',onClose);res.once('error',onError);
+  });
+  await streamAnalyticsCsv(filters,writeChunk);
+  res.end();
+}catch(error){if(error instanceof Error&&error.message.startsWith('El período'))return res.status(400).json({error:error.message});if(res.headersSent)return res.destroy();next(error);}});
 app.get('/api/analytics/views',requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{
   res.set('Cache-Control','no-store').json({items:await listAnalyticsViews(req.auth!.activeCompanyId!,req.auth!.userId)});
 }catch(error){next(error);}});
@@ -574,10 +621,14 @@ app.get('/api/configuracion', requireDb, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processRole)) {
-  app.get('/centro-de-pruebas',requireAuth,requirePlatformAdmin,(_req,res,next)=>res.sendFile(join(frontendDirectory,'index.html'),error=>error?next(error):undefined));
+  const appIndex = join(frontendDirectory, 'app', 'index.html');
+  app.get('/app/centro-de-pruebas',requireAuth,requirePlatformAdmin,(_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
+  app.get('/app', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
+  app.get('/app/*', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
   app.get('*', (req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return next();
-    res.sendFile(join(frontendDirectory, 'index.html'));
+    if (req.path === '/') return res.sendFile(join(frontendDirectory, 'index.html'),error=>error?next(error):undefined);
+    return res.status(404).send('No encontrado.');
   });
 }
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {

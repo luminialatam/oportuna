@@ -41,6 +41,7 @@ import { SandboxCenter } from './SandboxCenter';
 import { ProfilePage, SecurityPage } from './AccountSettings';
 import { PlatformUsers } from './PlatformUsers';
 import { SubscriptionPage } from './SubscriptionPage';
+import { CopilotPanel } from './CopilotPanel';
 import { OpportunityInbox } from './OpportunityInbox';
 import { MarketPublicoBridge } from './MarketPublicoBridge';
 import { OfferPreparationPanel } from './OfferPreparationPanel';
@@ -50,6 +51,7 @@ import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
 import leasyLogo from './assets/leasy-app-logo.png';
 import { useLocation, useNavigate } from 'react-router';
+import { clearPlanIntent, getPlanIntent } from './planIntent';
 
 type Listing = {
   codigo_externo: string;
@@ -746,6 +748,7 @@ function App() {
   const [section, setSection] = useState(() => PATH_SECTIONS[location.pathname] ?? 'Resumen');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   useEffect(() => {
     if (!userMenuOpen) return;
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -819,15 +822,23 @@ function App() {
   useEffect(() => {
     if (authState === 'loading' || authState === 'unavailable') return;
     if (isCompanySetup) {
-      if (location.pathname !== '/onboarding') navigate('/onboarding', { replace: true });
+      if (location.pathname !== '/onboarding') navigate(`/onboarding${location.search}`, { replace: true });
       return;
     }
     if (auth?.platformRole === 'admin' && !auth.activeCompanyId && pendingLegacy === null) {
       if (location.pathname !== '/usuarios') navigate('/usuarios', { replace: true });
       return;
     }
+    if (location.pathname === '/login') {
+      const plan = getPlanIntent(location.search);
+      if (plan) clearPlanIntent();
+      navigate(plan ? `/suscripcion?plan=${plan}` : '/', { replace: true });
+      return;
+    }
     if (location.pathname === '/onboarding') {
-      navigate('/', { replace: true });
+      const plan = getPlanIntent(location.search);
+      if (plan) clearPlanIntent();
+      navigate(plan ? `/suscripcion?plan=${plan}` : '/', { replace: true });
       return;
     }
     if (detailRouteCode) return;
@@ -837,7 +848,7 @@ function App() {
       return;
     }
     if (section !== routeSection) setSection(routeSection);
-  }, [authState, auth?.activeCompanyId, auth?.platformRole, detailRouteCode, isAdmin, isPlatformAdmin, isCompanySetup, location.pathname, navigate, pendingLegacy, section]);
+  }, [authState, auth?.activeCompanyId, auth?.platformRole, detailRouteCode, isAdmin, isPlatformAdmin, isCompanySetup, location.pathname, location.search, navigate, pendingLegacy, section]);
 
   useEffect(() => {
     if (authState !== 'authenticated' || !auth?.activeCompanyId) { setCompanyPlan(null); setCompanyPlanCompanyId(null); return; }
@@ -1318,7 +1329,7 @@ function App() {
           {/* Brand header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center">
-              <img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" />
+              <a href="/" aria-label="Volver al sitio público de Leasy" className="inline-flex"><img src={leasyLogo} alt="Leasy.cl" className="block h-auto w-[180px] max-w-full object-contain" /></a>
             </div>
             <button
               onClick={() => setMobileOpen(false)}
@@ -1466,6 +1477,7 @@ function App() {
           </form>
 
           <div className="summary-topbar-actions flex items-center gap-3 text-xs">
+            <button type="button" onClick={() => setCopilotOpen((open) => !open)} aria-expanded={copilotOpen} aria-controls={copilotOpen ? 'oportuna-copilot' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 font-semibold transition-colors ${copilotOpen ? 'border-[#d7d0f3] bg-[#f7f5ff] text-[#51429b]' : 'border-[#E1E4EA] bg-white text-[#5D6472] hover:border-[#d7d0f3] hover:text-[#51429b]'}`}><Sparkles size={14} /> Copiloto</button>
             <button type="button" onClick={() => goToSection('Mercado Público')} className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white px-3 font-semibold text-[#5D6472] hover:border-[#5636D9] hover:text-[#5636D9]"><Puzzle size={14}/> Mercado Público</button>
             <button type="button" onClick={() => goToSection('Plan y suscripción')} className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#5636D9] px-3 font-semibold text-white hover:bg-[#4b2ec7]"><CreditCard size={14}/> Ver planes</button>
             <button
@@ -1612,6 +1624,7 @@ function App() {
         </header>
 
         {/* BODY CONTAINER */}
+        <div className="copilot-workspace-row">
         <main className="min-w-0 flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
           {/* SECTION: RESUMEN (Stitch screen 1) */}
           {section === 'Mi perfil' && (
@@ -1622,7 +1635,7 @@ function App() {
             />
           )}
           {section === 'Seguridad' && <SecurityPage session={auth} />}
-          {section === 'Plan y suscripción' && <SubscriptionPage csrfToken={auth.csrfToken} canRequest={auth.role === 'admin'} onPlanLoaded={setCompanyPlan} />}
+          {section === 'Plan y suscripción' && <SubscriptionPage companyId={auth.activeCompanyId} csrfToken={auth.csrfToken} canRequest={auth.role === 'admin'} onPlanLoaded={setCompanyPlan} />}
           {section === 'Mercado Público' && <MarketPublicoBridge code={new URLSearchParams(location.search).get('codigo') ?? ''} csrfToken={auth.csrfToken} companyName={auth.memberships.find(membership => membership.companyId === auth.activeCompanyId)?.companyName || 'Empresa activa'} canSave={auth.role === 'admin' || auth.role === 'collaborator'} onSaved={() => goToSection('Seguimiento')} />}
           {section === 'Oportunidades' && <OpportunityInbox csrfToken={auth.csrfToken} canManage={auth.role === 'admin' || auth.role === 'collaborator'} onOpen={(code) => void openDetail(code)} onSave={saveOpportunity} />}
 
@@ -2357,6 +2370,22 @@ function App() {
             <SandboxCenter onBackToApp={() => goToSection('Resumen')} />
           )}
         </main>
+        {auth.activeCompanyId && <CopilotPanel
+          key={`${auth.activeCompanyId}:${auth.role || 'none'}`}
+          open={copilotOpen}
+          onClose={() => setCopilotOpen(false)}
+          page={detailRouteCode ? 'Ficha de licitación' : section}
+          companyName={auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Empresa activa'}
+          role={auth.role || (auth.platformRole === 'admin' ? 'admin' : 'read_only')}
+          listing={selected && !selected.loading && !selected.error ? {
+            code: String(selected.CodigoExterno || selected.codigo_externo || detailRouteCode || ''),
+            title: String(selected.Nombre || selected.nombre || selected.Descripcion || selected.descripcion || 'Ficha abierta'),
+            buyer: String(selected.Comprador?.NombreOrganismo || selected.organismo || selected.NombreOrganismo || ''),
+            closing: String(selected.Fechas?.FechaCierre || selected.fecha_cierre || ''),
+            description: String(selected.Descripcion || selected.descripcion || selected.Resumen || ''),
+          } : null}
+        />}
+        </div>
       </div>
 
       {/* Fixed Toast Banner */}

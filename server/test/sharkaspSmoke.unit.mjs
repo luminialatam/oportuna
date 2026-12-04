@@ -28,7 +28,10 @@ await withServer((request, response) => {
   response.setHeader('server', 'Microsoft-IIS/10.0');
   if (request.url === '/') {
     response.setHeader('content-type', 'text/html');
-    response.end('<!doctype html><html><link href="/assets/app.css"><script src="/assets/app.js"></script></html>');
+    response.end('<!doctype html><html><body>Leasy</body><link href="/assets/app.css"><script src="/assets/app.js"></script></html>');
+  } else if (request.url === '/app/suscripcion') {
+    response.setHeader('content-type', 'text/html');
+    response.end('<!doctype html><div id="root"></div><link href="/app/assets/app.css"><script src="/app/assets/app.js"></script>');
   } else if (request.url === '/api/health') {
     response.statusCode = 503;
     response.end();
@@ -45,10 +48,16 @@ await withServer((request, response) => {
 await withServer((request, response) => {
   if (request.url === '/') {
     response.setHeader('content-type', 'text/html');
-    response.end('<!doctype html><html><head><link href="/assets/app.css" rel="stylesheet"></head><body><script src="/assets/app.js"></script></body></html>');
+    response.end('<!doctype html><html><head><link href="/assets/app.css" rel="stylesheet"></head><body>Leasy<script src="/assets/app.js"></script></body></html>');
+  } else if (request.url === '/app/suscripcion') {
+    response.setHeader('content-type', 'text/html');
+    response.end('<!doctype html><div id="root"></div><link href="/app/assets/app.css"><script src="/app/assets/app.js"></script>');
   } else if (request.url === '/api/health') {
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({ ok: true, mysql: false }));
+  } else if (request.url === '/api/auth/session') {
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({ authenticated: false }));
   } else {
     response.setHeader('content-type', request.url.endsWith('.css') ? 'text/css' : 'application/javascript');
     response.end('/* fixture */');
@@ -58,7 +67,7 @@ await withServer((request, response) => {
     const localUrl = new URL(input);
     return fetch(`http://127.0.0.1:${localUrl.port}${localUrl.pathname}`);
   });
-  assert.deepEqual(result, { ok: true, mysql: false, assets: 2 });
+  assert.deepEqual(result, { ok: true, mysql: false, assets: 4 });
 });
 
 process.stdout.write('PASS SharkASP smoke: HTTP 503 de IIS rechazado en / y /api/health; HTML/assets/API sanos aceptados; no se contacta producción.\n');

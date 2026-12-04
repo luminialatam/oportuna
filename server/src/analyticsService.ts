@@ -1,5 +1,6 @@
 import pool from './db.js';
 import { analyticsModalitySql, analyticsRegionSql, buildAnalyticsWhere, type AnalyticsFilters } from './analyticsFilters.js';
+import { formatAnalyticsCsvRows } from './analyticsCsv.js';
 
 const supplierSql = `COALESCE(
   NULLIF(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Adjudicacion.Proveedor.Nombre')),''),
@@ -91,21 +92,43 @@ export async function getAnalytics(filters: AnalyticsFilters, companyId: number)
   };
 }
 
-function csvCell(value: unknown) {
-  let text = value == null ? '' : String(value);
-  if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
+const ANALYTICS_EXPORT_LIMIT = 20_000;
+const ANALYTICS_EXPORT_BATCH_SIZE = 500;
 
-export async function exportAnalyticsCsv(filters: AnalyticsFilters) {
+export async function streamAnalyticsCsv(filters: AnalyticsFilters, writeChunk: (chunk: string) => Promise<void>) {
   const { sql, values } = buildAnalyticsWhere(filters);
-  const [rows] = await pool.query<any[]>(`SELECT l.codigo_externo,l.nombre,l.organismo,${analyticsRegionSql} region,
+  const connection = await pool.getConnection();
+  let exported = 0;
+  let headerWritten = false;
+  let committed = false;
+  try {
+    await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    await connection.beginTransaction();
+    while (exported < ANALYTICS_EXPORT_LIMIT) {
+      const [rows] = await connection.query<any[]>(`SELECT l.codigo_externo,l.nombre,l.organismo,${analyticsRegionSql} region,
       ${analyticsModalitySql} modality,l.codigo_estado,l.fecha_publicacion,l.fecha_cierre,l.monto_estimado,l.moneda,
       (SELECT COUNT(*) FROM licitacion_items i WHERE i.codigo_externo=l.codigo_externo) items
-    FROM licitaciones l WHERE ${sql} ORDER BY COALESCE(l.fecha_publicacion,l.last_synced_at) DESC,l.codigo_externo LIMIT 20000`, [...values]);
-  const headers = ['Código','Oportunidad','Organismo comprador','Región','Modalidad (código o fuente)','Estado oficial','Publicación','Cierre','Monto estimado','Moneda','Partidas indexadas'];
-  const lines = [headers, ...rows.map((row: any) => [row.codigo_externo,row.nombre,row.organismo,row.region,row.modality,row.codigo_estado,row.fecha_publicacion,row.fecha_cierre,row.monto_estimado,row.moneda,row.items])];
-  return { csv: `\uFEFF${lines.map(line => line.map(csvCell).join(';')).join('\r\n')}`, exported: rows.length, limit: 20000 };
+      FROM licitaciones l WHERE ${sql}
+        ORDER BY COALESCE(l.fecha_publicacion,l.last_synced_at) DESC,l.codigo_externo LIMIT ? OFFSET ?`, [...values, ANALYTICS_EXPORT_BATCH_SIZE, exported]);
+      if (!headerWritten) {
+        await writeChunk(formatAnalyticsCsvRows([], true));
+        headerWritten = true;
+      }
+      if (!rows.length) break;
+      await writeChunk(formatAnalyticsCsvRows(rows));
+      exported += rows.length;
+      if (rows.length < ANALYTICS_EXPORT_BATCH_SIZE) break;
+    }
+    if (!headerWritten) await writeChunk(formatAnalyticsCsvRows([], true));
+    await connection.commit();
+    committed = true;
+    return { exported, limit: ANALYTICS_EXPORT_LIMIT };
+  } catch (error) {
+    if (!committed) await connection.rollback().catch(() => undefined);
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 export async function listAnalyticsViews(companyId: number, userId: number) {

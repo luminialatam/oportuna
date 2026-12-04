@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { BoundedTtlCache } from './boundedTtlCache.js';
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { formatChileanRut, normalizeChileanRut } from './chileanRut.js';
@@ -15,8 +16,9 @@ type ProductInput = {
   palabrasClave: string[]; sinonimos: string[]; terminosRelacionados: string[]; aplicaciones: string[];
   exclusiones: string[]; tiposComerciales?: string[]; activo: boolean;
 };
-type CacheValue = { expires: number; value: any };
-const matchCache = new Map<string, CacheValue>();
+const MATCH_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const MATCH_CACHE_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
+const matchCache = new BoundedTtlCache<string, any>(MATCH_CACHE_MAX_BYTES, MATCH_CACHE_MAX_ENTRY_BYTES, 200, 30_000);
 const matchInFlight = new Map<string, Promise<any>>();
 const GENERIC = new Set('servicio servicios equipo equipos equipamiento industrial industriales comercial comerciales producto productos suministro suministros compra compras adquisicion adquisiciones varios varias gestion integral general publico publica chile empresa licitacion licitaciones'.split(' '));
 const STOP = new Set('de del la el los las un una unos unas en y o por para con a al como sus que'.split(' '));
@@ -251,10 +253,10 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   // Both the board and the inbox consume the same full scored result. Keep
   // presentation options out of the computation key so parallel requests share it.
   const key = createHash('sha256').update(JSON.stringify({ companyId, products, profileUpdated: profile?.updated_at, preferenceUpdated: preference?.updated_at, listingVersion: listingVersion[0]?.version, trackingVersion: trackingVersion[0]?.version, states, regions, evaluationLimit, commercialClassification: options.commercialClassification !== false })).digest('hex');
-  const visibleMatches = (result: CacheValue['value']) =>
+  const visibleMatches = (result: any) =>
     options.board || options.includeAllItems ? result : { ...result, items: result.items.slice(0, 6) };
   const cached = matchCache.get(key);
-  if (cached && cached.expires > Date.now()) return visibleMatches(cached.value);
+  if (cached) return visibleMatches(cached);
   const activeMatch = matchInFlight.get(key);
   if (activeMatch) return visibleMatches(await activeMatch);
   let resolveMatch!: (value: any) => void;
@@ -380,7 +382,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const value = { configured: true, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total, high, medium, exploratory, closingSoon, candidatesEvaluated: evaluatedListings, indexStatus,
     evaluation: { evaluatedListings, batches, queryCount, durationMs, batchSize: MATCH_BATCH_SIZE, peakHeapDeltaBytes: Math.max(0,peakHeapUsed-initialHeap) },
     coverage: { indexed, limited }, items: topResults, disclaimer: 'Coincidencia estimada según evidencias del catálogo o las palabras clave del perfil, título, descripción y partidas. No confirma elegibilidad; revisa las bases oficiales.' };
-  matchCache.set(key, { value, expires: Date.now() + 30_000 }); if (matchCache.size > 200) matchCache.clear();
+  // Large full-result feeds are returned normally but are not retained in RAM.
+  matchCache.set(key, value);
   resolveMatch(value);
   return visibleMatches(value);
   } catch (error) {
@@ -392,3 +395,4 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
 }
 
 export function clearCompanyMatchCache() { matchCache.clear(); matchInFlight.clear(); }
+export function companyMatchCacheStats() { return matchCache.stats(); }

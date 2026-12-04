@@ -7,11 +7,24 @@ export async function checkSharkaspSite(baseUrl, fetchImpl = fetch) {
   if (!root.ok) throw new Error(`GET / respondió HTTP ${root.status}${iisHint(root)}.`);
   const html = await root.text();
   if (!/<!doctype html|<html[\s>]/i.test(html)) throw new Error('GET / no devolvió un documento HTML.');
+  if (!/Leasy/i.test(html) || /<div[^>]+id=["']root["']/i.test(html)) throw new Error('GET / no devolvió el sitio público Leasy.');
   const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))(?:\?[^"']*)?["']/gi)].map((match) => match[1]);
   if (!assets.some((asset) => asset.endsWith('.js')) || !assets.some((asset) => asset.endsWith('.css'))) {
     throw new Error('El HTML no referencia los bundles JS y CSS compilados.');
   }
   for (const asset of assets) {
+    const response = await fetchImpl(new URL(asset, base), { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`GET ${asset} respondió HTTP ${response.status}${iisHint(response)}.`);
+  }
+  const app = await fetchImpl(new URL('/app/suscripcion', base), { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+  if (!app.ok) throw new Error(`GET /app/suscripcion respondió HTTP ${app.status}${iisHint(app)}.`);
+  const appHtml = await app.text();
+  if (!/<div[^>]+id=["']root["']/i.test(appHtml)) throw new Error('GET /app/suscripcion no devolvió la app React.');
+  const appAssets = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))(?:\?[^"']*)?["']/gi)].map((match) => match[1]);
+  if (!appAssets.some((asset) => asset.endsWith('.js')) || !appAssets.some((asset) => asset.endsWith('.css'))) {
+    throw new Error('La app no referencia bundles bajo /app/assets.');
+  }
+  for (const asset of appAssets) {
     const response = await fetchImpl(new URL(asset, base), { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) throw new Error(`GET ${asset} respondió HTTP ${response.status}${iisHint(response)}.`);
   }
@@ -21,7 +34,12 @@ export async function checkSharkaspSite(baseUrl, fetchImpl = fetch) {
   if (!contentType.includes('application/json')) throw new Error('GET /api/health no devolvió JSON de Express.');
   const payload = await health.json();
   if (payload?.ok !== true || typeof payload.mysql !== 'boolean') throw new Error('La respuesta de /api/health no tiene el contrato esperado.');
-  return { ok: true, mysql: payload.mysql, assets: assets.length };
+  const session = await fetchImpl(new URL('/api/auth/session', base), { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+  const sessionPayload = await session.json().catch(() => null);
+  if (![200, 401].includes(session.status) || !sessionPayload || typeof sessionPayload !== 'object' || Array.isArray(sessionPayload)) {
+    throw new Error(`GET /api/auth/session respondió HTTP ${session.status} con un contrato inesperado.`);
+  }
+  return { ok: true, mysql: payload.mysql, assets: assets.length + appAssets.length };
 }
 
 function iisHint(response) {

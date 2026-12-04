@@ -10,11 +10,55 @@ async function checkFrontend() {
   try {
     const page = await fetch(new URL('/', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
     const html = page.ok ? await page.text() : '';
-    const ok = page.ok && /<html[\s>]/i.test(html) && /<div[^>]+id=["']root["']/i.test(html);
-    process.stdout.write(`Frontend GET /: HTTP ${page.status}; ${ok ? 'OK' : 'respuesta inesperada'}.\n`);
-    return ok;
+    const publicOk = page.ok && /<html[\s>]/i.test(html) && /Leasy/i.test(html) && !/<div[^>]+id=["']root["']/i.test(html);
+    process.stdout.write(`Sitio público GET /: HTTP ${page.status}; ${publicOk ? 'OK' : 'respuesta inesperada'}.\n`);
+
+    const app = await fetch(new URL('/app', base), { signal: AbortSignal.timeout(15000), redirect: 'follow' });
+    const appHtml = app.ok ? await app.text() : '';
+    const appOk = app.ok && /<div[^>]+id=["']root["']/i.test(appHtml);
+    process.stdout.write(`App GET /app: HTTP ${app.status}; ${appOk ? 'OK' : 'respuesta inesperada'}.\n`);
+    if (!publicOk || !appOk) return false;
+
+    const login = await fetch(new URL('/app/login', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const loginHtml = login.ok ? await login.text() : '';
+    const loginOk = login.ok && /<div[^>]+id=["']root["']/i.test(loginHtml);
+    process.stdout.write(`Acceso/registro GET /app/login: HTTP ${login.status}; ${loginOk ? 'OK' : 'respuesta inesperada'}.\n`);
+    const plans = await fetch(new URL('/planes/', base), { signal: AbortSignal.timeout(15000), redirect: 'follow' });
+    const plansHtml = plans.ok ? await plans.text() : '';
+    const plansOk = plans.ok && /Planes/i.test(plansHtml);
+    process.stdout.write(`Planes GET /planes/: HTTP ${plans.status}; ${plansOk ? 'OK' : 'respuesta inesperada'}.\n`);
+    if (!loginOk || !plansOk) return false;
+
+    const deep = await fetch(new URL('/app/suscripcion', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const deepHtml = deep.ok ? await deep.text() : '';
+    const deepOk = deep.ok && /<div[^>]+id=["']root["']/i.test(deepHtml);
+    process.stdout.write(`App refresh GET /app/suscripcion: HTTP ${deep.status}; ${deepOk ? 'OK' : 'respuesta inesperada'}.\n`);
+    if (!deepOk) return false;
+
+    const bundles = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))(?:\?[^"']*)?["']/g)].map((match) => match[1]);
+    const bundleOk = bundles.some((asset) => asset.endsWith('.js')) && bundles.some((asset) => asset.endsWith('.css'));
+    for (const asset of bundles) {
+      const response = await fetch(new URL(asset, base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+      if (!response.ok) return false;
+    }
+    process.stdout.write(`Assets app /app/assets: ${bundleOk ? 'HTTP 200' : 'faltan bundles'}.\n`);
+    return bundleOk;
   } catch (error) {
     process.stderr.write(`Frontend GET /: sin respuesta (${error instanceof Error ? error.name : 'error de red'}).\n`);
+    return false;
+  }
+}
+
+async function checkSessionRoute() {
+  try {
+    const response = await fetch(new URL('/api/auth/session', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const body = await response.json().catch(() => null);
+    // Anonymous 401 is a valid response here; an HTML fallback or server error is not.
+    const ok = [200, 401].includes(response.status) && body && typeof body === 'object' && !Array.isArray(body);
+    process.stdout.write(`API GET /api/auth/session: HTTP ${response.status}; ${ok ? 'ruta funcional' : 'respuesta inesperada'}.\n`);
+    return ok;
+  } catch (error) {
+    process.stderr.write(`API GET /api/auth/session: sin respuesta (${error instanceof Error ? error.name : 'error de red'}).\n`);
     return false;
   }
 }
@@ -38,4 +82,5 @@ async function checkApi() {
 
 const frontendOk = await checkFrontend();
 const apiOk = await checkApi();
-process.exitCode = frontendOk && apiOk ? 0 : 1;
+const sessionRouteOk = await checkSessionRoute();
+process.exitCode = frontendOk && apiOk && sessionRouteOk ? 0 : 1;
