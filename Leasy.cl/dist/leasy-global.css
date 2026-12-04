@@ -21,13 +21,13 @@ main [class~="bg-surface-container-low"][class~="rounded-2xl"][class~="p-8"]{bor
 header.fixed{left:0!important;right:0!important;width:100%!important;height:80px!important;box-sizing:border-box;background:rgba(255,255,255,.96)!important;backdrop-filter:blur(16px)!important;border-bottom:1px solid #e1e6ef!important;box-shadow:0 1px 8px rgba(23,26,36,.05)!important}
 header.fixed>div:first-child{width:100%!important;max-width:none!important;height:80px!important;margin:0!important;padding-left:clamp(20px,2vw,40px)!important;padding-right:clamp(20px,2vw,40px)!important;box-sizing:border-box;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px!important}
 header.fixed>div:first-child>div:first-child{display:flex!important;align-items:center!important;flex:0 0 auto!important;min-width:0;gap:clamp(12px,1.25vw,24px)!important}
-header.fixed img[alt="Leasy.cl"]{display:block!important;visibility:visible!important;opacity:1!important;width:auto!important;height:38px!important;max-width:165px!important;object-fit:contain!important;flex:0 0 auto!important}
+header.fixed img[alt^="Leasy"]{display:block!important;visibility:visible!important;opacity:1!important;width:auto!important;height:38px!important;max-width:165px!important;object-fit:contain!important;flex:0 0 auto!important}
 header.fixed nav{display:flex!important;flex:1 1 auto!important;justify-content:center!important;align-items:center!important;min-width:0!important;gap:0!important;white-space:nowrap}
 header.fixed nav a{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;padding:8px 9px!important;border-radius:9px!important;font-size:14px!important;line-height:1.2!important;white-space:nowrap!important}
 header.fixed nav a[aria-current="page"]{background:#e5deff!important;color:#1a0063!important;font-weight:600!important}
 header.fixed>div:first-child>div:last-of-type{display:flex!important;align-items:center!important;justify-content:flex-end!important;flex:0 0 auto!important;gap:12px!important;white-space:nowrap!important}
-header.fixed>div:first-child>div:last-of-type>a:first-of-type{display:inline-flex!important;align-items:center!important;padding:8px 10px!important;font-size:14px!important;line-height:1.2!important;color:#4e586b!important}
-header.fixed>div:first-child>div:last-of-type>a:nth-of-type(2){display:inline-flex!important;align-items:center!important;justify-content:center!important;height:40px!important;padding:0 18px!important;border-radius:10px!important;background:#5636d9!important;color:#fff!important;font-size:14px!important;font-weight:600!important;line-height:1.2!important;white-space:nowrap!important;box-shadow:0 2px 5px rgba(86,54,217,.18)!important}
+header.fixed>div:first-child>div:last-of-type>a:first-of-type{display:inline-flex!important;align-items:center!important;padding:8px 10px!important;font-size:14px!important;line-height:1.2!important;color:#4e586b!important;flex:0 0 auto!important;white-space:nowrap!important}
+header.fixed>div:first-child>div:last-of-type>a:nth-of-type(2){display:inline-flex!important;align-items:center!important;justify-content:center!important;height:40px!important;padding:0 18px!important;border-radius:10px!important;background:#5636d9!important;color:#fff!important;font-size:14px!important;font-weight:600!important;line-height:1.2!important;white-space:nowrap!important;flex:0 0 auto!important;width:max-content!important;box-shadow:0 2px 5px rgba(86,54,217,.18)!important}
 header.fixed>div:first-child>div:last-of-type>a:last-of-type{width:40px!important;height:40px!important;min-width:40px!important;margin-left:0!important;border-radius:50%!important;flex:0 0 40px!important}
 header.fixed+main{padding-top:80px!important}
 @media(min-width:1024px) and (max-width:1535px){
@@ -158,6 +158,23 @@ header.fixed>div:first-child>div:last-of-type>a:first-of-type{background:transpa
  header.fixed>div:first-child>div:last-of-type>a:nth-of-type(2){padding:0 8px!important;font-size:10.5px!important}
 }
 @media(max-width:360px){header.fixed img[alt="Leasy.cl"]{max-width:76px!important}header.fixed>div:first-child>div:last-of-type>a:nth-of-type(2){font-size:9.5px!important;padding:0 6px!important}}
+
+/* Stitch header: keep the Leasy mark, trial CTA, and menu in separate columns on mobile. */
+@media(max-width:1023px){
+ header.fixed>div:first-child{display:flex!important;justify-content:space-between!important;gap:8px!important}
+ header.fixed>div:first-child>div:first-child{order:1!important;flex:1 1 auto!important;min-width:0!important}
+ header.fixed>div:first-child>div:last-of-type{display:flex!important;position:static!important;order:2!important;flex:0 0 auto!important;gap:0!important;margin-left:auto!important}
+ header.fixed>div:first-child>div:last-of-type>a:first-of-type{display:none!important}
+ header.fixed>div:first-child>div:last-of-type>a:nth-of-type(2){display:inline-flex!important;position:static!important;left:auto!important;top:auto!important;transform:none!important;flex:0 0 auto!important;width:max-content!important;max-width:none!important;min-width:0!important;white-space:nowrap!important}
+ header.fixed>div:first-child>div:last-of-type>a[data-leasy-login-icon]{display:inline-flex!important;position:static!important;left:auto!important;top:auto!important;transform:none!important;flex:0 0 36px!important;width:36px!important;height:36px!important;margin-left:6px!important}
+ header.fixed .leasy-mobile-toggle{order:3!important;flex:0 0 38px!important;margin-left:0!important}
+}
+@media(max-width:480px){
+ header.fixed>div:first-child{padding-left:12px!important;padding-right:12px!important;gap:8px!important}
+ header.fixed img[alt^="Leasy"]{max-width:128px!important;width:auto!important;height:34px!important}
+ header.fixed>div:first-child>div:last-of-type>a:nth-of-type(2){height:36px!important;padding:0 9px!important;font-size:11px!important}
+ header.fixed .leasy-mobile-toggle{width:36px!important;height:36px!important;flex-basis:36px!important}
+}
 
 /* Sitio público conectado a la aplicación, con planes en un único catálogo. */
 .leasy-page{max-width:1200px;margin:0 auto;padding:clamp(28px,5vw,72px) clamp(18px,4vw,48px);color:var(--leasy-ink)}
