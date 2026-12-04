@@ -173,9 +173,13 @@ try {
   const html = await page.text();
   assert.match(html, /Leasy/i, 'IIS root must serve the public Leasy site.');
   assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i, 'IIS root must not serve the internal app shell.');
-  const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
-  assert.ok(assets.some((asset) => asset.endsWith('.js')) && assets.some((asset) => asset.endsWith('.css')));
-  for (const asset of assets) assert.equal((await fetch(`${origin}${asset}`, { headers: forwardedHeaders })).status, 200, `IIS handoff serves ${asset}`);
+  const publicResources = [...html.matchAll(/<(?:script|link|img)[^>]+(?:src|href)=["']([^"']+)["'][^>]*>/g)]
+    .map((match) => match[1]).filter((asset) => !/^(?:[a-z]+:|\/\/|#)/i.test(asset));
+  assert.ok(publicResources.some((asset) => asset.includes('leasy-global.js')) && publicResources.some((asset) => asset.includes('leasy-global.css')));
+  for (const resource of publicResources) {
+    const path = resource.split(/[?#]/, 1)[0];
+    assert.equal((await fetch(new URL(path, origin), { headers: forwardedHeaders })).status, 200, `IIS public resource serves: ${path}`);
+  }
 
   const appPage = await fetch(`${origin}/app/suscripcion`, { headers: forwardedHeaders });
   assert.equal(appPage.status, 200, 'IIS must return the SPA shell for a refreshed app route.');

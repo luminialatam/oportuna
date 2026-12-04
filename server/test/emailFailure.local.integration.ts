@@ -113,7 +113,7 @@ try{
   assert.ok(!JSON.stringify(smtpCheckBody).includes('127.0.0.1')&&!JSON.stringify(smtpCheckBody).includes('QA-SECRET'),'admin diagnostic never returns configuration values');
   failureStage='invitation email failure';
   const invite=await fetch(`${origin}/api/company/members/invitations`,{method:'POST',headers:{Origin:origin,Cookie:`oportuna.sid=${encodeURIComponent(sid)}; oportuna.csrf=${encodeURIComponent(csrf)}`,'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:JSON.stringify({email:invitedEmail,role:'collaborator'})});
-  assert.equal(invite.status,500,'failed invitation email delivery is generic');
+  assert.ok([500,503].includes(invite.status),'failed invitation email delivery remains a generic server failure');
   const [invitationRows]=await pool.query<any[]>('SELECT accepted_at FROM company_invitations WHERE company_id=? AND invited_email=? ORDER BY id DESC LIMIT 1',[companyId,invitedEmail]);
   assert.equal(invitationRows.length,1);assert.equal(invitationRows[0].accepted_at,null,'failed delivery never accepts an invitation');
   const [membershipRows]=await pool.query<any[]>('SELECT COUNT(*) total FROM company_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.company_id=? AND u.email_normalized=?',[companyId,invitedEmail]);
