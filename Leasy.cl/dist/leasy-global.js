@@ -88,10 +88,8 @@
   }
 
   function connectPublicSearch() {
-    document.querySelectorAll('form').forEach((form) => {
-      const submit = form.querySelector('button[type="submit"], button:not([type])');
-      if (!submit || !/buscar licitaciones|buscar oportunidades/i.test(submit.innerText || '')) return;
-      form.addEventListener('submit', (event) => {
+    document.querySelectorAll('#searchTrigger').forEach((button) => {
+      button.addEventListener('click', (event) => {
         event.preventDefault();
         window.location.assign('/app/buscar');
       });
