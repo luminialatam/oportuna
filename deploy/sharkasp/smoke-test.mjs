@@ -79,8 +79,22 @@ async function checkApi() {
     return false;
   }
 }
+async function checkApiRoot() {
+  try {
+    const response = await fetch(new URL('/api', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const body = await response.json().catch(() => null);
+    const ok = response.ok && body?.ok === true && body?.service === 'leasy-api';
+    process.stdout.write('API GET /api: HTTP ' + response.status + '; ' + (ok ? 'JSON OK' : 'respuesta inesperada') + '.\n');
+    return ok;
+  } catch (error) {
+    process.stderr.write('API GET /api: sin respuesta (' + (error instanceof Error ? error.name : 'error de red') + ').\n');
+    return false;
+  }
+}
+
 
 const frontendOk = await checkFrontend();
 const apiOk = await checkApi();
 const sessionRouteOk = await checkSessionRoute();
-process.exitCode = frontendOk && apiOk && sessionRouteOk ? 0 : 1;
+const apiRootOk = await checkApiRoot();
+process.exitCode = frontendOk && apiOk && sessionRouteOk && apiRootOk ? 0 : 1;

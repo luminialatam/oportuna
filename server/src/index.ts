@@ -112,6 +112,7 @@ function requireDb(_req: express.Request, _res: express.Response, next: express.
     next(new MercadoPublicoError('MySQL no está disponible o la migración aún no se ha ejecutado.', 503));
   });
 }
+app.get('/api', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, service: 'leasy-api' }));
 app.get('/api/health', async (req, res) => {
   let mysqlOk = false;
   let mysqlFailureCode: ReturnType<typeof logMysqlFailure> | undefined;
