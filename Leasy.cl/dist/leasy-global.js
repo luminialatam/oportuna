@@ -22,9 +22,17 @@
 
   function routeFor(label) {
     const text = normalize(label);
-    if (/solicitar demo|pedir demo/.test(text)) return DEMO_URL;
+    if (/demo|whatsapp|hablar con|contactar/.test(text)) return DEMO_URL;
     if (/crear cuenta|comenzar gratis|prueba gratis|solicitar acceso/.test(text)) return REGISTER_URL;
     if (/(iniciar sesión|iniciar sesion|acceder|ir a la aplicación|ir a la aplicacion)/.test(text)) return APP_URL;
+    if (/simular|simulador|calculadora|ponderaciones|garantías|garantias/.test(text)) return '/simulador/';
+    if (/auditar|competidor|competencia|proveedor de ejemplo/.test(text)) return '/inteligencia/competencia/';
+    if (/conectar catálogo|conectar catalogo|gestionar mi catálogo|gestionar mi catalogo|ver ficha leasy/.test(text)) return APP_URL;
+    if (/organismos compradores|organismo comprador|buscar|explorar oportunidades/.test(text)) return '/buscar/';
+    if (/autor|publicaciones/.test(text)) return '/autores/rodrigo-astudillo/';
+    if (/descargar|plantilla|informe pdf|modelo/.test(text)) return 'mailto:contacto@leasy.cl?subject=Consulta%20por%20recurso%20Leasy';
+    if (/artículo|articulo|guía|guia|análisis|analisis/.test(text)) return '/recursos/convenio-marco-2026/';
+    if (/volver a (todos los )?recursos|biblioteca completa|todos los recursos|blog/.test(text)) return '/recursos/';
     for (const [key, path] of ROUTES) if (text.includes(key)) return path;
     if (text.includes('buscar oportunidad') || text.includes('explorador')) return '/buscar/';
     if (text.includes('conoce leasy') || text.includes('qué es leasy') || text.includes('que es leasy')) return '/producto/';
@@ -37,6 +45,10 @@
     document.querySelectorAll('a').forEach((anchor) => {
       const label = anchor.innerText || anchor.getAttribute('aria-label') || anchor.title;
       const href = (anchor.getAttribute('href') || '').trim();
+      if (anchor.closest('header') && /leasy|oportuna|insights/i.test(label)) {
+        anchor.href = '/';
+        return;
+      }
       if (href && href !== '#') {
         if (/^https?:\/\//i.test(href) && !/^https?:\/\/(app\.)?leasy\.cl\//i.test(href)) return;
         if (href.startsWith('#')) {
@@ -63,21 +75,27 @@
   }
 
   function ensureConversionLinks() {
+    // Stitch already includes login and trial CTAs in its header. Keep that
+    // layout intact; route conversion handles each existing link in place.
     const nav = document.querySelector('header nav');
-    if (!nav) return;
+    if (!nav || nav.querySelector('[data-path="preguntas-frecuentes"]')) return;
     const template = nav.querySelector('a');
-    const actions = [
-      ['crear-cuenta', 'Crear cuenta', REGISTER_URL],
-      ['solicitar-demo', 'Solicitar demo', DEMO_URL],
-    ];
-    for (const [key, label, href] of actions) {
-      if (nav.querySelector(`[data-path="${key}"]`)) continue;
-      const link = template ? template.cloneNode(false) : document.createElement('a');
-      link.dataset.path = key;
-      link.href = href;
-      link.textContent = label;
-      nav.append(link);
-    }
+    const link = template ? template.cloneNode(false) : document.createElement('a');
+    link.dataset.path = 'preguntas-frecuentes';
+    link.href = '/ayuda/';
+    link.textContent = 'Preguntas frecuentes';
+    nav.append(link);
+  }
+
+  function connectPublicSearch() {
+    document.querySelectorAll('form').forEach((form) => {
+      const submit = form.querySelector('button[type="submit"], button:not([type])');
+      if (!submit || !/buscar licitaciones|buscar oportunidades/i.test(submit.innerText || '')) return;
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        window.location.assign('/app/buscar');
+      });
+    });
   }
 
   function renderPlans() {
@@ -145,6 +163,7 @@
   fixAnchors();
   installMobileNavigation();
   ensureConversionLinks();
+  connectPublicSearch();
 })();
 
 // Sitio público: asistente local de orientación. Se carga desde el paquete estático compartido.
