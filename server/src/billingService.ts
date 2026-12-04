@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import pool from './db.js';
 import { buildUfQuote, callFlow, FlowRequestError, flowPaymentDecision, getDailyUf, safeFlowRedirect, type UfQuote } from './billing.js';
 import { expireCompanyPlanIfNeeded } from './subscriptionService.js';
+import { isMissingBillingSchemaColumn } from './subscriptionState.js';
 import { startCompanyTrialOnConnection } from './subscriptionState.js';
 import type { CanonicalPlanId } from '../../shared/planCatalog.js';
 
@@ -191,17 +192,18 @@ export async function confirmCompanyPayment(token: string): Promise<boolean> {
     if (!subscriptionUpdate.affectedRows) throw new BillingUnavailableError('La suscripción de la empresa no está disponible para activar el pago confirmado.');
     await connection.commit();
     return true;
-  } catch (error) { await connection.rollback(); throw error; }
-  finally { connection.release(); }
-}
-
-export async function getCompanyBillingStatus(companyId: number) {
-  await expireCompanyPlanIfNeeded(companyId);
+  } catch (error) { await connecexport async function getCompanyBillingStatus(companyId: number) {
+  try { await expireCompanyPlanIfNeeded(companyId); }
+  catch (error) {
+    if (!isMissingBillingSchemaColumn(error)) throw error;
+    console.warn('[billing] billing schema is incomplete; payment status is unavailable');
+    return { subscription: null, paymentMethod: null, latestQuote: null, billingSchemaAvailable: false };
+  }
   const [[subscriptions], [cards], [quotes]] = await Promise.all([
     pool.query<any[]>('SELECT status,trial_started_at trialStartedAt,trial_ends_at trialEndsAt,paid_until paidUntil FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]),
     pool.query<any[]>('SELECT status,card_type cardType,last4 FROM company_flow_customers WHERE company_id=? LIMIT 1', [companyId]),
     pool.query<any[]>('SELECT id,plan,purchase_type purchaseType,uf_date ufDate,uf_value ufValue,price_uf priceUf,net_clp netClp,vat_clp vatClp,total_clp totalClp,expires_at expiresAt,status FROM company_checkout_quotes WHERE company_id=? ORDER BY created_at DESC LIMIT 1', [companyId]),
   ]);
   const quote = quotes[0] ?? null;
-  return { subscription: subscriptions[0] ?? null, paymentMethod: cards[0] ?? null, latestQuote: quote ? { ...quote, ufValue: Number(quote.ufValue), priceUf: Number(quote.priceUf), netClp: Number(quote.netClp), vatClp: Number(quote.vatClp), totalClp: Number(quote.totalClp) } : null };
+  return { subscription: subscriptions[0] ?? null, paymentMethod: cards[0] ?? null, latestQuote: quote ? { ...quote, ufValue: Number(quote.ufValue), priceUf: Number(quote.priceUf), netClp: Number(quote.netClp), vatClp: Number(quote.vatClp), totalClp: Number(quote.totalClp) } : null, billingSchemaAvailable: true };
 }
