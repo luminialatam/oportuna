@@ -43,11 +43,15 @@ for (const path of [
   'Leasy.cl/dist/autores/rodrigo-astudillo/index.html',
 ]) assert.ok(existsSync(resolve(root, path)), `Existe la pantalla Stitch ${path}`);
 const publicHome = readFileSync(resolve(root, 'Leasy.cl/dist/index.html'), 'utf8');
+const publicExplorer = readFileSync(resolve(root, 'Leasy.cl/dist/buscar/index.html'), 'utf8');
 const publicPlans = readFileSync(resolve(root, 'Leasy.cl/dist/planes/index.html'), 'utf8');
 const competitionPage = readFileSync(resolve(root, 'Leasy.cl/dist/inteligencia/competencia/index.html'), 'utf8');
 assert.match(publicHome, /id="mockup"[\s\S]*?Vista de demostración/);
 assert.match(publicHome, /\/app\/login\?intent=register/);
 assert.match(publicHome, /Solicitar demo/);
+assert.match(publicHome, /leasy-global\\.js\\?v=stitch-20261204-2/);
+assert.match(publicExplorer, /<a[^>]*id="searchTrigger"[^>]*href="\\/app\\/buscar"/);
+assert.doesNotMatch(publicExplorer, /<button[^>]*id="searchTrigger"/);
 assert.doesNotMatch(publicHome, /1\.500 proveedores/);
 assert.match(publicPlans, /data-leasy-plan-catalog/);
 assert.doesNotMatch(publicPlans, /2,2 UF|3,2 UF|5,0 UF|14 días/);
