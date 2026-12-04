@@ -192,7 +192,11 @@ export async function confirmCompanyPayment(token: string): Promise<boolean> {
     if (!subscriptionUpdate.affectedRows) throw new BillingUnavailableError('La suscripción de la empresa no está disponible para activar el pago confirmado.');
     await connection.commit();
     return true;
-  } catch (error) { await connecexport async function getCompanyBillingStatus(companyId: number) {
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+}
+
+export async function getCompanyBillingStatus(companyId: number) {
   try { await expireCompanyPlanIfNeeded(companyId); }
   catch (error) {
     if (!isMissingBillingSchemaColumn(error)) throw error;
