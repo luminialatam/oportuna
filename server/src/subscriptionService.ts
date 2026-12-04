@@ -1,7 +1,7 @@
 import type { PoolConnection } from 'mysql2/promise';
 import pool from './db.js';
 import { canonicalPlans, commercialCatalog, isPlanId, resolveCanonicalPlanId, type PlanId } from '../../shared/planCatalog.js';
-import { expireCompanyPlanOnConnection } from './subscriptionState.js';
+import { expireCompanyPlanOnConnection, isMissingBillingSchemaColumn } from './subscriptionState.js';
 
 const canonicalPlanEntries = Object.fromEntries(canonicalPlans.map(plan => [plan.id, { id: plan.id, name: plan.name, priceUf: plan.priceUf, description: plan.description, benefits: plan.benefits, ...plan.limits, legacy: false }])) as Record<'crece'|'escala'|'pro', any>;
 export const planCatalog = {
@@ -34,27 +34,40 @@ export async function expireCompanyPlanIfNeeded(companyId: number, connection: P
 }
 
 export async function getCompanyPlan(companyId: number, connection: Pick<PoolConnection, 'query'> = pool) {
-  await expireCompanyPlanIfNeeded(companyId, connection);
+  try { await expireCompanyPlanIfNeeded(companyId, connection); }
+  catch (error) {
+    if (!isMissingBillingSchemaColumn(error)) throw error;
+    console.warn('[subscription] billing schema is incomplete; plan expiry was not evaluated');
+  }
   const [rows] = await connection.query<any[]>('SELECT plan FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]);
   const plan = isPlanId(rows[0]?.plan) ? rows[0].plan as PlanId : 'crece';
   return planCatalog[plan];
 }
 
-export async function getCompanyPlanSummary(companyId: number) {
-  const plan = await getCompanyPlan(companyId);
-  const [[subscription], [users], [pending], [analyses], [tracked], [recommendations]] = await Promise.all([
-    pool.query<any[]>('SELECT billing_period billingPeriod,status,trial_started_at trialStartedAt,trial_ends_at trialEndsAt,paid_until paidUntil FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]),
-    pool.query<any[]>('SELECT COUNT(*) total FROM company_memberships WHERE company_id=? AND status=\'active\'', [companyId]),
-    pool.query<any[]>("SELECT COUNT(*) total FROM company_invitations WHERE company_id=? AND accepted_at IS NULL AND expires_at>UTC_TIMESTAMP()", [companyId]),
-    pool.query<any[]>("SELECT COUNT(*) total FROM company_plan_analysis_usage WHERE company_id=? AND created_at>=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-01')", [companyId]),
-    pool.query<any[]>("SELECT COUNT(*) total FROM company_opportunity_tracking WHERE company_id=? AND estado<>'discarded'", [companyId]),
-    pool.query<any[]>("SELECT COUNT(DISTINCT codigo_externo) total FROM company_user_opportunity_states WHERE company_id=? AND first_recommended_at>=DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY)", [companyId]),
+export async function getCompanyPlanSummary(companyId: number, connection: Pick<PoolConnection, 'query'> = pool) {
+  const plan = await getCompanyPlan(companyId, connection);
+  let subscription: any[] = [];
+  let billingSchemaAvailable = true;
+  try {
+    [subscription] = await connection.query<any[]>('SELECT billing_period billingPeriod,status,trial_started_at trialStartedAt,trial_ends_at trialEndsAt,paid_until paidUntil FROM company_subscriptions WHERE company_id=? LIMIT 1', [companyId]);
+  } catch (error) {
+    if (!isMissingBillingSchemaColumn(error)) throw error;
+    billingSchemaAvailable = false;
+    console.warn('[subscription] billing columns are unavailable; returning the stored plan without a billing state');
+  }
+  const [[users], [pending], [analyses], [tracked], [recommendations]] = await Promise.all([
+    connection.query<any[]>('SELECT COUNT(*) total FROM company_memberships WHERE company_id=? AND status=\'active\'', [companyId]),
+    connection.query<any[]>("SELECT COUNT(*) total FROM company_invitations WHERE company_id=? AND accepted_at IS NULL AND expires_at>UTC_TIMESTAMP()", [companyId]),
+    connection.query<any[]>("SELECT COUNT(*) total FROM company_plan_analysis_usage WHERE company_id=? AND created_at>=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-01')", [companyId]),
+    connection.query<any[]>("SELECT COUNT(*) total FROM company_opportunity_tracking WHERE company_id=? AND estado<>'discarded'", [companyId]),
+    connection.query<any[]>("SELECT COUNT(DISTINCT codigo_externo) total FROM company_user_opportunity_states WHERE company_id=? AND first_recommended_at>=DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY)", [companyId]),
   ]);
   return {
     plan,
     billingPeriod: subscription[0]?.billingPeriod === 'annual' ? 'annual' : 'monthly',
     commercial: { currency: commercialCatalog.currency, billingPeriod: commercialCatalog.billingPeriod, vatRate: commercialCatalog.vatRate, trialDays: commercialCatalog.trialDays, legacyPlanId: plan.legacy ? plan.id : null, mappedPlanId: resolveCanonicalPlanId(plan.id as PlanId) },
-    billingStatus: subscription[0]?.status ?? 'free',
+    billingSchemaAvailable,
+    billingStatus: billingSchemaAvailable ? subscription[0]?.status ?? 'free' : 'unknown',
     trialStartedAt: subscription[0]?.trialStartedAt ?? null,
     trialEndsAt: subscription[0]?.trialEndsAt ?? null,
     paidUntil: subscription[0]?.paidUntil ?? null,
@@ -65,7 +78,6 @@ export async function getCompanyPlanSummary(companyId: number) {
     },
   };
 }
-
 export async function assertCanInviteMember(connection: PoolConnection, companyId: number) {
   const plan = await getCompanyPlan(companyId, connection);
   const [[active], [pending]] = await Promise.all([
