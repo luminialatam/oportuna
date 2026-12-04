@@ -50,7 +50,7 @@ assert.match(publicHome, /id="mockup"[\s\S]*?Vista de demostración/);
 assert.match(publicHome, /\/app\/login\?intent=register/);
 assert.match(publicHome, /Solicitar demo/);
 assert.match(publicHome, /leasy-global\\.js\\?v=stitch-20261204-2/);
-assert.match(publicExplorer, /<a[^>]*id="searchTrigger"[^>]*href="\\/app\\/buscar"/);
+assert.match(publicExplorer, /<a[^>]*id="searchTrigger"[^>]*href="\/app\/buscar"/);
 assert.doesNotMatch(publicExplorer, /<button[^>]*id="searchTrigger"/);
 assert.doesNotMatch(publicHome, /1\.500 proveedores/);
 assert.match(publicPlans, /data-leasy-plan-catalog/);
