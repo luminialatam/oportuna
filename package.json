@@ -28,6 +28,7 @@
     "test:qa-csrf-origin": "node --import tsx server/test/qaCsrfOrigin.unit.mjs",
     "test:company-seeds": "node --import tsx src/companyWebsiteSeeds.unit.ts",
     "test:plan-catalog": "node --import tsx shared/planCatalog.unit.ts",
+    "test:subscription-schema-compat": "node --import tsx server/test/subscriptionSchemaCompatibility.unit.ts",
     "test:plan-intent": "node --import tsx src/planIntent.unit.ts",
     "test:subscription-refresh": "node --import tsx src/subscriptionRefresh.unit.ts",
     "test:api-error-message": "node --import tsx src/apiErrorMessage.unit.ts",
