@@ -24,6 +24,8 @@ try {
     '015_saas_onboarding.sql',
     '016_email_verification.sql',
     '018_company_subscriptions.sql',
+    '019_company_plan_change_requests.sql',
+    '028_uf_checkout_trials.sql',
   ]) {
     const sql = await readFile(resolve('server/migrations', migration), 'utf8');
     await connection.query(sql);
