@@ -1,7 +1,9 @@
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { getCompanyMatches } from './companyService.js';
-import { expireCompanyPlanIfNeeded, planCatalog, isPlanId, type PlanId } from './subscriptionService.js';
+import type { PoolConnection } from 'mysql2/promise';
+import { planCatalog, isPlanId, type PlanId } from './subscriptionService.js';
+import { isMissingBillingSchemaColumn } from './subscriptionState.js';
 import { getOpportunityTeam, recordCompanyActivity, saveOpportunityTeam } from './collaborationService.js';
 
 export type OpportunityFeedFilter = 'recommended' | 'unread' | 'discarded';
@@ -23,6 +25,18 @@ function currentContext() {
   return { userId: context.userId, companyId: context.companyId };
 }
 
+export async function expireCompanyPlanForOpportunityFeed(companyId: number, connection: Pick<PoolConnection, 'query'>) {
+  try {
+    await connection.query(`UPDATE company_subscriptions SET plan='crece',status='free'
+      WHERE company_id=? AND ((status='trialing' AND trial_ends_at<=UTC_TIMESTAMP()) OR (status='active' AND paid_until IS NOT NULL AND paid_until<=UTC_TIMESTAMP()))`, [companyId]);
+    return true;
+  } catch (error) {
+    if (!isMissingBillingSchemaColumn(error)) throw error;
+    console.warn('[subscription] billing columns are unavailable; opportunity feed kept the stored plan');
+    return false;
+  }
+}
+
 export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
   const { userId, companyId } = currentContext();
   if (filter === 'discarded') {
@@ -40,7 +54,9 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
   try {
     await connection.beginTransaction();
     // Serializes weekly recommendation assignment and plan changes for this company.
-    await expireCompanyPlanIfNeeded(companyId, connection);
+    // Opportunity access remains available on legacy production schemas;
+    // subscription state stays untouched until the billing schema exists.
+    await expireCompanyPlanForOpportunityFeed(companyId, connection);
     let [subscription] = await connection.query<any[]>('SELECT plan FROM company_subscriptions WHERE company_id=? FOR UPDATE', [companyId]);
     if (!subscription.length) {
       await connection.execute("INSERT IGNORE INTO company_subscriptions (company_id,plan) VALUES (?,'crece')", [companyId]);
