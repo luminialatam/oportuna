@@ -37,7 +37,37 @@ try {
   assert.match(config, /arguments="sharkasp-bootstrap\.mjs"/);
   assert.match(config, /value="%HTTP_PLATFORM_PORT%"/);
   assert.doesNotMatch(config, /<rewrite\b/i);
-  assert.match(await readFile(join(site, 'sharkasp-runtime-config.mjs'), 'utf8'), /PROCESS_ROLE:\s*'all'/);
+  const workflow = await readFile(join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(workflow, /environment:\s*production/);
+  assert.doesNotMatch(workflow, /MsDeploy\.axd|\?site=|iisApp=(?!\$env:)[^\s,]+/i, 'deployment endpoints and IIS site names must come from protected production secrets');
+  assert.doesNotMatch(workflow, /smoke-test\.mjs\s+https?:\/\//i, 'production smoke URL must come from protected configuration');
+  assert.doesNotMatch(workflow, /\b[a-z0-9]+-\d+-site\d+\b/i, 'host-specific site names must not be committed in the public workflow');
+  assert.doesNotMatch(workflow, /server-dir:\s*\/(?!\s|\s*$)[^\s]+/i, 'FTP deployment paths must not be committed in the public workflow');
+  for (const name of ['SHARKASP_WEBDEPLOY_ENDPOINT', 'SHARKASP_IIS_SITE_NAME', 'SHARKASP_FTP_SERVER_DIR', 'LEASY_PUBLIC_BASE_URL']) {
+    assert.ok(workflow.includes(`secrets.${name}`), `${name} must be read from the protected production environment`);
+  }
+  const publicRuntimePaths = [
+    join(site, 'sharkasp-runtime-config.mjs'),
+    join(site, 'deploy', 'sharkasp', 'sharkasp-runtime-config.mjs'),
+  ];
+  for (const path of publicRuntimePaths) {
+    const publicRuntime = await readFile(path, 'utf8');
+    assert.match(publicRuntime, /PROCESS_ROLE:\s*'all'/);
+    assert.doesNotMatch(publicRuntime, /https?:\/\//i, 'public runtime config and deployment artifact must not contain literal origins or internal domains');
+    assert.doesNotMatch(publicRuntime, /\b[a-z0-9]+-\d+-site\d+\b/i, 'public runtime config and deployment artifact must not contain provider site identifiers');
+    assert.doesNotMatch(publicRuntime, /\b(?:APP_PUBLIC_URL|CLIENT_ORIGIN|FLOW_ENV)\s*:/, 'runtime endpoints and Flow environment must load from protected server configuration');
+    assert.match(publicRuntime, /FLOW_PRODUCTION_ACTIONS_ENABLED:\s*'false'/, 'production billing actions must remain disabled');
+  }
+  const privateRuntimeKeys = /\bDB_(?:HOST|PORT|NAME|USER)\s*:/;
+  assert.doesNotMatch(await readFile(publicRuntimePaths[0], 'utf8'), privateRuntimeKeys, 'public deployment artifact must not contain private database connection metadata');
+  assert.doesNotMatch(await readFile(join(site, 'deploy', 'sharkasp', 'sharkasp-runtime-config.mjs'), 'utf8'), privateRuntimeKeys, 'deploy source must not publish private database connection metadata');
+  const privateDatabaseHostnames = /\bmysql\d+\.[a-z0-9.-]+\b/i;
+  const providerSiteIdentifiers = /\b[a-z0-9]+-\d+-site\d+\b/i;
+  for (const file of ['runtimeConfig.js', 'mysqlTlsConfig.js']) {
+    const compiled = await readFile(join(site, 'dist-server', 'server', 'src', file), 'utf8');
+    assert.doesNotMatch(compiled, privateDatabaseHostnames, `${file} must not embed private database hostnames`);
+    assert.doesNotMatch(compiled, providerSiteIdentifiers, `${file} must not embed provider site identifiers`);
+  }
   console.log('PASS SharkASP deploy artifact: public Leasy root, app shell under /app/assets, public resources, and IIS Node routing verified.');
 } finally {
   await rm(site, { recursive: true, force: true });

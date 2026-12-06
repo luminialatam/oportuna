@@ -68,6 +68,7 @@ jobs:
             test:runtime \
             test:mysql-diagnostics \
             test:sharkasp-runtime-config \
+            test:sharkasp-flow-bootstrap \
             test:sharkasp-artifact \
             test:matching \
             test:company-matches \
@@ -230,9 +231,10 @@ jobs:
   deploy-production:
     name: Publish combined Leasy and Oportuna site with rollback package
     needs: [verify, verify-railpack-runtime, verify-iis-windows-runtime]
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
     timeout-minutes: 35
+    environment: production
     steps:
       - name: Check out smoke-test script
         uses: actions/checkout@v4
@@ -255,6 +257,7 @@ jobs:
           $package = Join-Path $env:RUNNER_TEMP 'oportuna-iis-linux-artifact'
           $required = @('web.config','index.html','dist\app\index.html','sharkasp-bootstrap.mjs','sharkasp-runtime-config.mjs','package.json','dist-server\server\src\index.js','node_modules\argon2\prebuilds\win32-x64\argon2.glibc.node')
           foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) { throw "Deployment package is missing a required file ($file)." } }
+          if ((Get-FileHash web.config).Hash -ne (Get-FileHash (Join-Path $package 'web.config')).Hash) { throw 'Deployment web.config differs from the validated repository version.' }
           [xml]$config = Get-Content -Raw (Join-Path $package 'web.config')
           if ($null -ne $config.configuration.'system.webServer'.rewrite) { throw 'Deployment web.config contains rewrite rules.' }
           $publicHtml = Get-Content -Raw (Join-Path $package 'index.html')
@@ -270,16 +273,25 @@ jobs:
         env:
           WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
           WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
+          SHARKASP_WEBDEPLOY_ENDPOINT: ${{ secrets.SHARKASP_WEBDEPLOY_ENDPOINT }}
+          SHARKASP_IIS_SITE_NAME: ${{ secrets.SHARKASP_IIS_SITE_NAME }}
+          SHARKASP_FTP_SERVER_DIR: ${{ secrets.SHARKASP_FTP_SERVER_DIR }}
+          LEASY_PUBLIC_BASE_URL: ${{ secrets.LEASY_PUBLIC_BASE_URL }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
           $candidates = @("$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe", "${env:ProgramFiles(x86)}\IIS\Microsoft Web Deploy V3\msdeploy.exe")
           $msdeploy = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (-not $msdeploy) { throw 'Web Deploy client is not installed on the deployment runner.' }
-          if ([string]::IsNullOrWhiteSpace($env:WEBDEPLOY_USERNAME) -or [string]::IsNullOrWhiteSpace($env:WEBDEPLOY_PASSWORD)) { throw 'Site-scoped rollback credentials are unavailable.' }
-          $endpoint = 'https://win1006.site4now.net:8172/MsDeploy.axd?site=luminiadev-001-site5'
+          $endpoint = $env:SHARKASP_WEBDEPLOY_ENDPOINT
+          $requiredProtected = @('WEBDEPLOY_USERNAME','WEBDEPLOY_PASSWORD','SHARKASP_WEBDEPLOY_ENDPOINT','SHARKASP_IIS_SITE_NAME','SHARKASP_FTP_SERVER_DIR','LEASY_PUBLIC_BASE_URL','FTP_SERVER','FTP_USERNAME','FTP_PASSWORD')
+          $missingProtected = @($requiredProtected | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+          if ($missingProtected.Count -gt 0) { throw ("Missing protected production secret(s): " + ($missingProtected -join ", ")) }
           $auth = "computerName=$endpoint,userName=$env:WEBDEPLOY_USERNAME,password=$env:WEBDEPLOY_PASSWORD,authType=Basic"
           $package = Join-Path $env:RUNNER_TEMP 'leasy-site-before-deploy.zip'
-          $source = "iisApp=luminiadev-001-site5,$auth"
+          $source = "iisApp=$env:SHARKASP_IIS_SITE_NAME,$auth"
           $output = & $msdeploy -verb:sync "-source:$source" "-dest:package=$package" 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $package -PathType Leaf)) { throw 'Site-scoped rollback package could not be created; publish was stopped.' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -287,7 +299,7 @@ jobs:
           try {
             if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)Content/' -and -not $_.FullName.EndsWith('/') })) { throw 'Rollback package contains no site content; publish was stopped.' }
           } finally { $archive.Dispose() }
-          $restoreOutput = & $msdeploy -verb:sync "-source:package=$package" "-dest:iisApp=luminiadev-001-site5,$auth" -whatif 2>&1 | Out-String
+          $restoreOutput = & $msdeploy -verb:sync "-source:package=$package" "-dest:iisApp=$env:SHARKASP_IIS_SITE_NAME,$auth" -whatif 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0) { throw 'Rollback restore simulation failed; publish was stopped.' }
           "MSDEPLOY_PATH=$msdeploy" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "ROLLBACK_PACKAGE=$package" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -306,7 +318,7 @@ jobs:
           Set-Content -LiteralPath $config -Value $content -Encoding utf8
           Write-Output 'IIS recycle marker added to the deployment package.'
 
-      - name: Publish only inside the restricted /Liciapp FTP account
+      - name: Publish site with protected FTP settings
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -315,7 +327,7 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: ${{ runner.temp }}/oportuna-iis-linux-artifact/
-          server-dir: /
+          server-dir: ${{ secrets.SHARKASP_FTP_SERVER_DIR }}
           dangerous-clean-slate: false
           exclude: |
             **/node_modules/**
@@ -324,11 +336,13 @@ jobs:
             **/secrets.json
 
       - name: Verify the public site and database
+        env:
+          LEASY_PUBLIC_BASE_URL: ${{ secrets.LEASY_PUBLIC_BASE_URL }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           for ($attempt = 1; $attempt -le 12; $attempt++) {
-            node deploy/sharkasp/smoke-test.mjs https://leasy.cl
+            node deploy/sharkasp/smoke-test.mjs $env:LEASY_PUBLIC_BASE_URL
             if ($LASTEXITCODE -eq 0) { exit 0 }
             Write-Output "Post-deploy check is not ready (attempt $attempt of 12)."
             if ($attempt -lt 12) { Start-Sleep -Seconds 10 }
@@ -341,11 +355,13 @@ jobs:
         env:
           WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
           WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
+          SHARKASP_WEBDEPLOY_ENDPOINT: ${{ secrets.SHARKASP_WEBDEPLOY_ENDPOINT }}
+          SHARKASP_IIS_SITE_NAME: ${{ secrets.SHARKASP_IIS_SITE_NAME }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $endpoint = 'https://win1006.site4now.net:8172/MsDeploy.axd?site=luminiadev-001-site5'
+          $endpoint = $env:SHARKASP_WEBDEPLOY_ENDPOINT
           $auth = "computerName=$endpoint,userName=$env:WEBDEPLOY_USERNAME,password=$env:WEBDEPLOY_PASSWORD,authType=Basic"
-          $output = & $env:MSDEPLOY_PATH -verb:sync "-source:package=$env:ROLLBACK_PACKAGE" "-dest:iisApp=luminiadev-001-site5,$auth" 2>&1 | Out-String
+          $output = & $env:MSDEPLOY_PATH -verb:sync "-source:package=$env:ROLLBACK_PACKAGE" "-dest:iisApp=$env:SHARKASP_IIS_SITE_NAME,$auth" 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0) { throw 'Automatic restoration of the pre-deployment site failed; inspect the Web Deploy result.' }
           Write-Output 'ROLLBACK=PASS; pre-deployment site package restored.'
 

@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fixedEnvironment } from './sharkasp-runtime-config.mjs';
+import { fixedEnvironment } from './deploy/sharkasp/sharkasp-runtime-config.mjs';
 
 const appRoot = dirname(fileURLToPath(import.meta.url));
 const entrypoint = join(appRoot, 'dist-server', 'server', 'src', 'index.js');
@@ -12,47 +12,52 @@ function fail(message) {
 }
 
 const privateVariableNames = [
-  'DB_PASSWORD', 'MERCADOPUBLICO_TICKET', 'SYNC_API_TOKEN', 'GROQ_API_KEY',
+  'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'MERCADOPUBLICO_TICKET', 'SYNC_API_TOKEN', 'GROQ_API_KEY',
+  'APP_PUBLIC_URL', 'CLIENT_ORIGIN', 'FLOW_ENV', 'FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY', 'DB_SSL_SHARKASP_COMPAT',
+  'FLOW_API_KEY', 'FLOW_SECRET_KEY',
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM',
   'SMTP_HELO_NAME', 'SMTP_TIMEOUT_MS',
 ];
 const allowedPrivateVariables = new Set(privateVariableNames);
+const flowCredentialSets = {
+  sandbox: ['FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY'],
+  production: ['FLOW_API_KEY', 'FLOW_SECRET_KEY'],
+};
 
 function isInside(candidate, parent) {
   const rel = relative(parent, candidate);
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
 }
 
-function loadPrivateSecrets() {
-  const configuredPath = process.env.OPORTUNA_PRIVATE_SECRETS_PATH?.trim();
-  const isolatedStaging = process.env.OPORTUNA_DEPLOYMENT_PROFILE === 'isolated-staging';
-  const defaultSecretPath = resolve(appRoot, '..', 'oportuna-private', 'secrets.json');
+export function loadPrivateSecrets({ secretPath: suppliedPath, root = appRoot, env = process.env, platform = process.platform, runtimeConfig = fixedEnvironment } = {}) {
+  const configuredPath = env.OPORTUNA_PRIVATE_SECRETS_PATH?.trim();
+  const isolatedStaging = env.OPORTUNA_DEPLOYMENT_PROFILE === 'isolated-staging';
+  const defaultSecretPath = resolve(root, '..', 'oportuna-private', 'secrets.json');
+  // All private values, including Flow, must come only from the private file.
+  for (const name of privateVariableNames) delete env[name];
   if (isolatedStaging) {
     if (!configuredPath) return { error: 'Staging requiere una ruta privada de secretos exclusiva.' };
-    for (const name of privateVariableNames) delete process.env[name];
   }
-  const secretPath = configuredPath
-    ? resolve(appRoot, configuredPath)
+  const secretPath = suppliedPath ? resolve(suppliedPath) : configuredPath
+    ? resolve(root, configuredPath)
     : defaultSecretPath;
-  const comparableSecretPath = process.platform === 'win32' ? secretPath.toLowerCase() : secretPath;
-  const comparableDefaultPath = process.platform === 'win32' ? defaultSecretPath.toLowerCase() : defaultSecretPath;
+  const comparableSecretPath = platform === 'win32' ? secretPath.toLowerCase() : secretPath;
+  const comparableDefaultPath = platform === 'win32' ? defaultSecretPath.toLowerCase() : defaultSecretPath;
   if (isolatedStaging && comparableSecretPath === comparableDefaultPath) {
     return { error: 'Staging debe usar un archivo de secretos separado del sitio compartido.' };
   }
   if (!existsSync(secretPath)) {
-    return isolatedStaging
-      ? { error: 'No existe el archivo privado dedicado a staging.' }
-      : { source: 'process_environment' };
+    return { error: isolatedStaging ? 'No existe el archivo privado dedicado a staging.' : 'No existe el archivo privado requerido para el sitio.' };
   }
   const stat = lstatSync(secretPath);
   if (stat.isSymbolicLink() || !stat.isFile() || stat.size < 2 || stat.size > 8192) {
     return { error: 'El archivo privado debe ser un archivo regular, pequeño y no ser un enlace.' };
   }
-  if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
+  if (platform !== 'win32' && (stat.mode & 0o077) !== 0) {
     return { error: 'En sistemas POSIX el archivo privado debe tener permisos 0600.' };
   }
   const actualPath = realpathSync(secretPath);
-  if (isInside(actualPath, realpathSync(appRoot))) return { error: 'El archivo privado debe estar fuera de la raíz web de Liciapp.' };
+  if (isInside(actualPath, realpathSync(root))) return { error: 'El archivo privado debe estar fuera de la raíz web de Liciapp.' };
   let values;
   try {
     values = JSON.parse(readFileSync(actualPath, 'utf8'));
@@ -66,7 +71,37 @@ function loadPrivateSecrets() {
   for (const [name, value] of Object.entries(values)) {
     if (typeof value !== 'string' || !value.trim()) return { error: 'El archivo privado contiene un valor vacío o no textual.' };
   }
-  for (const [name, value] of Object.entries(values)) process.env[name] = value;
+  const missingRuntimeSettings = ['APP_PUBLIC_URL', 'CLIENT_ORIGIN', 'FLOW_ENV'].filter((name) => !values[name]?.trim());
+  if (missingRuntimeSettings.length) return { error: `Faltan valores privados de runtime: ${missingRuntimeSettings.join(', ')}.` };
+  try {
+    const publicUrl = new URL(values.APP_PUBLIC_URL);
+    const origins = values.CLIENT_ORIGIN.split(',').map((origin) => new URL(origin.trim()));
+    if (publicUrl.protocol !== 'https:' || origins.some((origin) => origin.protocol !== 'https:')) throw new Error('invalid protocol');
+  } catch {
+    return { error: 'APP_PUBLIC_URL y CLIENT_ORIGIN privados deben contener URLs HTTPS válidas.' };
+  }
+  for (const [name, value] of Object.entries(values)) env[name] = value;
+  const missingDatabaseSettings = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER'].filter((name) => !values[name]?.trim());
+  if (missingDatabaseSettings.length) return { error: `Faltan parámetros privados de conexión a base de datos: ${missingDatabaseSettings.join(', ')}.` };
+  if (!/^\d+$/.test(values.DB_PORT) || Number(values.DB_PORT) < 1 || Number(values.DB_PORT) > 65535) return { error: 'DB_PORT privado debe ser un puerto válido.' };
+  const flowMode = values.FLOW_ENV;
+  const sandboxPresent = flowCredentialSets.sandbox.map((name) => Boolean(values[name]?.trim()));
+  const productionPresent = flowCredentialSets.production.map((name) => Boolean(values[name]?.trim()));
+  const anyFlowConfig = sandboxPresent.some(Boolean) || productionPresent.some(Boolean);
+  if (runtimeConfig.FLOW_ENV && values.FLOW_ENV !== runtimeConfig.FLOW_ENV) {
+    return { error: 'FLOW_ENV del archivo privado no coincide con el entorno fijo del proceso.' };
+  }
+  if (!['sandbox', 'production'].includes(flowMode)) return { error: 'FLOW_ENV debe ser sandbox o production.' };
+  if (sandboxPresent[0] !== sandboxPresent[1] || productionPresent[0] !== productionPresent[1]) {
+    return { error: 'La configuración de Flow está incompleta; cada entorno requiere su par de claves.' };
+  }
+  const selectedPresent = flowMode === 'production' ? productionPresent : sandboxPresent;
+  const otherPresent = flowMode === 'production' ? sandboxPresent : productionPresent;
+  if (anyFlowConfig && !selectedPresent.every(Boolean)) {
+    return { error: `Faltan ambas credenciales privadas de Flow para ${flowMode}.` };
+  }
+  if (otherPresent.some(Boolean)) return { error: 'La configuración de Flow es ambigua: el archivo debe contener solo las claves del entorno seleccionado.' };
+  env.FLOW_ENV = flowMode;
   return { source: 'private_file' };
 }
 function safeError(error) {
@@ -85,6 +120,7 @@ function diagnostic(code, detail = '') {
   process.exit(1);
 }
 
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 if (process.platform !== 'win32' || process.arch !== 'x64') {
   fail('Este archivo es para Node.js Application de SharkASP en Windows x64; Railpack debe iniciar con npm start.');
 }
@@ -129,4 +165,5 @@ try {
   process.stdout.write('[oportuna-iis-startup] phase=entrypoint status=loaded.\n');
 } catch (error) {
   diagnostic('SERVER_IMPORT_FAILED', safeError(error));
+}
 }

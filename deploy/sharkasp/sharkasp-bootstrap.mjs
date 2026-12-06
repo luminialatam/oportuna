@@ -13,8 +13,13 @@ const diagnoseOnly = args.has('--diagnose');
 const simulateIis = args.has('--simulate-iis');
 const simulationSecretArgument = process.argv.find((arg) => arg.startsWith('--simulate-secrets-file='));
 
-const requiredPrivateVariables = ['DB_PASSWORD', 'MERCADOPUBLICO_TICKET', 'SYNC_API_TOKEN'];
-const allowedSecretVariables = new Set([...requiredPrivateVariables, 'GROQ_API_KEY']);
+const requiredPrivateVariables = ['APP_PUBLIC_URL', 'CLIENT_ORIGIN', 'FLOW_ENV', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'MERCADOPUBLICO_TICKET', 'SYNC_API_TOKEN'];
+const flowCredentialSets = {
+  sandbox: ['FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY'],
+  production: ['FLOW_API_KEY', 'FLOW_SECRET_KEY'],
+};
+const optionalSecretVariables = ['GROQ_API_KEY', 'DB_SSL_SHARKASP_COMPAT', ...Object.values(flowCredentialSets).flat()];
+const allowedSecretVariables = new Set([...requiredPrivateVariables, ...optionalSecretVariables]);
 
 function isInside(candidate, parent) {
   const rel = relative(parent, candidate);
@@ -49,10 +54,21 @@ function loadPrivateSecrets() {
   if (unexpected.length) return { error: 'El archivo privado contiene campos no permitidos.' };
   for (const name of allowedSecretVariables) {
     const value = values[name];
-    if (value == null && name === 'GROQ_API_KEY') continue;
+    if (value == null && optionalSecretVariables.includes(name)) continue;
     if (typeof value !== 'string' || !value.trim()) return { error: `El archivo privado requiere un valor de texto para ${name}.` };
     process.env[name] = value;
   }
+  const flowMode = values.FLOW_ENV;
+  const sandboxPresent = flowCredentialSets.sandbox.map((name) => Boolean(values[name]?.trim()));
+  const productionPresent = flowCredentialSets.production.map((name) => Boolean(values[name]?.trim()));
+  const anyFlowConfig = sandboxPresent.some(Boolean) || productionPresent.some(Boolean);
+  if (fixedEnvironment.FLOW_ENV && values.FLOW_ENV !== fixedEnvironment.FLOW_ENV) return { error: 'FLOW_ENV del archivo privado no coincide con el entorno fijo del proceso.' };
+  if (!['sandbox', 'production'].includes(flowMode)) return { error: 'FLOW_ENV debe ser sandbox o production.' };
+  if (sandboxPresent[0] !== sandboxPresent[1] || productionPresent[0] !== productionPresent[1]) return { error: 'La configuración de Flow está incompleta; cada entorno requiere su par de claves.' };
+  const selectedPresent = flowMode === 'production' ? productionPresent : sandboxPresent;
+  const otherPresent = flowMode === 'production' ? sandboxPresent : productionPresent;
+  if (anyFlowConfig && !selectedPresent.every(Boolean)) return { error: `Faltan ambas credenciales privadas de Flow para ${flowMode}.` };
+  if (otherPresent.some(Boolean)) return { error: 'La configuración de Flow es ambigua: el archivo debe contener solo las claves del entorno seleccionado.' };
   return { path: actualPath };
 }
 
@@ -78,6 +94,8 @@ function summarize() {
   process.env.DOTENV_CONFIG_PATH = dotenvDisabledPath;
 
   const missing = requiredPrivateVariables.filter((name) => !process.env[name]?.trim());
+  if (process.env.DB_PORT && !/^\d+$/.test(process.env.DB_PORT)) missing.push('DB_PORT (debe ser un puerto válido)');
+  if (process.env.DB_PORT && (Number(process.env.DB_PORT) < 1 || Number(process.env.DB_PORT) > 65535)) missing.push('DB_PORT (debe ser un puerto válido)');
   if (process.env.SYNC_API_TOKEN?.trim() && process.env.SYNC_API_TOKEN.trim().length < 32) {
     missing.push('SYNC_API_TOKEN (debe tener al menos 32 caracteres)');
   }
@@ -93,6 +111,9 @@ function summarize() {
   process.stdout.write(`[sharkasp-bootstrap] config: APP_ENV=${process.env.APP_ENV}; NODE_ENV=${process.env.NODE_ENV}; PROCESS_ROLE=${process.env.PROCESS_ROLE}; DB_SSL=true; DB_SSL_MODE=SHARKASP_STAGING_COMPAT; DB_TARGET=locked; TRUST_PROXY_HOPS=1\n`);
   process.stdout.write(`[sharkasp-bootstrap] workers: sync=${process.env.SYNC_SCHEDULER_ENABLED}; enrichment=${process.env.ENRICHMENT_WORKER_ENABLED}; alerts=${process.env.ALERT_SCHEDULER_ENABLED}\n`);
   process.stdout.write(`[sharkasp-bootstrap] private vars: ${requiredPrivateVariables.map((name) => `${name}=${process.env[name]?.trim() ? 'present' : 'MISSING'}`).join('; ')}; GROQ_API_KEY=${process.env.GROQ_API_KEY?.trim() ? 'present (optional)' : 'missing (optional)'}\n`);
+  const selectedFlowNames = flowCredentialSets[process.env.FLOW_ENV] ?? [];
+  const selectedFlowReady = selectedFlowNames.length === 2 && selectedFlowNames.every((name) => Boolean(process.env[name]?.trim()));
+  process.stdout.write(`[sharkasp-bootstrap] Flow environment=${process.env.FLOW_ENV}; selected credentials=${selectedFlowReady ? 'present' : 'missing (billing actions disabled)'}; production actions=${process.env.FLOW_PRODUCTION_ACTIONS_ENABLED === 'true' ? 'authorized' : 'disabled'}\n`);
   process.stdout.write(`[sharkasp-bootstrap] secrets_file=readable; outside_web_root=true; ACL=not-verifiable-by-Node\n`);
   process.stdout.write(`[sharkasp-bootstrap] argon2_package=${argonPackagePresent ? 'present' : 'MISSING'}; win32-x64_binary=${windowsArgonPresent ? 'present' : 'MISSING'}\n`);
 
@@ -105,7 +126,7 @@ function summarize() {
 
 function safeError(error) {
   let message = error instanceof Error ? `${error.name}: ${error.message}` : 'Error de inicio no clasificado';
-  for (const name of [...requiredPrivateVariables, 'GROQ_API_KEY']) {
+  for (const name of allowedSecretVariables) {
     const value = process.env[name];
     if (value) message = message.split(value).join('[redacted]');
   }

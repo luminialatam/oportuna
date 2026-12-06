@@ -97,7 +97,8 @@
     "test:company-profile:playwright": "tsx server/test/companyProfile.playwright.ts",
     "test:subscriptions:local": "tsx server/test/subscriptions.local.integration.ts",
     "test:subscriptions:api:local": "tsx server/test/subscriptions.api.local.integration.ts",
-    "test:plan-requests:api:local": "tsx server/test/planChangeRequests.api.local.integration.ts"
+    "test:plan-requests:api:local": "tsx server/test/planChangeRequests.api.local.integration.ts",
+    "test:sharkasp-flow-bootstrap": "node server/test/sharkaspFlowBootstrap.unit.mjs"
   },
   "dependencies": {
     "argon2": "^0.45.1",
