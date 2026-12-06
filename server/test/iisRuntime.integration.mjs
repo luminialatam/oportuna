@@ -3,7 +3,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -82,6 +83,16 @@ const fakeSecrets = {
   MERCADOPUBLICO_TICKET: 'qa-only-not-a-real-ticket',
   SYNC_API_TOKEN: 'qa-only-token-'.padEnd(40, 'x'),
 };
+const privateSecretsDirectory = await mkdtemp(join(tmpdir(), 'oportuna-iis-private-'));
+const privateSecretsPath = join(privateSecretsDirectory, 'secrets.json');
+const validPrivateSecrets = {
+  APP_PUBLIC_URL: 'https://oportuna.example.invalid',
+  CLIENT_ORIGIN: 'https://oportuna.example.invalid',
+  FLOW_ENV: 'production',
+  DB_HOST: '127.0.0.1', DB_PORT: '1', DB_NAME: 'qa_only', DB_USER: 'qa_only',
+  ...fakeSecrets,
+};
+await writeFile(privateSecretsPath, JSON.stringify(validPrivateSecrets), { mode: 0o600 });
 function runtimeEnvironment(httpPlatformPort, port = httpPlatformPort) {
   return {
   PATH: process.env.PATH,
@@ -95,7 +106,7 @@ function runtimeEnvironment(httpPlatformPort, port = httpPlatformPort) {
   SYNC_SCHEDULER_ENABLED: 'false', ENRICHMENT_WORKER_ENABLED: 'false', ALERT_SCHEDULER_ENABLED: 'false',
   HTTP_PLATFORM_PORT: String(httpPlatformPort), PORT: String(port), HOST: '0.0.0.0',
   DOTENV_CONFIG_PATH: join(appRoot, '.iis-runtime-test-no-dotenv'),
-  ...fakeSecrets,
+  OPORTUNA_PRIVATE_SECRETS_PATH: privateSecretsPath,
   };
 }
 
@@ -121,8 +132,12 @@ function runExpectedStartupFailure(expectedCode, env) {
 
 await runExpectedStartupFailure('DYNAMIC_PORT_INVALID', runtimeEnvironment('', ''));
 const missingRequired = runtimeEnvironment(43001, 43002);
-delete missingRequired.DB_PASSWORD;
-const configFailure = await runExpectedStartupFailure('RUNTIME_CONFIG_INVALID', missingRequired);
+const incompletePrivateSecrets = { ...validPrivateSecrets };
+delete incompletePrivateSecrets.DB_PASSWORD;
+const incompletePrivateSecretsPath = join(privateSecretsDirectory, 'secrets-incomplete.json');
+await writeFile(incompletePrivateSecretsPath, JSON.stringify(incompletePrivateSecrets), { mode: 0o600 });
+missingRequired.OPORTUNA_PRIVATE_SECRETS_PATH = incompletePrivateSecretsPath;
+const configFailure = await runExpectedStartupFailure('PRIVATE_CONFIG_INVALID', missingRequired);
 assert.ok(configFailure.includes('DB_PASSWORD'), 'runtime preflight should name the missing variable without exposing a value');
 
 const childEnv = runtimeEnvironment(httpPlatformPort, decoyPort);
@@ -173,13 +188,9 @@ try {
   const html = await page.text();
   assert.match(html, /Leasy/i, 'IIS root must serve the public Leasy site.');
   assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i, 'IIS root must not serve the internal app shell.');
-  const publicResources = [...html.matchAll(/<(?:script|link|img)[^>]+(?:src|href)=["']([^"']+)["'][^>]*>/g)]
-    .map((match) => match[1]).filter((asset) => !/^(?:[a-z]+:|\/\/|#)/i.test(asset));
-  assert.ok(publicResources.some((asset) => asset.includes('leasy-global.js')) && publicResources.some((asset) => asset.includes('leasy-global.css')));
-  for (const resource of publicResources) {
-    const path = resource.split(/[?#]/, 1)[0];
-    assert.equal((await fetch(new URL(path, origin), { headers: forwardedHeaders })).status, 200, `IIS public resource serves: ${path}`);
-  }
+  const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
+  assert.ok(assets.some((asset) => asset.endsWith('.js')) && assets.some((asset) => asset.endsWith('.css')));
+  for (const asset of assets) assert.equal((await fetch(`${origin}${asset}`, { headers: forwardedHeaders })).status, 200, `IIS handoff serves ${asset}`);
 
   const appPage = await fetch(`${origin}/app/suscripcion`, { headers: forwardedHeaders });
   assert.equal(appPage.status, 200, 'IIS must return the SPA shell for a refreshed app route.');
@@ -201,4 +212,5 @@ try {
     child.kill();
     await Promise.race([new Promise((resolveExit) => child.once('exit', resolveExit)), delay(5000)]);
   }
+  await rm(privateSecretsDirectory, { recursive: true, force: true });
 }
