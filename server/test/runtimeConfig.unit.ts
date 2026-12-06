@@ -19,8 +19,8 @@ assert.equal(iisHost.host, '127.0.0.1');
 const sharkAspProductionTls = {
   APP_ENV: 'production', NODE_ENV: 'production', PROCESS_ROLE: 'web', PORT: '4000',
   CLIENT_ORIGIN: 'https://tailflow.pro', TRUST_PROXY_HOPS: '1',
-  DB_HOST: 'mysql1002.site4now.net', DB_PORT: '3306', DB_USER: 'ac9392_licitapp',
-  DB_PASSWORD: 'qa-only', DB_NAME: 'db_ac9392_licitapp', DB_SSL: 'true',
+  DB_HOST: 'db.example.invalid', DB_PORT: '3306', DB_USER: 'test_user',
+  DB_PASSWORD: 'qa-only', DB_NAME: 'test_schema', DB_SSL: 'true',
   DB_SSL_MODE: 'SHARKASP_INTERNAL_TRUST', DB_SSL_SHARKASP_COMPAT: 'true',
   MERCADOPUBLICO_TICKET: 'qa-only', SYNC_API_TOKEN: 'x'.repeat(32),
 } as NodeJS.ProcessEnv;
@@ -36,10 +36,10 @@ assert.equal(loadRuntimeConfig(sharkAspStagingAll).processRole, 'all');
 assert.throws(() => loadRuntimeConfig({ ...sharkAspProductionTls, PROCESS_ROLE: 'all', DB_SSL_MODE: 'VERIFY_IDENTITY', DB_SSL_SHARKASP_COMPAT: 'false' } as NodeJS.ProcessEnv), /PROCESS_ROLE=all solo se permite en staging/);
 assert.deepEqual(createMysqlTlsOptions(sharkAspProductionTls), { rejectUnauthorized: false, verifyIdentity: false });
 assert.throws(() => loadRuntimeConfig({
-  ...sharkAspProductionTls, DB_HOST: 'other.example',
+  ...sharkAspProductionTls, DB_SSL_SHARKASP_COMPAT: 'false',
 } as NodeJS.ProcessEnv), /limitado al servidor MySQL/);
 assert.throws(() => createMysqlTlsOptions({
-  ...sharkAspProductionTls, DB_NAME: 'other',
+  ...sharkAspProductionTls, DB_SSL_SHARKASP_COMPAT: 'false',
 } as NodeJS.ProcessEnv), /limitado al host, esquema, usuario/);
 
 assert.throws(() => loadRuntimeConfig({ APP_ENV: 'production' } as NodeJS.ProcessEnv), /Faltan variables obligatorias/);

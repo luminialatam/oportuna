@@ -89,6 +89,7 @@ const validPrivateSecrets = {
   APP_PUBLIC_URL: 'https://oportuna.example.invalid',
   CLIENT_ORIGIN: 'https://oportuna.example.invalid',
   FLOW_ENV: 'production',
+  DB_SSL_SHARKASP_COMPAT: 'true',
   DB_HOST: '127.0.0.1', DB_PORT: '1', DB_NAME: 'qa_only', DB_USER: 'qa_only',
   ...fakeSecrets,
 };
