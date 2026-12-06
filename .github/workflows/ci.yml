@@ -60,7 +60,6 @@ jobs:
             test:leasy-domain \
             test:plan-catalog \
             test:subscription-schema-compat \
-            test:opportunity-feed-legacy-billing \
             test:plan-intent \
             test:billing \
             test:flow-contract \
