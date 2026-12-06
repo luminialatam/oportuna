@@ -277,18 +277,14 @@ jobs:
           WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
           SHARKASP_WEBDEPLOY_ENDPOINT: ${{ secrets.SHARKASP_WEBDEPLOY_ENDPOINT }}
           SHARKASP_IIS_SITE_NAME: ${{ secrets.SHARKASP_IIS_SITE_NAME }}
-          SHARKASP_FTP_SERVER_DIR: ${{ secrets.SHARKASP_FTP_SERVER_DIR }}
           LEASY_PUBLIC_BASE_URL: ${{ secrets.LEASY_PUBLIC_BASE_URL }}
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
           $candidates = @("$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe", "${env:ProgramFiles(x86)}\IIS\Microsoft Web Deploy V3\msdeploy.exe")
           $msdeploy = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (-not $msdeploy) { throw 'Web Deploy client is not installed on the deployment runner.' }
           $endpoint = $env:SHARKASP_WEBDEPLOY_ENDPOINT
-          $requiredProtected = @('WEBDEPLOY_USERNAME','WEBDEPLOY_PASSWORD','SHARKASP_WEBDEPLOY_ENDPOINT','SHARKASP_IIS_SITE_NAME','SHARKASP_FTP_SERVER_DIR','LEASY_PUBLIC_BASE_URL','FTP_SERVER','FTP_USERNAME','FTP_PASSWORD')
+          $requiredProtected = @('WEBDEPLOY_USERNAME','WEBDEPLOY_PASSWORD','SHARKASP_WEBDEPLOY_ENDPOINT','SHARKASP_IIS_SITE_NAME','LEASY_PUBLIC_BASE_URL')
           $missingProtected = @($requiredProtected | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
           if ($missingProtected.Count -gt 0) { throw ("Missing protected production secret(s): " + ($missingProtected -join ", ")) }
           $auth = "computerName=$endpoint,userName=$env:WEBDEPLOY_USERNAME,password=$env:WEBDEPLOY_PASSWORD,authType=Basic"
@@ -320,22 +316,51 @@ jobs:
           Set-Content -LiteralPath $config -Value $content -Encoding utf8
           Write-Output 'IIS recycle marker added to the deployment package.'
 
-      - name: Publish site with protected FTP settings
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          port: 21
-          local-dir: ${{ runner.temp }}/oportuna-iis-linux-artifact/
-          server-dir: ${{ secrets.SHARKASP_FTP_SERVER_DIR }}
-          dangerous-clean-slate: false
-          exclude: |
-            **/node_modules/**
-            **/.env
-            **/.env.*
-            **/secrets.json
+      - name: Validate Web Deploy sync plan and publish only the Liciapp IIS application
+        shell: pwsh
+        env:
+          WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
+          WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
+          SHARKASP_WEBDEPLOY_ENDPOINT: ${{ secrets.SHARKASP_WEBDEPLOY_ENDPOINT }}
+          SHARKASP_IIS_SITE_NAME: ${{ secrets.SHARKASP_IIS_SITE_NAME }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publishRoot = Join-Path $env:RUNNER_TEMP 'oportuna-iis-linux-artifact'
+          $site = $env:SHARKASP_IIS_SITE_NAME
+          $endpoint = $env:SHARKASP_WEBDEPLOY_ENDPOINT
+          $requiredProtected = @('WEBDEPLOY_USERNAME','WEBDEPLOY_PASSWORD','SHARKASP_WEBDEPLOY_ENDPOINT','SHARKASP_IIS_SITE_NAME')
+          $missingProtected = @($requiredProtected | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+          if ($missingProtected.Count -gt 0) { throw ('Missing protected production secret(s): ' + ($missingProtected -join ', ')) }
+          if ($site -match '[,\r\n]' -or $endpoint -match '[\r\n]') { throw 'Invalid protected Web Deploy target configuration; publication stopped.' }
+          if (-not (Test-Path -LiteralPath (Join-Path $publishRoot 'web.config') -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $publishRoot 'sharkasp-bootstrap.mjs') -PathType Leaf)) { throw 'Approved IIS artifact is incomplete; publication stopped.' }
+          $privatePathPattern = '(?i)(^|[\\/])(?:\.env(?:\.[^\\/]*)?|(?:secrets|credentials|private)(?:\.[^\\/]*)?|[^\\/]+\.(?:private|secret|credentials|token)(?:\.[^\\/]*)?|[^\\/]+\.(?:pem|key|crt|cer|p12|pfx|p7b))$'
+          $privateNamePattern = '^(?i:\.env(?:\..*)?|(?:secrets|credentials|private)(?:\..*)?|.*\.(?:private|secret|credentials|token)(?:\..*)?|.*\.(?:pem|key|crt|cer|p12|pfx|p7b))$'
+          $privateEntries = @(Get-ChildItem -LiteralPath $publishRoot -File -Recurse -Force | Where-Object { $_.FullName -notmatch '(?i)[\\/]node_modules[\\/]' -and $_.Name -match $privateNamePattern })
+          if ($privateEntries.Count -gt 0) { throw 'Approved artifact contains private server configuration; publication stopped.' }
+          $candidates = @("$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe", "${env:ProgramFiles(x86)}\IIS\Microsoft Web Deploy V3\msdeploy.exe")
+          $msdeploy = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $msdeploy) { throw 'Web Deploy client is unavailable; publication stopped.' }
+          $auth = "computerName=$endpoint,userName=$env:WEBDEPLOY_USERNAME,password=$env:WEBDEPLOY_PASSWORD,authType=Basic"
+          $source = "contentPath=$publishRoot"
+          $destination = "iisApp=$env:SHARKASP_IIS_SITE_NAME,$auth"
+          $skipPrivate = "-skip:objectName=filePath,absolutePath=$privatePathPattern"
+          $skipPrivateDirectories = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])(?:private|secrets|credentials)([\\/]|$)'
+          $skipNodeModules = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])node_modules([\\/]|$)'
+          $plan = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif 2>&1 | Out-String
+          $planExit = $LASTEXITCODE
+          if ($planExit -ne 0) { throw 'Web Deploy could not validate the site-scoped synchronization plan; publication stopped.' }
+          $summary = [regex]::Match($plan, '(?im)^\s*(?:Info:\s*)?Total changes:\s*\d+\s*\((\d+) added,\s*(\d+) deleted,\s*(\d+) updated,')
+          if (-not $summary.Success) { throw 'Web Deploy did not return a parseable synchronization summary; publication stopped.' }
+          if ([int]$summary.Groups[2].Value -ne 0 -or $plan -match '(?im)^\s*(?:Info:\s*)?Deleting\b') { throw 'Web Deploy plan includes deletion operations; publication stopped.' }
+          Write-Output 'SYNC_PLAN=PASS; TARGET=protected IIS application; DELETIONS=0; PRIVATE_CONFIG=EXCLUDED.'
+          $publishOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules 2>&1 | Out-String
+          $publishExit = $LASTEXITCODE
+          if ($publishExit -ne 0) {
+            $safe = $publishOutput.Replace($env:WEBDEPLOY_PASSWORD, '[redacted]').Replace($env:WEBDEPLOY_USERNAME, '[redacted]')
+            $code = if ($safe -match '(?i)(ERROR_[A-Z0-9_]+|0x[0-9a-f]{8})') { $Matches[1] } else { 'not-provided' }
+            throw "Web Deploy publication failed; code=$code; exit=$publishExit."
+          }
+          Write-Output 'WEBDEPLOY_PUBLISH=PASS; TARGET=protected IIS application.'
 
       - name: Verify the public site and database
         env:
