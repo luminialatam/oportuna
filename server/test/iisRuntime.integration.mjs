@@ -138,7 +138,7 @@ delete incompletePrivateSecrets.DB_PASSWORD;
 const incompletePrivateSecretsPath = join(privateSecretsDirectory, 'secrets-incomplete.json');
 await writeFile(incompletePrivateSecretsPath, JSON.stringify(incompletePrivateSecrets), { mode: 0o600 });
 missingRequired.OPORTUNA_PRIVATE_SECRETS_PATH = incompletePrivateSecretsPath;
-const configFailure = await runExpectedStartupFailure('PRIVATE_CONFIG_INVALID', missingRequired);
+const configFailure = await runExpectedStartupFailure('RUNTIME_CONFIG_INVALID', missingRequired);
 assert.ok(configFailure.includes('DB_PASSWORD'), 'runtime preflight should name the missing variable without exposing a value');
 
 const childEnv = runtimeEnvironment(httpPlatformPort, decoyPort);
