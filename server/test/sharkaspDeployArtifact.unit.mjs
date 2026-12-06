@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,9 @@ try {
   for (const name of ['SHARKASP_WEBDEPLOY_ENDPOINT', 'SHARKASP_IIS_SITE_NAME', 'SHARKASP_FTP_SERVER_DIR', 'LEASY_PUBLIC_BASE_URL']) {
     assert.ok(workflow.includes(`secrets.${name}`), `${name} must be read from the protected production environment`);
   }
+  const missingSmokeOrigin = spawnSync(process.execPath, [join(root, 'deploy', 'sharkasp', 'smoke-test.mjs')], { encoding: 'utf8' });
+  assert.equal(missingSmokeOrigin.status, 2, 'production smoke test must fail closed without its protected URL');
+  assert.equal(missingSmokeOrigin.stderr.trim(), 'Falta la variable protegida LEASY_PUBLIC_BASE_URL.', 'missing smoke URL must report only its protected variable name');
   const publicRuntimePaths = [
     join(site, 'sharkasp-runtime-config.mjs'),
     join(site, 'deploy', 'sharkasp', 'sharkasp-runtime-config.mjs'),
@@ -68,6 +71,26 @@ try {
     assert.doesNotMatch(compiled, privateDatabaseHostnames, `${file} must not embed private database hostnames`);
     assert.doesNotMatch(compiled, providerSiteIdentifiers, `${file} must not embed provider site identifiers`);
   }
+  const privateHostPatterns = [
+    /tailflow\.pro/i,
+    /ltempurl/i,
+    /site4now/i,
+    /\bmysql\d+\.[a-z0-9.-]+\b/i,
+    providerSiteIdentifiers,
+  ];
+  async function scanTextFiles(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await scanTextFiles(path);
+      else if (/\.(?:html|js|mjs|cjs|css|json|xml|txt|map)$/i.test(entry.name)) {
+        const contents = await readFile(path, 'utf8');
+        for (const pattern of privateHostPatterns) {
+          assert.doesNotMatch(contents, pattern, `Deployment artifact file ${path.slice(site.length + 1)} contains an internal host or provider identifier`);
+        }
+      }
+    }
+  }
+  await scanTextFiles(site);
   console.log('PASS SharkASP deploy artifact: public Leasy root, app shell under /app/assets, public resources, and IIS Node routing verified.');
 } finally {
   await rm(site, { recursive: true, force: true });

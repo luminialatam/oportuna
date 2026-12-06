@@ -1,4 +1,8 @@
-const origin = process.argv[2] || 'https://tailflow.pro';
+const origin = process.argv[2];
+if (!origin) {
+  process.stderr.write('Falta la variable protegida LEASY_PUBLIC_BASE_URL.\n');
+  process.exit(2);
+}
 const base = new URL(origin);
 
 if (base.protocol !== 'https:') {
@@ -18,6 +22,14 @@ async function checkFrontend() {
     const appOk = app.ok && /<div[^>]+id=["']root["']/i.test(appHtml);
     process.stdout.write(`App GET /app: HTTP ${app.status}; ${appOk ? 'OK' : 'respuesta inesperada'}.\n`);
     if (!publicOk || !appOk) return false;
+
+    for (const route of ['/app/oportunidades', '/app/suscripcion']) {
+      const response = await fetch(new URL(route, base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+      const html = response.ok ? await response.text() : '';
+      const ok = response.ok && /<div[^>]+id=["']root["']/i.test(html);
+      process.stdout.write(`App refresh GET ${route}: HTTP ${response.status}; ${ok ? 'OK' : 'respuesta inesperada'}.\n`);
+      if (!ok) return false;
+    }
 
     const login = await fetch(new URL('/app/login', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
     const loginHtml = login.ok ? await login.text() : '';
@@ -65,6 +77,11 @@ async function checkSessionRoute() {
 
 async function checkApi() {
   try {
+    const root = await fetch(new URL('/api', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const rootBody = await root.json().catch(() => null);
+    const rootOk = root.ok && rootBody?.ok === true && rootBody?.service === 'leasy-api';
+    process.stdout.write(`API GET /api: HTTP ${root.status}; ${rootOk ? 'JSON OK' : 'respuesta inesperada'}.\n`);
+
     const api = await fetch(new URL('/api/health', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
     let health;
     try { health = await api.json(); } catch { health = null; }
@@ -72,13 +89,14 @@ async function checkApi() {
     const mysqlOk = health?.mysql === true;
     process.stdout.write(`API GET /api/health: HTTP ${api.status}; ${apiOk ? 'OK' : 'ERROR'}.\n`);
     process.stdout.write(`MySQL: ${mysqlOk ? 'conectado' : 'no conectado'}.\n`);
-    return apiOk && mysqlOk;
+    return rootOk && apiOk && mysqlOk;
   } catch (error) {
     process.stderr.write(`API GET /api/health: sin respuesta (${error instanceof Error ? error.name : 'error de red'}).\n`);
     process.stdout.write('MySQL: estado no comprobado.\n');
     return false;
   }
 }
+
 async function checkApiRoot() {
   try {
     const response = await fetch(new URL('/api', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
@@ -91,7 +109,6 @@ async function checkApiRoot() {
     return false;
   }
 }
-
 
 const frontendOk = await checkFrontend();
 const apiOk = await checkApi();
