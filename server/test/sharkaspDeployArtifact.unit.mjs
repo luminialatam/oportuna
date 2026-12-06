@@ -39,13 +39,26 @@ try {
   assert.doesNotMatch(config, /<rewrite\b/i);
   const workflow = await readFile(join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /environment:\s*production/);
-  assert.doesNotMatch(workflow, /MsDeploy\.axd|\?site=|iisApp=(?!\$env:)[^\s,]+/i, 'deployment endpoints and IIS site names must come from protected production secrets');
+  assert.doesNotMatch(workflow, /MsDeploy\.axd|\?site=|FTP-Deploy-Action|FTP_SERVER|FTP_USERNAME|FTP_PASSWORD/i, 'production deployment must use protected Web Deploy configuration');
   assert.doesNotMatch(workflow, /smoke-test\.mjs\s+https?:\/\//i, 'production smoke URL must come from protected configuration');
   assert.doesNotMatch(workflow, /\b[a-z0-9]+-\d+-site\d+\b/i, 'host-specific site names must not be committed in the public workflow');
   assert.doesNotMatch(workflow, /server-dir:\s*\/(?!\s|\s*$)[^\s]+/i, 'FTP deployment paths must not be committed in the public workflow');
-  for (const name of ['SHARKASP_WEBDEPLOY_ENDPOINT', 'SHARKASP_IIS_SITE_NAME', 'SHARKASP_FTP_SERVER_DIR', 'LEASY_PUBLIC_BASE_URL']) {
+  for (const name of ['SHARKASP_WEBDEPLOY_ENDPOINT', 'SHARKASP_IIS_SITE_NAME', 'LEASY_PUBLIC_BASE_URL']) {
     assert.ok(workflow.includes(`secrets.${name}`), `${name} must be read from the protected production environment`);
   }
+  assert.match(workflow, /\$source = "contentPath=\$publishRoot"[\s\S]*?\$destination = "iisApp=\$env:SHARKASP_IIS_SITE_NAME,\$auth"/,
+    'Web Deploy must sync the approved package only to the protected Liciapp IIS application');
+  assert.match(workflow, /-enableRule:DoNotDeleteRule[\s\S]*?-whatif/,
+    'Web Deploy must validate a no-deletion synchronization plan before writing');
+  assert.match(workflow, /\$summary = \[regex\]::Match\(\$plan,[\s\S]*?DELETIONS=0/,
+    'Web Deploy must reject plans without a validated zero-deletion summary');
+  assert.ok(workflow.includes('secrets')
+    && workflow.includes('$skipPrivate = "-skip:objectName=filePath,absolutePath=$privatePathPattern"')
+    && workflow.includes('$skipPrivateDirectories =')
+    && workflow.includes("$skipNodeModules = '-skip:objectName=dirPath,absolutePath=(?i)"),
+  'Web Deploy must exclude private server configuration and preserve installed node_modules');
+  assert.ok(workflow.indexOf('Validate Web Deploy sync plan and publish only the Liciapp IIS application')
+    < workflow.indexOf('Verify the public site and database'), 'production smoke tests must follow the Web Deploy publication step');
   const missingSmokeOrigin = spawnSync(process.execPath, [join(root, 'deploy', 'sharkasp', 'smoke-test.mjs')], { encoding: 'utf8' });
   assert.equal(missingSmokeOrigin.status, 2, 'production smoke test must fail closed without its protected URL');
   assert.equal(missingSmokeOrigin.stderr.trim(), 'Falta la variable protegida LEASY_PUBLIC_BASE_URL.', 'missing smoke URL must report only its protected variable name');
