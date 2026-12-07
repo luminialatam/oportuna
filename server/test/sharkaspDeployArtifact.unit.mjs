@@ -40,6 +40,8 @@ try {
   assert.doesNotMatch(config, /<rewrite\b/i);
   const workflow = await readFile(join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(workflow, /environment:\s*production/);
+  assert.match(workflow, /workflow_dispatch:\s*inputs:\s*diagnose_only:[\s\S]*?type:\s*boolean/, 'dispatch exposes diagnose_only');
+  assert.match(workflow, /Prepare site-scoped rollback package[\s\S]*?id:\s*backup\s*if:\s*\$\{\{\s*!inputs\.diagnose_only\s*\}\}/, 'diagnose_only skips backup');
   assert.doesNotMatch(workflow, /MsDeploy\.axd|\?site=|FTP-Deploy-Action|FTP_SERVER|FTP_USERNAME|FTP_PASSWORD/i, 'production deployment must use protected Web Deploy configuration');
   assert.doesNotMatch(workflow, /smoke-test\.mjs\s+https?:\/\//i, 'production smoke URL must come from protected configuration');
   assert.doesNotMatch(workflow, /\b[a-z0-9]+-\d+-site\d+\b/i, 'host-specific site names must not be committed in the public workflow');
@@ -77,6 +79,13 @@ try {
   );
   assert.match(diagnosticPlan, /-whatif\s+-verbose\s+2>&1/, 'initial dry-run must request verbose remote diagnostics');
   assert.match(finalPlan, /-whatif\s+-verbose\s+2>&1/, 'final dry-run must request verbose remote diagnostics');
+  assert.match(diagnosticPlan, /WEBDEPLOY_PLAN_DIAGNOSTIC=\$safeDiagnostic[\s\S]*?if \(\$planExit -ne 0\)/, 'initial plan sanitizes before handling failure');
+  assert.match(workflow, /Recycle the IIS Node process[\s\S]*?if:\s*\$\{\{[^\n]*!inputs\.diagnose_only/, 'diagnose_only skips marker');
+  assert.match(workflow, /Revalidate final Web Deploy plan[\s\S]*?id:\s*publish\s*if:\s*\$\{\{[^\n]*!inputs\.diagnose_only/, 'diagnose_only skips publish');
+  assert.match(finalPlan, /"started=true"[\s\S]*?\$publishOutput = & \$msdeploy/, 'publish-started flag precedes publish');
+  assert.match(workflow, /Verify the public site and database\s+if:\s*\$\{\{\s*!inputs\.diagnose_only\s*\}\}/, 'diagnose_only skips smoke');
+  assert.match(workflow, /Restore pre-deployment site[\s\S]*?if:\s*\$\{\{\s*failure\(\)\s*&&\s*steps\.backup\.outcome == 'success'\s*&&\s*steps\.publish\.outputs\.started == 'true'/, 'rollback requires publication to start');
+  assert.match(workflow, /Remove temporary plaintext rollback package\s+if:\s*\$\{\{\s*always\(\)\s*&&\s*!inputs\.diagnose_only\s*\}\}/, 'diagnose_only skips cleanup');
   const redactions = ['deploy-user', 'deploy-password', 'https://private-endpoint.invalid/secret', 'private-site-name', 'C:\\runner\\_temp\\artifact', 'C:\\runner\\_temp'];
   const safeDiagnostic = sanitizeWebDeployDiagnostic({
     exitCode: 4294967295,
@@ -97,6 +106,8 @@ try {
   });
   assert.match(detailedDiagnostic.detail, /UnauthorizedAccessException.*denied/, 'inner errors must be retained');
   assert.match(detailedDiagnostic.detail, /An error occurred when the request was processed on the remote computer.*UnauthorizedAccessException.*denied/, 'outer and inner errors must be retained');
+  const successfulPlanDiagnostic = sanitizeWebDeployDiagnostic({ exitCode: 0, redactions, plan: 'Info: Total changes: 3 (2 added, 0 deleted, 1 updated, 0 parameters changed)' });
+  assert.match(successfulPlanDiagnostic.detail, /Total changes: 3 \(2 added, 0 deleted, 1 updated/, 'successful plan summary is sanitized');
   const detailedDiagnosticText = JSON.stringify(detailedDiagnostic);
   for (const privateValue of redactions) assert.ok(!detailedDiagnosticText.includes(privateValue), 'diagnostics must redact credentials, endpoint, site, and paths');
   assert.ok(!detailedDiagnosticText.includes('secrets.json'), 'diagnostics must redact private filenames');
