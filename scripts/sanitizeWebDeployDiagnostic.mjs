@@ -31,7 +31,7 @@ export function sanitizeWebDeployDiagnostic({ plan, exitCode, redactions = [] })
     ?? raw.match(/\bprovider\s+["']?([^"'\r\n:]+)["']?\s*:/i)?.[1]
     ?? 'not-provided';
   const detailLines = raw.split(/\r?\n/).filter((line) =>
-    /\b(?:Error|Warning|Exception|Details?|HRESULT|status code)\b|--->/i.test(line));
+    /\b(?:Error|Warning|Exception|Details?|HRESULT|status code|Total changes)\b|--->/i.test(line));
   const detail = detailLines.slice(0, 8).map((line) => redact(line, redactions)
     .replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()).filter(Boolean).join(' | ');
   return {
