@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      diagnose_only:
+        description: Run only the first verbose Web Deploy what-if diagnostic
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -271,6 +277,7 @@ jobs:
 
       - name: Prepare site-scoped rollback package and verify restore plan
         id: backup
+        if: ${{ !inputs.diagnose_only }}
         shell: pwsh
         env:
           WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
@@ -337,24 +344,22 @@ jobs:
           $planOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif -verbose 2>&1
           $planExit = $LASTEXITCODE
           $plan = $planOutput | Out-String
-          if ($planExit -ne 0) {
-            $diagnosticInput = @{
-              plan = $plan
-              exitCode = $planExit
-              redactions = @($env:WEBDEPLOY_USERNAME, $env:WEBDEPLOY_PASSWORD, $endpoint, $site, $publishRoot, $env:RUNNER_TEMP)
-            } | ConvertTo-Json -Compress
-            $safeDiagnostic = $diagnosticInput | node scripts/sanitizeWebDeployDiagnostic.mjs
-            if ($LASTEXITCODE -ne 0) { throw 'Web Deploy plan failed and its diagnostic could not be safely sanitized; publication stopped.' }
-            Write-Output "WEBDEPLOY_PLAN_DIAGNOSTIC=$safeDiagnostic"
-            throw 'Web Deploy synchronization plan failed; publication stopped.'
-          }
+          $diagnosticInput = @{
+            plan = $plan
+            exitCode = $planExit
+            redactions = @($env:WEBDEPLOY_USERNAME, $env:WEBDEPLOY_PASSWORD, $endpoint, $site, $publishRoot, $env:RUNNER_TEMP)
+          } | ConvertTo-Json -Compress
+          $safeDiagnostic = $diagnosticInput | node scripts/sanitizeWebDeployDiagnostic.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Web Deploy plan diagnostic could not be safely sanitized; publication stopped.' }
+          Write-Output "WEBDEPLOY_PLAN_DIAGNOSTIC=$safeDiagnostic"
+          if ($planExit -ne 0) { throw 'Web Deploy synchronization plan failed; publication stopped.' }
           $summary = [regex]::Match($plan, '(?im)^\s*(?:Info:\s*)?Total changes:\s*\d+\s*\((\d+) added,\s*(\d+) deleted,\s*(\d+) updated,')
           if (-not $summary.Success) { throw 'Web Deploy did not return a parseable synchronization summary; publication stopped.' }
           if ([int]$summary.Groups[2].Value -ne 0 -or $plan -match '(?im)^\s*(?:Info:\s*)?Deleting\b') { throw 'Web Deploy plan includes deletion operations; publication stopped.' }
           Write-Output 'SYNC_PLAN=PASS; TARGET=protected IIS application; DELETIONS=0; PRIVATE_CONFIG=EXCLUDED.'
 
       - name: Recycle the IIS Node process for this deployment
-        if: steps.webdeploy_plan.outcome == 'success'
+        if: ${{ steps.webdeploy_plan.outcome == 'success' && !inputs.diagnose_only }}
         env:
           DEPLOYMENT_SHA: ${{ github.sha }}
         shell: pwsh
@@ -368,7 +373,8 @@ jobs:
           Write-Output 'IIS recycle marker added after the initial Web Deploy plan passed.'
 
       - name: Revalidate final Web Deploy plan and publish only the Liciapp IIS application
-        if: steps.webdeploy_plan.outcome == 'success'
+        id: publish
+        if: ${{ steps.webdeploy_plan.outcome == 'success' && !inputs.diagnose_only }}
         shell: pwsh
         env:
           WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
@@ -415,6 +421,7 @@ jobs:
           if (-not $summary.Success) { throw 'Web Deploy did not return a parseable synchronization summary; publication stopped.' }
           if ([int]$summary.Groups[2].Value -ne 0 -or $plan -match '(?im)^\s*(?:Info:\s*)?Deleting\b') { throw 'Web Deploy plan includes deletion operations; publication stopped.' }
           Write-Output 'FINAL_SYNC_PLAN=PASS; TARGET=protected IIS application; DELETIONS=0; PRIVATE_CONFIG=EXCLUDED.'
+          "started=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           $publishOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules 2>&1 | Out-String
           $publishExit = $LASTEXITCODE
           if ($publishExit -ne 0) {
@@ -425,6 +432,7 @@ jobs:
           Write-Output 'WEBDEPLOY_PUBLISH=PASS; TARGET=protected IIS application.'
 
       - name: Verify the public site and database
+        if: ${{ !inputs.diagnose_only }}
         env:
           LEASY_PUBLIC_BASE_URL: ${{ secrets.LEASY_PUBLIC_BASE_URL }}
         shell: pwsh
@@ -439,7 +447,7 @@ jobs:
           throw 'Production smoke test failed after 12 attempts.'
 
       - name: Restore pre-deployment site after any publish or smoke failure
-        if: failure() && steps.backup.outcome == 'success'
+        if: ${{ failure() && steps.backup.outcome == 'success' && steps.publish.outputs.started == 'true' }}
         shell: pwsh
         env:
           WEBDEPLOY_USERNAME: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_USERNAME }}
@@ -455,7 +463,7 @@ jobs:
           Write-Output 'ROLLBACK=PASS; pre-deployment site package restored.'
 
       - name: Remove temporary plaintext rollback package
-        if: always()
+        if: ${{ always() && !inputs.diagnose_only }}
         shell: pwsh
         run: |
           if ($env:ROLLBACK_PACKAGE -and (Test-Path -LiteralPath $env:ROLLBACK_PACKAGE)) { Remove-Item -LiteralPath $env:ROLLBACK_PACKAGE -Force -ErrorAction SilentlyContinue }
