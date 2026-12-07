@@ -350,9 +350,9 @@ jobs:
             redactions = @($env:WEBDEPLOY_USERNAME, $env:WEBDEPLOY_PASSWORD, $endpoint, $site, $publishRoot, $env:RUNNER_TEMP)
           } | ConvertTo-Json -Compress
           $safeDiagnostic = $diagnosticInput | node scripts/sanitizeWebDeployDiagnostic.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Web Deploy plan diagnostic could not be safely sanitized; publication stopped.' }
+          if ($LASTEXITCODE -ne 0) { Write-Output 'Web Deploy plan diagnostic could not be safely sanitized; publication stopped.'; exit 1 }
           Write-Output "WEBDEPLOY_PLAN_DIAGNOSTIC=$safeDiagnostic"
-          if ($planExit -ne 0) { throw 'Web Deploy synchronization plan failed; publication stopped.' }
+          if ($planExit -ne 0) { Write-Output 'Web Deploy synchronization plan failed; publication stopped.'; exit 1 }
           $summary = [regex]::Match($plan, '(?im)^\s*(?:Info:\s*)?Total changes:\s*\d+\s*\((\d+) added,\s*(\d+) deleted,\s*(\d+) updated,')
           if (-not $summary.Success) { throw 'Web Deploy did not return a parseable synchronization summary; publication stopped.' }
           if ([int]$summary.Groups[2].Value -ne 0 -or $plan -match '(?im)^\s*(?:Info:\s*)?Deleting\b') { throw 'Web Deploy plan includes deletion operations; publication stopped.' }
@@ -413,9 +413,9 @@ jobs:
               redactions = @($env:WEBDEPLOY_USERNAME, $env:WEBDEPLOY_PASSWORD, $endpoint, $site, $publishRoot, $env:RUNNER_TEMP)
             } | ConvertTo-Json -Compress
             $safeDiagnostic = $diagnosticInput | node scripts/sanitizeWebDeployDiagnostic.mjs
-            if ($LASTEXITCODE -ne 0) { throw 'Web Deploy plan failed and its diagnostic could not be safely sanitized; publication stopped.' }
+            if ($LASTEXITCODE -ne 0) { Write-Output 'Web Deploy plan diagnostic could not be safely sanitized; publication stopped.'; exit 1 }
             Write-Output "WEBDEPLOY_PLAN_DIAGNOSTIC=$safeDiagnostic"
-            throw 'Web Deploy synchronization plan failed; publication stopped.'
+            Write-Output 'Web Deploy synchronization plan failed; publication stopped.'; exit 1
           }
           $summary = [regex]::Match($plan, '(?im)^\s*(?:Info:\s*)?Total changes:\s*\d+\s*\((\d+) added,\s*(\d+) deleted,\s*(\d+) updated,')
           if (-not $summary.Success) { throw 'Web Deploy did not return a parseable synchronization summary; publication stopped.' }
