@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { sanitizeWebDeployDiagnostic } from '../../scripts/sanitizeWebDeployDiagnostic.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const site = await mkdtemp(join(tmpdir(), 'oportuna-sharkasp-artifact-'));
@@ -57,8 +58,28 @@ try {
     && workflow.includes('$skipPrivateDirectories =')
     && workflow.includes("$skipNodeModules = '-skip:objectName=dirPath,absolutePath=(?i)"),
   'Web Deploy must exclude private server configuration and preserve installed node_modules');
-  assert.ok(workflow.indexOf('Validate Web Deploy sync plan and publish only the Liciapp IIS application')
+  assert.ok(workflow.indexOf('Revalidate final Web Deploy plan and publish only the Liciapp IIS application')
     < workflow.indexOf('Verify the public site and database'), 'production smoke tests must follow the Web Deploy publication step');
+  assert.ok(workflow.indexOf('Diagnose Web Deploy sync plan before changing the artifact')
+    < workflow.indexOf('Recycle the IIS Node process for this deployment'), 'the recycle marker must be added only after the initial what-if plan passes');
+  assert.ok(workflow.indexOf('Recycle the IIS Node process for this deployment')
+    < workflow.indexOf('Revalidate final Web Deploy plan and publish only the Liciapp IIS application'), 'the final artifact must be revalidated after adding the recycle marker');
+  assert.match(workflow, /Diagnose Web Deploy sync plan before changing the artifact[\s\S]*?-whatif[\s\S]*?WEBDEPLOY_PLAN_DIAGNOSTIC=\$safeDiagnostic[\s\S]*?throw 'Web Deploy synchronization plan failed; publication stopped\.'/,
+    'a failed what-if plan must emit only a sanitized diagnostic and stop');
+  assert.doesNotMatch(workflow, /Write-(?:Output|Host)\s+\$plan\b/i, 'the raw Web Deploy plan must never be printed');
+  const redactions = ['deploy-user', 'deploy-password', 'https://private-endpoint.invalid/secret', 'private-site-name', 'C:\\runner\\_temp\\artifact', 'C:\\runner\\_temp'];
+  const safeDiagnostic = sanitizeWebDeployDiagnostic({
+    exitCode: 4294967295,
+    redactions,
+    plan: 'Error: ERROR_PROVIDER_NOT_FOUND (providerName=IisApp) at C:\\runner\\_temp\\artifact\\secrets.json; computerName=https://private-endpoint.invalid/secret,site=private-site-name,userName=deploy-user,password=deploy-password',
+  });
+  assert.equal(safeDiagnostic.code, 'ERROR_PROVIDER_NOT_FOUND');
+  assert.equal(safeDiagnostic.provider, 'IisApp');
+  assert.equal(safeDiagnostic.exitCode, 4294967295);
+  const serializedDiagnostic = JSON.stringify(safeDiagnostic);
+  for (const privateValue of redactions) assert.ok(!serializedDiagnostic.includes(privateValue), 'diagnostic must redact secrets, endpoint, site, and private paths');
+  assert.ok(!serializedDiagnostic.includes('secrets.json'), 'diagnostic must redact private configuration file names');
+  assert.ok(!serializedDiagnostic.includes('password=') && !serializedDiagnostic.includes('userName='), 'diagnostic must redact credential fields');
   const missingSmokeOrigin = spawnSync(process.execPath, [join(root, 'deploy', 'sharkasp', 'smoke-test.mjs')], { encoding: 'utf8' });
   assert.equal(missingSmokeOrigin.status, 2, 'production smoke test must fail closed without its protected URL');
   assert.equal(missingSmokeOrigin.stderr.trim(), 'Falta la variable protegida LEASY_PUBLIC_BASE_URL.', 'missing smoke URL must report only its protected variable name');
