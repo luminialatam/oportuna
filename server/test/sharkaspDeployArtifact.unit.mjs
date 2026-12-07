@@ -67,6 +67,16 @@ try {
   assert.match(workflow, /Diagnose Web Deploy sync plan before changing the artifact[\s\S]*?-whatif[\s\S]*?WEBDEPLOY_PLAN_DIAGNOSTIC=\$safeDiagnostic[\s\S]*?throw 'Web Deploy synchronization plan failed; publication stopped\.'/,
     'a failed what-if plan must emit only a sanitized diagnostic and stop');
   assert.doesNotMatch(workflow, /Write-(?:Output|Host)\s+\$plan\b/i, 'the raw Web Deploy plan must never be printed');
+  const diagnosticPlan = workflow.slice(
+    workflow.indexOf('Diagnose Web Deploy sync plan before changing the artifact'),
+    workflow.indexOf('Recycle the IIS Node process for this deployment'),
+  );
+  const finalPlan = workflow.slice(
+    workflow.indexOf('Revalidate final Web Deploy plan and publish only the Liciapp IIS application'),
+    workflow.indexOf('Verify the public site and database'),
+  );
+  assert.match(diagnosticPlan, /-whatif\s+-verbose\s+2>&1/, 'initial dry-run must request verbose remote diagnostics');
+  assert.match(finalPlan, /-whatif\s+-verbose\s+2>&1/, 'final dry-run must request verbose remote diagnostics');
   const redactions = ['deploy-user', 'deploy-password', 'https://private-endpoint.invalid/secret', 'private-site-name', 'C:\\runner\\_temp\\artifact', 'C:\\runner\\_temp'];
   const safeDiagnostic = sanitizeWebDeployDiagnostic({
     exitCode: 4294967295,
@@ -76,6 +86,20 @@ try {
   assert.equal(safeDiagnostic.code, 'ERROR_PROVIDER_NOT_FOUND');
   assert.equal(safeDiagnostic.provider, 'IisApp');
   assert.equal(safeDiagnostic.exitCode, 4294967295);
+  const detailedDiagnostic = sanitizeWebDeployDiagnostic({
+    exitCode: 1,
+    redactions,
+    plan: [
+      'Error: An error occurred when the request was processed on the remote computer.',
+      'Details: System.UnauthorizedAccessException: Access to C:\\runner\\_temp\\artifact\\secrets.json was denied.',
+      'Inner exception: https://private-endpoint.invalid/secret; site=private-site-name; password=deploy-password',
+    ].join('\n'),
+  });
+  assert.match(detailedDiagnostic.detail, /UnauthorizedAccessException.*denied/, 'inner errors must be retained');
+  assert.match(detailedDiagnostic.detail, /An error occurred when the request was processed on the remote computer.*UnauthorizedAccessException.*denied/, 'outer and inner errors must be retained');
+  const detailedDiagnosticText = JSON.stringify(detailedDiagnostic);
+  for (const privateValue of redactions) assert.ok(!detailedDiagnosticText.includes(privateValue), 'diagnostics must redact credentials, endpoint, site, and paths');
+  assert.ok(!detailedDiagnosticText.includes('secrets.json'), 'diagnostics must redact private filenames');
   const serializedDiagnostic = JSON.stringify(safeDiagnostic);
   for (const privateValue of redactions) assert.ok(!serializedDiagnostic.includes(privateValue), 'diagnostic must redact secrets, endpoint, site, and private paths');
   assert.ok(!serializedDiagnostic.includes('secrets.json'), 'diagnostic must redact private configuration file names');
