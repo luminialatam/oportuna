@@ -30,12 +30,15 @@ export function sanitizeWebDeployDiagnostic({ plan, exitCode, redactions = [] })
   const provider = raw.match(/\bproviderName\s*=\s*([^,\r\n)]+)/i)?.[1]
     ?? raw.match(/\bprovider\s+["']?([^"'\r\n:]+)["']?\s*:/i)?.[1]
     ?? 'not-provided';
-  const detailLine = raw.split(/\r?\n/).find((line) => /\b(?:Error|Warning):/i.test(line)) ?? '';
+  const detailLines = raw.split(/\r?\n/).filter((line) =>
+    /\b(?:Error|Warning|Exception|Details?|HRESULT|status code)\b|--->/i.test(line));
+  const detail = detailLines.slice(0, 8).map((line) => redact(line, redactions)
+    .replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()).filter(Boolean).join(' | ');
   return {
     exitCode: Number.isInteger(Number(exitCode)) ? Number(exitCode) : 'not-provided',
     code: redact(code, redactions).slice(0, 100),
     provider: redact(provider.trim(), redactions).replace(/[^\w .()/-]/g, '').trim().slice(0, 100) || 'not-provided',
-    detail: redact(detailLine, redactions).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 400) || 'No diagnostic detail returned.',
+    detail: detail.slice(0, 800) || 'No diagnostic detail returned.',
   };
 }
 
