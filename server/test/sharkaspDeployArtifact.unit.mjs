@@ -80,6 +80,24 @@ try {
   assert.match(diagnosticPlan, /-whatif\s+-verbose\s+2>&1/, 'initial dry-run must request verbose remote diagnostics');
   assert.match(finalPlan, /-whatif\s+-verbose\s+2>&1/, 'final dry-run must request verbose remote diagnostics');
   assert.match(diagnosticPlan, /WEBDEPLOY_PLAN_DIAGNOSTIC=\$safeDiagnostic[\s\S]*?if \(\$planExit -ne 0\)/, 'initial plan sanitizes before handling failure');
+  const diagnosticOnlyBlock = diagnosticPlan.slice(
+    diagnosticPlan.indexOf("if ($env:DIAGNOSE_ONLY -eq 'true')"),
+    diagnosticPlan.indexOf('$planOutput = & $msdeploy'),
+  );
+  assert.ok(diagnosticOnlyBlock.includes('$packageOutput = & $msdeploy -verb:sync "-source:$source" "-dest:package=$temporaryPackage"'),
+    'diagnostic package must be generated locally from the approved artifact');
+  assert.doesNotMatch(diagnosticOnlyBlock, /-dest:iisApp=/,
+    'temporary package creation must not target the remote IIS application');
+  assert.equal((diagnosticOnlyBlock.match(/Name = '/g) ?? []).length, 7,
+    'diagnose_only must run all seven provider/rule variants');
+  for (const name of ['contentPath-base', 'contentPath-DoNotDelete', 'contentPath-skip-file', 'contentPath-skip-private-directories', 'contentPath-skip-node-modules', 'contentPath-all-skips', 'package-all-skips']) {
+    assert.ok(diagnosticOnlyBlock.includes(`Name = '${name}'`), `diagnostic matrix must include ${name}`);
+  }
+  assert.match(diagnosticOnlyBlock, /@\('-whatif', '-verbose'\)/, 'every remote comparison must use verbose what-if');
+  assert.match(diagnosticOnlyBlock, /WEBDEPLOY_CASE=\$\(\$case\.Name\); DIAGNOSTIC=\$safeCaseDiagnostic/,
+    'matrix results must print only sanitized diagnostics');
+  assert.doesNotMatch(diagnosticOnlyBlock, /Write-Output\s+\$caseOutput|Write-Output\s+\$plan|\$publishOutput|\$restoreOutput|started=true/,
+    'diagnose_only must not publish, restore, or print raw output');
   assert.match(workflow, /Recycle the IIS Node process[\s\S]*?if:\s*\$\{\{[^\n]*!inputs\.diagnose_only/, 'diagnose_only skips marker');
   assert.match(workflow, /Revalidate final Web Deploy plan[\s\S]*?id:\s*publish\s*if:\s*\$\{\{[^\n]*!inputs\.diagnose_only/, 'diagnose_only skips publish');
   assert.match(finalPlan, /"started=true"[\s\S]*?\$publishOutput = & \$msdeploy/, 'publish-started flag precedes publish');
