@@ -318,6 +318,7 @@ jobs:
           WEBDEPLOY_PASSWORD: ${{ secrets.SHARKASP_LICIAPP_WEBDEPLOY_PASSWORD }}
           SHARKASP_WEBDEPLOY_ENDPOINT: ${{ secrets.SHARKASP_WEBDEPLOY_ENDPOINT }}
           SHARKASP_IIS_SITE_NAME: ${{ secrets.SHARKASP_IIS_SITE_NAME }}
+          DIAGNOSE_ONLY: ${{ inputs.diagnose_only }}
         run: |
           $ErrorActionPreference = 'Stop'
           $publishRoot = Join-Path $env:RUNNER_TEMP 'oportuna-iis-linux-artifact'
@@ -341,6 +342,52 @@ jobs:
           $skipPrivate = "-skip:objectName=filePath,absolutePath=$privatePathPattern"
           $skipPrivateDirectories = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])(?:private|secrets|credentials)([\\/]|$)'
           $skipNodeModules = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])node_modules([\\/]|$)'
+          if ($env:DIAGNOSE_ONLY -eq 'true') {
+            $temporaryPackage = Join-Path $env:RUNNER_TEMP 'webdeploy-diagnostic-artifact.zip'
+            $packageOutput = & $msdeploy -verb:sync "-source:$source" "-dest:package=$temporaryPackage" 2>&1
+            $packageExit = $LASTEXITCODE
+            $packageDiagnosticInput = @{
+              plan = ($packageOutput | Out-String)
+              exitCode = $packageExit
+              redactions = @($env:WEBDEPLOY_USERNAME, $env:WEBDEPLOY_PASSWORD, $endpoint, $site, $publishRoot, $env:RUNNER_TEMP)
+            } | ConvertTo-Json -Compress
+            $safePackageDiagnostic = $packageDiagnosticInput | node scripts/sanitizeWebDeployDiagnostic.mjs
+            if ($LASTEXITCODE -ne 0) { Write-Output 'Artifact package diagnostic could not be safely sanitized; diagnosis stopped.'; exit 1 }
+            Write-Output "WEBDEPLOY_PACKAGE_DIAGNOSTIC=$safePackageDiagnostic"
+            if ($packageExit -ne 0 -or -not (Test-Path -LiteralPath $temporaryPackage -PathType Leaf)) {
+              Write-Output 'Local diagnostic package creation failed; no remote synchronization was attempted.'
+              exit 1
+            }
+
+            $allSkips = @($skipPrivate, $skipPrivateDirectories, $skipNodeModules)
+            $diagnosticCases = @(
+              [pscustomobject]@{ Name = 'contentPath-base'; Source = $source; Rules = @() },
+              [pscustomobject]@{ Name = 'contentPath-DoNotDelete'; Source = $source; Rules = @('-enableRule:DoNotDeleteRule') },
+              [pscustomobject]@{ Name = 'contentPath-skip-file'; Source = $source; Rules = @('-enableRule:DoNotDeleteRule', $skipPrivate) },
+              [pscustomobject]@{ Name = 'contentPath-skip-private-directories'; Source = $source; Rules = @('-enableRule:DoNotDeleteRule', $skipPrivateDirectories) },
+              [pscustomobject]@{ Name = 'contentPath-skip-node-modules'; Source = $source; Rules = @('-enableRule:DoNotDeleteRule', $skipNodeModules) },
+              [pscustomobject]@{ Name = 'contentPath-all-skips'; Source = $source; Rules = @('-enableRule:DoNotDeleteRule') + $allSkips },
+              [pscustomobject]@{ Name = 'package-all-skips'; Source = "package=$temporaryPackage"; Rules = @('-enableRule:DoNotDeleteRule') + $allSkips }
+            )
+            $anyCaseFailed = $false
+            foreach ($case in $diagnosticCases) {
+              $arguments = @('-verb:sync', "-source:$($case.Source)", "-dest:$destination") + @($case.Rules) + @('-whatif', '-verbose')
+              $caseOutput = & $msdeploy @arguments 2>&1
+              $caseExit = $LASTEXITCODE
+              $caseDiagnosticInput = @{
+                plan = ($caseOutput | Out-String)
+                exitCode = $caseExit
+                redactions = @($env:WEBDEPLOY_USERNAME, $env:WEBDEPLOY_PASSWORD, $endpoint, $site, $publishRoot, $env:RUNNER_TEMP)
+              } | ConvertTo-Json -Compress
+              $safeCaseDiagnostic = $caseDiagnosticInput | node scripts/sanitizeWebDeployDiagnostic.mjs
+              if ($LASTEXITCODE -ne 0) { Write-Output 'A Web Deploy diagnostic could not be safely sanitized; matrix stopped.'; exit 1 }
+              Write-Output "WEBDEPLOY_CASE=$($case.Name); DIAGNOSTIC=$safeCaseDiagnostic"
+              if ($caseExit -ne 0) { $anyCaseFailed = $true }
+            }
+            if ($anyCaseFailed) { Write-Output 'WEBDEPLOY_DIAGNOSTIC_MATRIX=FAIL; no remote synchronization was performed.'; exit 1 }
+            Write-Output 'WEBDEPLOY_DIAGNOSTIC_MATRIX=PASS; no remote synchronization was performed.'
+            exit 0
+          }
           $planOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif -verbose 2>&1
           $planExit = $LASTEXITCODE
           $plan = $planOutput | Out-String
