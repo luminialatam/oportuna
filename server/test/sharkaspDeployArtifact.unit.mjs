@@ -66,8 +66,8 @@ try {
     < workflow.indexOf('Recycle the IIS Node process for this deployment'), 'the recycle marker must be added only after the initial what-if plan passes');
   assert.ok(workflow.indexOf('Recycle the IIS Node process for this deployment')
     < workflow.indexOf('Revalidate final Web Deploy plan and publish only the Liciapp IIS application'), 'the final artifact must be revalidated after adding the recycle marker');
-  assert.match(workflow, /Diagnose Web Deploy sync plan before changing the artifact[\s\S]*?-whatif[\s\S]*?WEBDEPLOY_PLAN_DIAGNOSTIC=\$safeDiagnostic[\s\S]*?throw 'Web Deploy synchronization plan failed; publication stopped\.'/,
-    'a failed what-if plan must emit only a sanitized diagnostic and stop');
+  assert.match(workflow, /Diagnose Web Deploy sync plan before changing the artifact[\s\S]*?-whatif[\s\S]*?WEBDEPLOY_PLAN_DIAGNOSTIC=\$safeDiagnostic[\s\S]*?if \(\$planExit -ne 0\) \{ Write-Output 'Web Deploy synchronization plan failed; publication stopped\.'; exit 1 \}/,
+    'a failed what-if plan must emit only a sanitized diagnostic and stop without a PowerShell stack trace');
   assert.doesNotMatch(workflow, /Write-(?:Output|Host)\s+\$plan\b/i, 'the raw Web Deploy plan must never be printed');
   const diagnosticPlan = workflow.slice(
     workflow.indexOf('Diagnose Web Deploy sync plan before changing the artifact'),
