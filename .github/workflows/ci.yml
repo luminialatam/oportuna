@@ -334,7 +334,7 @@ jobs:
           $skipPrivate = "-skip:objectName=filePath,absolutePath=$privatePathPattern"
           $skipPrivateDirectories = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])(?:private|secrets|credentials)([\\/]|$)'
           $skipNodeModules = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])node_modules([\\/]|$)'
-          $planOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif 2>&1
+          $planOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif -verbose 2>&1
           $planExit = $LASTEXITCODE
           $plan = $planOutput | Out-String
           if ($planExit -ne 0) {
@@ -397,7 +397,7 @@ jobs:
           $skipPrivate = "-skip:objectName=filePath,absolutePath=$privatePathPattern"
           $skipPrivateDirectories = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])(?:private|secrets|credentials)([\\/]|$)'
           $skipNodeModules = '-skip:objectName=dirPath,absolutePath=(?i)(^|[\\/])node_modules([\\/]|$)'
-          $planOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif 2>&1
+          $planOutput = & $msdeploy -verb:sync "-source:$source" "-dest:$destination" -enableRule:DoNotDeleteRule $skipPrivate $skipPrivateDirectories $skipNodeModules -whatif -verbose 2>&1
           $planExit = $LASTEXITCODE
           $plan = $planOutput | Out-String
           if ($planExit -ne 0) {
