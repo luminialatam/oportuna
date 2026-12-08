@@ -41,6 +41,7 @@ import { analyzeCompanyWebsite, CompanyWebsiteAnalysisError } from './companyWeb
 import { bulkOpportunityAction, dismissOpportunity, getOpportunityFeed, markOpportunityRead, restoreOpportunity } from './opportunityFeedService.js';
 import { getOpportunityTeam, listActiveCompanyMembers, listOpportunityActivity, saveOpportunityTeam } from './collaborationService.js';
 import { automationSchedulerStatus, dismissAutomationNotification, listAutomationRules, markAutomationNotificationRead, runAutomationPass, saveAutomationRule, toggleAutomationRule } from './automationService.js';
+import { safeProactiveSearchStage } from './proactiveSearchDiagnostics.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
 import { getPlatformBrandImage, getPlatformBrandSettings, inspectBrandImage, MAX_BRAND_FILE_BYTES, restoreDefaultPlatformBrand, savePlatformBrandImage, validateBrandBounds } from './platformBrandService.js';
 
@@ -537,7 +538,7 @@ app.get('/api/alerts',requireDb,requestLimit(40,60_000),async(req,res,next)=>{tr
 app.post('/api/alerts/evaluate',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(12,60_000),async(_req,res,next)=>{try{res.json({...await evaluateAlerts(),counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/read',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await markAutomationNotificationRead(Math.abs(id)-1_000_000_000):id<0?await setProactiveMatchRead(Math.abs(id)):await markAlertRead(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/dismiss',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await dismissAutomationNotification(Math.abs(id)-1_000_000_000):id<0?await dismissProactiveMatch(Math.abs(id)):await dismissAlert(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
-app.post('/api/internal/proactive-search/run',requireDb,requireServiceOrAdmin,requestLimit(2,60_000,'proactive-search-run'),async(_req,res,next)=>{let search:any=null;let searchError:unknown;try{search=await runProactiveSearchPass();}catch(error){searchError=error;}try{const automations=await runAutomationPass();if(searchError)return next(searchError);const failed=Number(search?.failed??0)+Number(automations.failed??0);res.set('Cache-Control','no-store').json({...search,failed,locked:Boolean(search?.locked),automation:automations});}catch(error){next(error);}});
+app.post('/api/internal/proactive-search/run',requireDb,requireServiceOrAdmin,requestLimit(2,60_000,'proactive-search-run'),async(_req,res,next)=>{let search:any=null;let searchError:unknown;try{res.locals.proactiveSearchStage='proactive-search';search=await runProactiveSearchPass();}catch(error){searchError=error;}try{res.locals.proactiveSearchStage='automation';const automations=await runAutomationPass();if(searchError){res.locals.proactiveSearchStage='proactive-search';return next(searchError);}const failed=Number(search?.failed??0)+Number(automations.failed??0);res.set('Cache-Control','no-store').json({...search,failed,locked:Boolean(search?.locked),automation:automations});}catch(error){next(error);}});
 app.use('/api/buscador/enrichment',requireAuth,requireCsrf,requireActiveCompany,requireCompanyRole('admin'));
 app.post('/api/buscador/enrichment',requireDb,requestLimit(5,60_000),async(req,res,next)=>{try{const body=z.object({query:z.string().trim().min(2).max(500).optional(),codes:z.array(z.string().trim().min(1).max(100)).max(10).optional()}).refine(value=>Boolean(value.query||value.codes?.length)).parse(req.body);const chosen=[...(body.codes??[]).slice(0,5)];if(body.query)chosen.push(...await findEnrichmentCandidates(body.query,Math.max(1,10-chosen.length)));const unique=[...new Set(chosen)].slice(0,10);res.status(202).json({...await enqueueEnrichment(unique),candidatesSelected:unique.length});}catch(error){next(error);}});
 app.post('/api/buscador/enrichment/prioritized',requireDb,requestLimit(2,60_000),async(req,res,next)=>{try{const body=z.object({limit:z.coerce.number().int().min(1).max(10).default(5)}).parse(req.body??{});const codes=await findPriorityCandidates(body.limit);res.status(202).json({...await enqueueEnrichment(codes),candidatesSelected:codes.length,limit:body.limit});}catch(error){next(error);}});
@@ -613,12 +614,13 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
   if (error instanceof z.ZodError) return res.status(400).json({ error: 'Parámetros inválidos.' });
   const cause=error as {code?:unknown};
   const dbCode=typeof cause?.code==='string'?cause.code:'';
+  const diagnosticStage=safeProactiveSearchStage(res.locals.proactiveSearchStage);
   const isOfferDraft=req.path.startsWith('/api/company/offer-drafts/');
   const requestId=String(res.locals.requestId||'SIN-REF');
   let status=error instanceof MercadoPublicoError?error.status:500;
   let message=status<500&&error instanceof MercadoPublicoError?error.message:'No se pudo completar la solicitud.';
   if(status>=500){
-     console.error(`[api] internal_error ref=${requestId} method=${req.method} route=${req.path} type=${error instanceof Error?error.name:'unknown'} code=${dbCode||'none'}`);
+     console.error(`[api] internal_error ref=${requestId} method=${req.method} route=${req.path}${diagnosticStage?` stage=${diagnosticStage}`:''} type=${error instanceof Error?error.name:'unknown'} code=${dbCode||'none'}`);
     message='Ocurrió un error interno.';
     if(isOfferDraft&&(dbCode==='ER_NO_SUCH_TABLE'||dbCode==='ER_BAD_FIELD_ERROR')){
       status=503;
@@ -639,7 +641,7 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
     }
   }
   const safeDiagnosticCode=/^[A-Z0-9_]+$/.test(dbCode)?dbCode:'INTERNAL';
-  return res.status(status).json({ error: message, ...(status>=500||isOfferDraft?{requestId}:{}), ...(status>=500?{diagnosticCode:safeDiagnosticCode}:{}) });
+  return res.status(status).json({ error: message, ...(status>=500||isOfferDraft?{requestId}:{}), ...(status>=500?{diagnosticCode:safeDiagnosticCode,...(diagnosticStage?{diagnosticStage}:{})}:{}) });
 });
 async function initializeWorker() {
   await pool.query('SELECT 1');
