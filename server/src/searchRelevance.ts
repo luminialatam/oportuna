@@ -8,14 +8,39 @@ export type SearchEvidenceGroups = {
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+function canonicalToken(value: string) {
+  return value.length > 5 && value.endsWith('es') ? value.slice(0, -2) : value.length > 4 && value.endsWith('s') ? value.slice(0, -1) : value;
+}
+
+function oneEditAway(left: string, right: string) {
+  if (left === right) return true;
+  if (Math.abs(left.length - right.length) > 1 || Math.min(left.length, right.length) < 6) return false;
+  if (left.length === right.length) {
+    const differing = [...left].map((char,index)=>char===right[index]?-1:index).filter(index=>index>=0);
+    if (differing.length === 1) return true;
+    return differing.length === 2 && differing[1] === differing[0]+1
+      && left[differing[0]] === right[differing[1]] && left[differing[1]] === right[differing[0]];
+  }
+  const shorter = left.length < right.length ? left : right;
+  const longer = left.length < right.length ? right : left;
+  let shortIndex=0,longIndex=0,skipped=false;
+  while(shortIndex<shorter.length&&longIndex<longer.length){
+    if(shorter[shortIndex]===longer[longIndex]){shortIndex++;longIndex++;continue;}
+    if(skipped)return false;
+    skipped=true;longIndex++;
+  }
+  return true;
+}
+
 export function hasSearchTerm(text: string, term: string): boolean {
-  const normalizedTerm = normalize(term);
-  const equivalentTerms = normalizedTerm === 'equipamiento' ? ['equipamiento', 'equipo', 'equipos'] : [normalizedTerm];
-  const normalizedText = normalize(text);
-  return equivalentTerms.some(value => {
-    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?:s|es)?(?=$|[^\\p{L}\\p{N}])`, 'u').test(normalizedText);
-  });
+  const normalizedTerms = normalize(term).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const textWords = normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(canonicalToken);
+  const equivalents = normalizedTerms.map(word=>word==='equipamiento'?['equipamiento','equipo']:[canonicalToken(word)]);
+  if(!equivalents.length)return false;
+  return textWords.some((_,start)=>equivalents.every((options,index)=>{
+    const candidate=textWords[start+index];
+    return candidate!=null&&options.some(option=>candidate===option||oneEditAway(candidate,option));
+  }));
 }
 
 export function scoreSearchEvidence(input: {
