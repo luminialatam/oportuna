@@ -206,10 +206,12 @@ function mergeListingDetails(official: any, local: any) {
   return merged;
 }
 
-function StatusBadge({ state }: { state: number | null }) {
-  const name = state == null ? 'Sin estado' : statusNames[state] ?? `Estado ${state}`;
+function StatusBadge({ state, availabilityLabel, availabilityStatus }: { state: number | null; availabilityLabel?: string | null; availabilityStatus?: string | null }) {
+  const name = availabilityLabel || (state == null ? 'Sin estado' : statusNames[state] ?? `Estado ${state}`);
   const style =
-    state === 5
+    availabilityStatus === 'expired'
+      ? 'bg-[#FFEBEE] text-[#B42332]'
+      : state === 5
       ? 'bg-[#f0edff] text-[#5636D9]'
       : state === 8
       ? 'bg-gray-100 text-[#5D6472]'
@@ -2108,7 +2110,7 @@ function App() {
                             <td className="search-col-amount py-3 px-4 font-semibold text-[#171A24]" title={money(item.monto_estimado, item.moneda)}>{money(item.monto_estimado, item.moneda)}</td>
                             <td className="search-col-close py-3 px-4 text-[#5D6472]">{dateFmt(item.fecha_cierre)}</td>
                             <td className="search-col-status py-3 px-4">
-                              <StatusBadge state={item.codigo_estado} />
+                              <StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} />
                             </td>
                             <td className="search-col-match py-3 px-4">
                               <span className="font-bold text-xs text-[#5636D9] bg-[#f0edff] px-2 py-0.5 rounded-full">
@@ -2159,7 +2161,7 @@ function App() {
                         </div>
                         <p className="text-xs text-[#5D6472] truncate">{item.organismo || 'Organismo no informado'}</p>
                         <div className="flex items-center gap-2 flex-wrap text-xs">
-                          <StatusBadge state={item.codigo_estado} />
+                          <StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} />
                           <span className="text-[#8A92A6]">Cierre: {dateFmt(item.fecha_cierre)}</span>
                           <span className="font-semibold text-[#171A24]">{money(item.monto_estimado, item.moneda)}</span>
                         </div>
