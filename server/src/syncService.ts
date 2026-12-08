@@ -40,6 +40,11 @@ export function isCurrentDayRefreshDue(now:Date,lastSuccessfulRefresh:unknown,in
   const last=lastSuccessfulRefresh instanceof Date?lastSuccessfulRefresh:new Date(String(lastSuccessfulRefresh));
   return Number.isNaN(last.getTime())||now.getTime()-last.getTime()>=Math.max(1,intervalMs);
 }
+export function isDailyRetryCooldownElapsed(now:Date,lastFailedAt:unknown,cooldownMs=CURRENT_DAY_REFRESH_INTERVAL_MS) {
+  if (lastFailedAt == null) return true;
+  const last=lastFailedAt instanceof Date?lastFailedAt:new Date(String(lastFailedAt));
+  return Number.isNaN(last.getTime())||now.getTime()-last.getTime()>=Math.max(1,cooldownMs);
+}
 function chile0800(date:string) {
   const [year,month,day]=date.split('-').map(Number);const target=Date.UTC(year,month-1,day,8,0,0);let candidate=target;
   for(let attempt=0;attempt<5;attempt++){const p=santiagoParts(new Date(candidate));const observed=Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day),Number(p.hour),Number(p.minute));const correction=target-observed;if(!correction)break;candidate+=correction;}
@@ -183,13 +188,15 @@ async function schedulerTick(now=new Date(),startupRecovery=false){
   const connection=await pool.getConnection();let locked=false;
   try{
     const [locks]=await connection.query<any[]>("SELECT GET_LOCK('oportuna_sync_scheduler',0) acquired");locked=Number(locks[0]?.acquired)===1;if(!locked)return;
-    const [[active],[failedToday],[latest],[activeRefresh]] = await Promise.all([
+    const [[active],[latestDailyFailure],[latest],[activeRefresh]] = await Promise.all([
       pool.query<any[]>("SELECT id FROM sync_jobs WHERE estado IN ('queued','running','paused') LIMIT 1"),
-      pool.query<any[]>("SELECT id FROM sync_jobs WHERE tipo='diaria' AND DATE(created_at)=? AND estado IN ('failed','completed_with_errors') LIMIT 1",[today]),
+      pool.query<any[]>("SELECT MAX(finished_at) lastFailedAt FROM sync_jobs WHERE tipo='diaria' AND estado IN ('failed','completed_with_errors')"),
       pool.query<any[]>("SELECT DATE_FORMAT(MAX(fecha),'%Y-%m-%d') lastDate FROM sync_job_days WHERE estado='completed' AND fecha<=?",[targetDate]),
       pool.query<any[]>("SELECT DATE_FORMAT(MAX(fecha_consultada),'%Y-%m-%d') lastDate FROM sync_runs WHERE source='active_refresh' AND estado='completada' AND fecha_consultada=?",[today]),
     ]);
-    if(active.length||failedToday.length)return;
+    // A transient API/database failure pauses retries for one interval, not for
+    // the rest of the day. Older failed jobs must not permanently stall sync.
+    if(active.length||!isDailyRetryCooldownElapsed(now,latestDailyFailure[0]?.lastFailedAt))return;
     const lastDate=latest[0]?.lastDate?String(latest[0].lastDate):null;
     let plan=dailySyncPlan(now,lastDate,DAILY_CATCHUP_MAX_DAYS,targetDate);
     let includeDates=true;let refreshActive=Boolean(plan?.refreshActive);
