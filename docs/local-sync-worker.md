@@ -1,6 +1,6 @@
 # Worker local de sincronización para macOS
 
-El LaunchAgent ejecuta únicamente `PROCESS_ROLE=sync-worker`. Mantiene activo el scheduler existente mediante `SYNC_SCHEDULER_ENABLED=true`; no declara `StartCalendarInterval` y, por tanto, no crea un segundo reloj. El horario sigue siendo el scheduler de Oportuna: 08:00 en `America/Santiago`.
+El LaunchAgent ejecuta únicamente `PROCESS_ROLE=sync-worker`. Mantiene activo el scheduler existente mediante `SYNC_SCHEDULER_ENABLED=true`; no declara `StartCalendarInterval` y, por tanto, no crea un segundo reloj. El catch-up diario comienza a las 08:00 en `America/Santiago`. Después de importar la fecha actual, el scheduler vuelve a consultar solo esa fecha cada 30 minutos para indexar publicaciones nuevas del mismo día, en vez de volver a descargar todo el catálogo activo.
 
 El plist no contiene credenciales. El proceso carga la configuración privada del backend desde el entorno local existente. Enrichment y alertas quedan explícitamente desactivados. `RunAtLoad` inicia la recuperación al iniciar sesión y `KeepAlive` vuelve a arrancar el worker tras una caída, con espera de 30 segundos.
 

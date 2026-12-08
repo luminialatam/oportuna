@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { dailySyncPlan, isDailySchedulerDue, nextSantiagoRun } from '../src/syncService.js';
+import pool from '../src/db.js';
+import { dailySyncPlan, isCurrentDayRefreshDue, isDailySchedulerDue, nextSantiagoRun } from '../src/syncService.js';
 
 const wallTime = (value: Date) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -14,6 +15,14 @@ assert.equal(isDailySchedulerDue(beforeEight), false);
 assert.equal(isDailySchedulerDue(atEight), true);
 assert.equal(nextSantiagoRun(beforeEight).toISOString(), atEight.toISOString());
 assert.equal(wallDate(nextSantiagoRun(atEight)), '2026-11-09');
+
+const latestQuery = new Date('2026-12-08T11:30:00.000Z');
+assert.equal(isCurrentDayRefreshDue(new Date('2026-12-08T11:59:59.000Z'), latestQuery), false,
+  'Do not re-fetch the current day before the 30-minute freshness window expires.');
+assert.equal(isCurrentDayRefreshDue(new Date('2026-12-08T12:00:00.000Z'), latestQuery), true,
+  'Re-fetch today after the 30-minute window so newly published listings enter the index.');
+assert.equal(isCurrentDayRefreshDue(new Date('2026-12-08T12:00:00.000Z'), null), true,
+  'A missing successful query must make the current day eligible for refresh.');
 
 const recovery = dailySyncPlan(new Date('2026-11-08T12:00:00.000Z'), '2026-11-02', 14, '2026-11-08');
 assert.deepEqual(recovery, {
@@ -41,3 +50,4 @@ for (const instant of [
 }
 
 console.log('PASS scheduler unit: Santiago 08:00, DST transitions, catch-up planning, 14-day cap and completed-date idempotency.');
+await pool.end();
