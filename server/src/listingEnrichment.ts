@@ -237,13 +237,7 @@ export async function queueActiveListingDetails(limit=ACTIVE_ENRICHMENT_BATCH_SI
      ORDER BY COALESCE(l.fecha_publicacion,l.last_synced_at) DESC,l.fecha_cierre IS NULL,l.fecha_cierre ASC,l.codigo_externo
      LIMIT ?
      ON DUPLICATE KEY UPDATE
-       estado=IF((licitacion_enrichment.estado='failed' AND licitacion_enrichment.intentos<4
-                  AND (licitacion_enrichment.proximo_reintento IS NULL OR licitacion_enrichment.proximo_reintento<=UTC_TIMESTAMP()))
-                 OR (licitacion_enrichment.estado IN ('completed','empty')
-                     AND licitacion_enrichment.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)),
-                 'pending',licitacion_enrichment.estado),
-       ultimo_error=IF(estado='pending',NULL,ultimo_error),
-       proximo_reintento=IF(estado='pending',NULL,proximo_reintento)`,
+       estado='pending',ultimo_error=NULL,proximo_reintento=NULL`,
     [max],
   );
   return Number(result.affectedRows)||0;
