@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import pool from '../src/db.js';
-import { dailySyncPlan, isCurrentDayRefreshDue, isDailySchedulerDue, nextSantiagoRun } from '../src/syncService.js';
+import { dailySyncPlan, isCurrentDayRefreshDue, isDailyRetryCooldownElapsed, isDailySchedulerDue, nextSantiagoRun } from '../src/syncService.js';
 
 const wallTime = (value: Date) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -23,6 +23,12 @@ assert.equal(isCurrentDayRefreshDue(new Date('2026-12-08T12:00:00.000Z'), latest
   'Re-fetch today after the 30-minute window so newly published listings enter the index.');
 assert.equal(isCurrentDayRefreshDue(new Date('2026-12-08T12:00:00.000Z'), null), true,
   'A missing successful query must make the current day eligible for refresh.');
+assert.equal(isDailyRetryCooldownElapsed(new Date('2026-12-08T12:29:59.000Z'), new Date('2026-12-08T12:00:00.000Z')), false,
+  'Pause after a transient daily sync failure to avoid hammering the upstream API.');
+assert.equal(isDailyRetryCooldownElapsed(new Date('2026-12-08T12:30:00.000Z'), new Date('2026-12-08T12:00:00.000Z')), true,
+  'Resume daily synchronization after the bounded retry cooldown.');
+assert.equal(isDailyRetryCooldownElapsed(new Date('2026-12-08T12:30:00.000Z'), null), true,
+  'No previous daily failure must not delay synchronization.');
 
 const recovery = dailySyncPlan(new Date('2026-11-08T12:00:00.000Z'), '2026-11-02', 14, '2026-11-08');
 assert.deepEqual(recovery, {
