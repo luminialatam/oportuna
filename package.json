@@ -87,7 +87,9 @@
     "test:subscriptions:api:local": "tsx server/test/subscriptions.api.local.integration.ts",
     "test:plan-requests:api:local": "tsx server/test/planChangeRequests.api.local.integration.ts",
     "test:proactive-search-diagnostics": "node --import tsx server/test/proactiveSearchDiagnostics.unit.ts",
-    "test:pendon-search-benchmark": "node --import tsx server/test/pendonSearchBenchmark.unit.ts"
+    "test:pendon-search-benchmark": "node --import tsx server/test/pendonSearchBenchmark.unit.ts",
+    "test:mercado-publico-quota": "node --import tsx server/test/mercadoPublicoQuota.unit.ts",
+    "test:mercado-publico-enrichment:mysql": "node --import tsx server/test/mercadoPublicoEnrichment.mysql.integration.ts"
   },
   "dependencies": {
     "argon2": "^0.45.1",

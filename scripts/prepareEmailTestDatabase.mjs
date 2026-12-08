@@ -18,12 +18,18 @@ try {
   await connection.query('CREATE DATABASE IF NOT EXISTS oportuna CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci');
   for (const migration of [
     '001_initial.sql',
+    '002_historical_sync.sql',
+    '005_listing_items.sql',
+    '006_enrichment_coverage.sql',
+    '007_enrichment_pilot.sql',
+    '008_thematic_enrichment.sql',
     '009_company_profile_catalog.sql',
     '012_authentication.sql',
     '014_company_product_commercial_types.sql',
     '015_saas_onboarding.sql',
     '016_email_verification.sql',
     '018_company_subscriptions.sql',
+    '029_mercado_publico_daily_quota.sql',
   ]) {
     const sql = await readFile(resolve('server/migrations', migration), 'utf8');
     await connection.query(sql);

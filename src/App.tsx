@@ -2043,8 +2043,10 @@ function App() {
                   <button type="button" aria-pressed={searchView === 'list'} onClick={() => setSearchView('list')}><List size={16} /> Lista</button>
                 </div>
                 {searchResults && <div className="search-results-summary">
-                  <span>Encontradas <b>{searchResults.total.toLocaleString('es-CL')}</b> licitaciones (página {page})</span>
-                  <span>Relevancia calculada con base en catálogo e inferencia contextual</span>
+                  <span><b>{searchResults.total.toLocaleString('es-CL')}</b> coincidencias en el índice (página {page})</span>
+                  <span>Relevancia basada en título, organismo, descripción y partidas</span>
+                  {searchResults.coverage?.detailsMissing > 0 && <span role="status">Índice parcial: faltan detalles de {searchResults.coverage.detailsMissing.toLocaleString('es-CL')} oportunidades vigentes.</span>}
+                  {searchResults.coverage?.listingSyncStale && <span role="status">La sincronización oficial no se completó en los últimos 90 minutos; el índice puede estar desactualizado.</span>}
                 </div>}
               </div>
 
