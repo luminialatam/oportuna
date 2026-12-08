@@ -9,7 +9,7 @@ const score = (query: string, title: string, literal: string[], code = 'TEST-1')
 const pendon = score('pendones', 'SERVICIOS DE IMPRESIÓN DE PENDONES INFORMATIVOS', ['pendon']);
 assert.equal(pendon.score, 100, 'Accent-insensitive exact title hit should remain fully relevant.');
 assert.equal(pendon.level, 'high');
- 
+
 // Acceptance titles transcribed from the 20 Compra Ágil examples provided on 8 Dec.
 // One item has only a generic title and must rely on indexed official item evidence.
 const pendonNoticeTitles = [
@@ -50,7 +50,6 @@ const printWithPendonItem = scoreSearchEvidence({
   groups: { literal: ['pendon'], core: ['pendon'], synonyms: ['banner', 'lienzo'], related: [], all: ['pendon', 'banner', 'lienzo'] },
 });
 assert.ok(printWithPendonItem.score >= 90, 'A generic title is a valid result when official item names confirm pendones.');
-
 
 const partialGastronomic = score('equipamiento gastronómico', 'EQUIPAMIENTO MÉDICO DESTINADO A CENTROS DE SALUD', ['equipamiento', 'gastronomico']);
 assert.ok(partialGastronomic.score < 75, 'A single generic term must not receive a high relevance score for a two-term query.');
