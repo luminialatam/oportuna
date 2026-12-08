@@ -51,6 +51,20 @@ const printWithPendonItem = scoreSearchEvidence({
 });
 assert.ok(printWithPendonItem.score >= 90, 'A generic title is a valid result when official item names confirm pendones.');
 
+const descriptionOnly = scoreSearchEvidence({
+  query: 'pendones', code: 'TEST-DESCRIPTION', title: 'Adquisición de material de difusión', organization: '', description: 'Se requieren pendones roller para actividades regionales', itemNames: '', itemDescriptions: '',
+  groups: { literal: ['pendon'], core: ['pendon'], synonyms: ['banner', 'lienzo'], related: [], all: ['pendon', 'banner', 'lienzo'] },
+});
+assert.ok(descriptionOnly.score >= 80, 'Official descriptions must provide direct evidence when the title is generic.');
+assert.ok(descriptionOnly.matchSources.includes('descripción oficial'));
+
+const itemDescriptionOnly = scoreSearchEvidence({
+  query: 'pendones', code: 'TEST-ITEM-DESCRIPTION', title: 'Adquisición de material gráfico', organization: '', description: '', itemNames: '', itemDescriptions: 'Pendón roller con impresión full color',
+  groups: { literal: ['pendon'], core: ['pendon'], synonyms: ['banner', 'lienzo'], related: [], all: ['pendon', 'banner', 'lienzo'] },
+});
+assert.ok(itemDescriptionOnly.score >= 80, 'Official item details must provide direct evidence when the title is generic.');
+assert.ok(itemDescriptionOnly.matchSources.includes('partidas indexadas'));
+
 const partialGastronomic = score('equipamiento gastronómico', 'EQUIPAMIENTO MÉDICO DESTINADO A CENTROS DE SALUD', ['equipamiento', 'gastronomico']);
 assert.ok(partialGastronomic.score < 75, 'A single generic term must not receive a high relevance score for a two-term query.');
 assert.equal(partialGastronomic.level, 'exploratory', 'one hit in a multi-term query is exploratory, not a medium recommendation.');
@@ -76,8 +90,10 @@ const ambiguousMill = scoreSearchEvidence({
 assert.equal(ambiguousMill.score, 60, 'Ambiguous single-word place-name matches stay visible but are not presented as high commercial fit.');
 assert.equal(ambiguousMill.level, 'medium');
 
-const exactCode = score('TEST-1', 'Completely unrelated listing', ['test']);
+const exactCode = score('2773-490-COT26', 'Completely unrelated listing', ['pendon'], '2773-490-COT26');
 assert.equal(exactCode.score, 100, 'Exact code lookup must take priority.');
 assert.equal(exactCode.level, 'high');
+const secondExactCode = score('2333-844-COT26', 'Completely unrelated listing', ['pendon'], '2333-844-COT26');
+assert.equal(secondExactCode.exactCode, true, 'The second user-provided code remains available through exact lookup.');
 
 console.log('smart search relevance: 6 assertions passed');
