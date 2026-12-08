@@ -59,7 +59,7 @@ const synonymGroups: Array<[RegExp, string[], string[], string]> = [
   [/construcci[oó]n|obra civil/i, ['materiales de construcción','obras civiles'], ['servicios de construcción'], 'construcción'],
   [/inform[aá]tic|software|computador|tecnolog[ií]a/i, ['equipamiento informático','servicios TI'], ['sistemas tecnológicos'], 'tecnología'],
   [/aseo|limpieza/i, ['servicios de limpieza','insumos de aseo'], ['higiene'], 'aseo y limpieza'],
-  [/pend[oó]n|banner|lienzo publicitario/i, ['pendón publicitario','banner publicitario','lienzo publicitario'], ['impresión de gran formato','señalética informativa'], 'impresión gráfica'],
+  [/pend[oó]n|banner|lienzo publicitario/i, ['banner','lienzo'], ['pendón roller','pendón araña','panel araña','material de difusión','impresión de gran formato','señalética informativa'], 'impresión gráfica'],
   [/mantequilla de man[ií]|pasta de man[ií]|cacahuate/i, ['pasta de maní','crema de cacahuate','mantequilla de cacahuate'], ['procesamiento de frutos secos'], 'alimentos procesados'],
   [/gastron[oó]mic|cocina industrial/i, ['equipamiento de cocina industrial','equipos gastronómicos'], ['equipamiento para comedores','catering'], 'equipamiento gastronómico'],
 ];
@@ -141,7 +141,9 @@ function rankSql(core:string[],synonyms:string[],related:string[],literal:string
   for(const [term,weight,field] of [...core.map(t=>[t,38,'nombre'] as const),...core.map(t=>[t,22,'descripcion'] as const),...synonyms.map(t=>[t,12,'search_text'] as const),...related.map(t=>[t,4,'search_text'] as const)]){parts.push(`COALESCE((SELECT MAX(CASE WHEN LOWER(COALESCE(li.${field},'')) REGEXP ? THEN ${weight} ELSE 0 END) FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo),0)`);values.push(sqlRegexTerm(term));}
   return{sql:parts.length?parts.join(' + '):'0',values};}
 function domainContext(query:string,criteria:Criteria){const text=stripAccents(`${query} ${criteria.sector??''}`);if(/min(er[ií]a|ero|era|erales)|cobre|faena/.test(text))return['mineria','minero','mineral','chancado','faena','cobre','mina'];if(/aliment|alimento|food|gastronom|comedor|cocina|harin|mani|cacahuet|molienda|molino|grano|cereal/.test(text))return['alimento','alimentacion','gastronomico','cocina','comedor','panaderia','harina','mani','cacahuete','frutos secos','culinario','casino','catering','molino','molienda','grano','cereal'];return[];}
-function searchWhere(criteria:Criteria,groups:ReturnType<typeof criteriaTerms>,matchLevel?:'high'|'medium'|'exploratory',query='',exactCode:string|null=null){const clauses:string[]=[];const values:unknown[]=[];const semantic:string[]=[];const semanticValues:unknown[]=[];const terms=[...groups.core,...groups.synonyms,...groups.related];
+function searchWhere(criteria:Criteria,groups:ReturnType<typeof criteriaTerms>,matchLevel?:'high'|'medium'|'exploratory',query='',exactCode:string|null=null){const clauses:string[]=[];const values:unknown[]=[];const semantic:string[]=[];const semanticValues:unknown[]=[];
+  // Keep adjacent categories as lower-confidence exploration, not default substitutes.
+  const terms=[...groups.core,...groups.synonyms,...(matchLevel==='exploratory'?groups.related:[])];
   if(!exactCode&&!groups.literal.length&&!terms.length)clauses.push('1=0');
   const header=`(MATCH(l.nombre,l.organismo) AGAINST (? IN BOOLEAN MODE) OR ${terms.map(()=>"LOWER(CONCAT_WS(' ',COALESCE(l.nombre,''),COALESCE(l.organismo,''),COALESCE(l.codigo_externo,''))) REGEXP ?").join(' OR ')})`;
   const item=`EXISTS (SELECT 1 FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND (MATCH(li.search_text) AGAINST (? IN BOOLEAN MODE) OR ${terms.map(()=>"LOWER(COALESCE(li.search_text,'')) REGEXP ?").join(' OR ')}))`;
@@ -165,15 +167,19 @@ function searchWhere(criteria:Criteria,groups:ReturnType<typeof criteriaTerms>,m
   if(exactCode){clauses.push(`(${directParts.join(' OR ')})`);values.push(...directValues);}else if(directParts.length){clauses.push(`((${directParts.join(' OR ')})${semantic.length?` OR (${semantic.join(' AND ')})`:''})`);values.push(...directValues,...semanticValues);}else{clauses.push(...semantic);values.push(...semanticValues);}
   if(groups.excluded.length){const excludedHeader=groups.excluded.map(()=>"LOWER(CONCAT_WS(' ',COALESCE(l.nombre,''),COALESCE(l.organismo,''),COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Descripcion')),''))) REGEXP ?").join(' OR ');const excludedItems=groups.excluded.map(()=>"LOWER(COALESCE(li.search_text,'')) REGEXP ?").join(' OR ');clauses.push(`NOT ((${excludedHeader}) OR EXISTS (SELECT 1 FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND (${excludedItems})))`);values.push(...groups.excluded.map(sqlRegexTerm),...groups.excluded.map(sqlRegexTerm));}
   if(criteria.states.length){clauses.push(`codigo_estado IN (${criteria.states.map(()=>'?').join(',')})`);values.push(...criteria.states);}
+  // Default search is actionable: exclude expired and unknown-deadline rows marked as published.
+  if(!criteria.states.length)clauses.push("l.codigo_estado=5 AND l.fecha_cierre>UTC_TIMESTAMP()");
+  else if(criteria.states.includes(5))clauses.push("(l.codigo_estado<>5 OR l.fecha_cierre>UTC_TIMESTAMP())");
   if(criteria.region){clauses.push("(LOWER(COALESCE(organismo,'')) LIKE ? OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.Comprador.RegionUnidad')),JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.Comprador.Region')),'')) LIKE ? OR (JSON_EXTRACT(payload_json,'$.Comprador.RegionUnidad') IS NULL AND JSON_EXTRACT(payload_json,'$.Comprador.Region') IS NULL))");values.push(`%${stripAccents(criteria.region)}%`,`%${stripAccents(criteria.region)}%`);}
   if(criteria.modality){const codes=criteria.modality==='public'?['L1','LE','LP','LQ','LR','LS']:criteria.modality==='private'?['E2','CO','B2','H2','I2']:['COT'];const pattern=criteria.modality==='public'?'(^|-)L(1|E|P|Q|R|S)[0-9]{0,2}$':criteria.modality==='private'?'(^|-)(E2|CO|B2|H2|I2)[0-9]{0,2}$':'(^|-)COT[0-9]{0,2}$';clauses.push(`(UPPER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Tipo')),'')) IN (${codes.map(()=>'?').join(',')}) OR UPPER(l.codigo_externo) REGEXP ?)`);values.push(...codes,pattern);}
   if(criteria.budgetMin!=null){clauses.push('monto_estimado>=?');values.push(criteria.budgetMin);}if(criteria.budgetMax!=null){clauses.push('monto_estimado<=?');values.push(criteria.budgetMax);}
   if(criteria.closeAfter){clauses.push('fecha_cierre>=?');values.push(`${criteria.closeAfter} 00:00:00`);}if(criteria.closeBefore){const end=new Date(`${criteria.closeBefore}T00:00:00Z`);end.setUTCDate(end.getUTCDate()+1);clauses.push('fecha_cierre<?');values.push(`${end.toISOString().slice(0,10)} 00:00:00`);}
   return{sql:clauses.length?`WHERE ${clauses.join(' AND ')}`:'',values};
 }
-function resultCard(row:any,groups:ReturnType<typeof criteriaTerms>,criteria:Criteria,query:string){
+function resultCard(row:any,groups:ReturnType<typeof criteriaTerms>,criteria:Criteria,query:string,includeRelated=false){
   const name=String(row.nombre??'');const org=String(row.organismo??'');const description=String(row.official_description??'');const itemNames=String(row.item_names??'');const itemDescriptions=String(row.item_descriptions??'');
-  const evidence=scoreSearchEvidence({query,code:String(row.codigo_externo??''),title:name,organization:org,description,itemNames,itemDescriptions,groups,ambiguous:groups.literal.length===1&&Boolean(searchAmbiguityHint(query))});
+  const scoringGroups=includeRelated?groups:{...groups,related:[],all:[...new Set([...groups.literal,...groups.core,...groups.synonyms])]};
+  const evidence=scoreSearchEvidence({query,code:String(row.codigo_externo??''),title:name,organization:org,description,itemNames,itemDescriptions,groups:scoringGroups,ambiguous:groups.literal.length===1&&Boolean(searchAmbiguityHint(query))});
   const {score,level,matched,matchSources}=evidence;
   const reasons:string[]=[];
   if(evidence.exactCode)reasons.push('Coincidencia exacta de código');
@@ -202,7 +208,7 @@ export async function searchListings(input:{query:string;page:number;pageSize:nu
     (SELECT GROUP_CONCAT(DISTINCT LEFT(COALESCE(li.nombre,''),200) SEPARATOR ' · ') FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND ${tokenGroups.all.length?`(${tokenGroups.all.map(()=>"LOWER(COALESCE(li.search_text,'')) REGEXP ?").join(' OR ')})`:'1=0'}) item_names,
     (SELECT GROUP_CONCAT(DISTINCT LEFT(COALESCE(li.descripcion,''),220) SEPARATOR ' · ') FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND ${tokenGroups.all.length?`(${tokenGroups.all.map(()=>"LOWER(COALESCE(li.search_text,'')) REGEXP ?").join(' OR ')})`:'1=0'}) item_descriptions
     ${base} HAVING raw_relevance>0 ORDER BY raw_relevance DESC,l.fecha_cierre IS NULL,l.fecha_cierre ASC,l.codigo_externo LIMIT ? OFFSET ?`,[...rank.values,...tokenGroups.all.map(sqlRegexTerm),...tokenGroups.all.map(sqlRegexTerm),...where.values,pageSize,(page-1)*pageSize])]);
-  const rankedItems=rows.map(row=>resultCard(row,tokenGroups,criteria,input.query)).sort((a,b)=>b.compatibility-a.compatibility);
+  const rankedItems=rows.map(row=>resultCard(row,tokenGroups,criteria,input.query,input.matchLevel==='exploratory')).sort((a,b)=>b.compatibility-a.compatibility);
   const result={items:rankedItems,total:Number(count[0].total),page,pageSize,criteria,provider,notices:[searchAmbiguityHint(input.query)].filter(Boolean),disclaimer:'Relevancia temática estimada basada en título, descripción oficial y partidas indexadas. No representa elegibilidad; confirma requisitos y bases antes de postular.'};setCache(searchCache,cacheKey,result,60_000);if(connection)await connection.commit();else await recordSearchInterest(result.items);return result;
   }catch(error){if(connection)await connection.rollback();throw error;}finally{connection?.release();}
 }

@@ -1820,7 +1820,7 @@ function App() {
                     Buscar Oportunidades
                   </h1>
                   <p className="text-sm text-[#5D6472] mt-1">
-                    Encuentra licitaciones y compras ágiles mediante búsqueda semántica asistida y filtros combinables.
+                    Busca en títulos, descripción oficial y partidas. Las coincidencias relacionadas se separan para evitar falsos positivos.
                   </p>
                 </div>
 
@@ -1952,7 +1952,7 @@ function App() {
                       value={stateFilter}
                       onChange={(e) => setStateFilter(e.target.value)}
                     >
-                      <option value="">Todos los estados</option>
+                      <option value="">Abiertas y vigentes (predeterminado)</option>
                       <option value="5">Publicada</option>
                       <option value="6">Cerrada</option>
                       <option value="8">Adjudicada</option>
@@ -2019,7 +2019,7 @@ function App() {
                 </div>
                 {searchResults && <div className="search-results-summary">
                   <span>Encontradas <b>{searchResults.total.toLocaleString('es-CL')}</b> licitaciones (página {page})</span>
-                  <span>Relevancia calculada con base en catálogo e inferencia contextual</span>
+                  <span>Índice local de Leasy · se priorizan cierres vigentes</span>
                 </div>}
               </div>
 
@@ -2027,7 +2027,7 @@ function App() {
               {searchLoading ? (
                 <div className="p-12 text-center text-sm text-[#5D6472] bg-white rounded-xl border border-[#E1E4EA]">
                   <LoaderCircle size={24} className="spin mx-auto text-[#5636D9] mb-2" />
-                  Buscando oportunidades en Mercado Público…
+                  Buscando en el índice de oportunidades de Leasy…
                 </div>
               ) : !searchResults?.items?.length ? (
                 <div className="p-12 text-center bg-white rounded-2xl border border-[#E1E4EA] space-y-3">

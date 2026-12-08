@@ -10,6 +10,47 @@ const pendon = score('pendones', 'SERVICIOS DE IMPRESIÓN DE PENDONES INFORMATIV
 assert.equal(pendon.score, 100, 'Accent-insensitive exact title hit should remain fully relevant.');
 assert.equal(pendon.level, 'high');
 
+// Acceptance titles transcribed from the 20 Compra Ágil examples provided on 8 Dec.
+// One item has only a generic title and must rely on indexed official item evidence.
+const pendonNoticeTitles = [
+  'Pendon roller 80x200 y pendon roller a4 full color',
+  'Pendones y otros',
+  'Adquisicion de pendones',
+  'Adquisición de pendón roller de pvc',
+  'Pendon / cgr n° 6020260039',
+  'Se requiere adquisición de pendón y materiales de difusión',
+  'Adquisición de pendones oficina regional de ProChile',
+  'Adquisición de pendón roller para los centros de salud',
+  'Adquisición de dos pendones',
+  'Adquisición de material gráfico y difusión impresa: trípticos, pendones, afiches y flyers',
+  'Adquisición de pendón tipo araña',
+  'Diseño de carteles, pendón personalizado y manuales',
+  'Adquisición de impresora multifuncional y pendón para salud respiratoria',
+  'Adquisición pendones, panel araña, toldo y otros',
+  'Adquisición de pendón araña y 5 toldos',
+  'Adquisición de materiales quirúrgicos toldos y pendones para actividades',
+  'Adquisición de pendones y panel araña',
+  'Adquisición de pendones y material educativo para hospital',
+  'Pendones de prevención de incendios forestales',
+];
+for (const title of pendonNoticeTitles) {
+  const hit = scoreSearchEvidence({
+    query: 'pendones', code: 'TEST-COT26', title, organization: '', description: '', itemNames: '', itemDescriptions: '',
+    groups: { literal: ['pendon'], core: ['pendon'], synonyms: ['banner', 'lienzo'], related: ['pendon', 'panel', 'difusion', 'impresion'], all: ['pendon', 'banner', 'lienzo', 'panel', 'difusion', 'impresion'] },
+  });
+  assert.ok(hit.score >= 95, `Known notice title must be a direct pendón match: ${title}`);
+}
+const genericPrint = scoreSearchEvidence({
+  query: 'pendones', code: 'TEST-PRINT', title: 'Cotizacion articulos de impresion', organization: '', description: '', itemNames: '', itemDescriptions: '',
+  groups: { literal: ['pendon'], core: ['pendon'], synonyms: ['banner', 'lienzo'], related: [], all: ['pendon', 'banner', 'lienzo'] },
+});
+assert.equal(genericPrint.score, 0, 'Generic printing alone must not be treated as a pendón match.');
+const printWithPendonItem = scoreSearchEvidence({
+  query: 'pendones', code: 'TEST-PRINT-ITEM', title: 'Cotizacion articulos de impresion', organization: '', description: '', itemNames: 'Pendones publicitarios', itemDescriptions: '',
+  groups: { literal: ['pendon'], core: ['pendon'], synonyms: ['banner', 'lienzo'], related: [], all: ['pendon', 'banner', 'lienzo'] },
+});
+assert.ok(printWithPendonItem.score >= 90, 'A generic title is a valid result when official item names confirm pendones.');
+
 const partialGastronomic = score('equipamiento gastronómico', 'EQUIPAMIENTO MÉDICO DESTINADO A CENTROS DE SALUD', ['equipamiento', 'gastronomico']);
 assert.ok(partialGastronomic.score < 75, 'A single generic term must not receive a high relevance score for a two-term query.');
 assert.equal(partialGastronomic.level, 'exploratory', 'one hit in a multi-term query is exploratory, not a medium recommendation.');
