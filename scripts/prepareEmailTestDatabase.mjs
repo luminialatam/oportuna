@@ -19,6 +19,7 @@ try {
   for (const migration of [
     '001_initial.sql',
     '002_historical_sync.sql',
+    '004_search_indexes.sql',
     '005_listing_items.sql',
     '006_enrichment_coverage.sql',
     '007_enrichment_pilot.sql',
