@@ -72,12 +72,12 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
   const plan = summary?.plan;
   const current = features.find(item => item.id === plan?.id);
   const pendingRequest = requests.find(item => item.status === 'pending');
-  const used = [
-    { label: 'Usuarios activos', value: usage?.activeUsers ?? 0, limit: plan!.users, unit: 'usuarios' },
-    { label: 'Análisis este mes', value: usage?.analysesMonthly ?? 0, limit: plan!.analysesMonthly, unit: 'análisis este mes' },
-    { label: 'Recomendaciones esta semana', value: usage?.recommendationsWeekly ?? 0, limit: plan!.recommendationsWeekly, unit: 'recomendaciones esta semana' },
-    { label: 'Oportunidades en seguimiento', value: usage?.trackedOpportunities ?? 0, limit: plan!.trackedOpportunities, unit: 'oportunidades en seguimiento' },
-  ] as const;
+  const used = plan ? [
+    { label: 'Usuarios activos', value: usage?.activeUsers ?? 0, limit: plan.users, unit: 'usuarios' },
+    { label: 'Análisis este mes', value: usage?.analysesMonthly ?? 0, limit: plan.analysesMonthly, unit: 'análisis este mes' },
+    { label: 'Recomendaciones esta semana', value: usage?.recommendationsWeekly ?? 0, limit: plan.recommendationsWeekly, unit: 'recomendaciones esta semana' },
+    { label: 'Oportunidades en seguimiento', value: usage?.trackedOpportunities ?? 0, limit: plan.trackedOpportunities, unit: 'oportunidades en seguimiento' },
+  ] as const : [];
 
   return <div className="mx-auto w-full max-w-6xl space-y-7">
     <header className="border-b border-[#E1E4EA] pb-4">
