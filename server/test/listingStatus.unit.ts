@@ -15,5 +15,5 @@ assert.equal(defaultOpenListingClause([], null), '(l.codigo_estado=5 AND (l.fech
 assert.equal(defaultOpenListingClause([5], null), '(l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP()))',
   'an explicit published-state filter still excludes expired listings');
 assert.equal(defaultOpenListingClause([6], null), null, 'an explicit closed-state search can include historical listings');
-assert.equal(defaultOpenListingClause([], '2773-490-COT26'), null, 'an exact-code lookup can inspect a historical listing');
-console.log('PASS listing status and search defaults: free-text results exclude known expired notices; exact-code and explicit historical-state lookups remain available.');
+assert.equal(defaultOpenListingClause([], '2773-490-COT26'), '(l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP()))', 'an exact-code lookup remains exact while excluding expired published listings');
+console.log('PASS listing status and search defaults: free-text and exact-code searches exclude known expired notices; explicit historical-state lookups remain available.');
