@@ -37,7 +37,14 @@ export function hasSearchTerm(text: string, term: string): boolean {
   const textWords = normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(canonicalToken);
   const equivalents = normalizedTerms.map(word=>word==='equipamiento'?['equipamiento','equipo']:[canonicalToken(word)]);
   if(!equivalents.length)return false;
-  return textWords.some((_,start)=>equivalents.every((options,index)=>{
+  const isNegated = (start:number) => {
+    const before = textWords.slice(Math.max(0,start-4),start);
+    const phrase = before.join(' ');
+    return /(?:^| )(?:no|sin|excepto|excluyendo|excluido|excluida|libre de)$/.test(phrase)
+      || /(?:^| )no (?:se )?(?:requiere|requieren|incluye|incluyen|contempla|considera)$/.test(phrase)
+      || /(?:^| )sin (?:requerir|la necesidad de)$/.test(phrase);
+  };
+  return textWords.some((_,start)=>!isNegated(start)&&equivalents.every((options,index)=>{
     const candidate=textWords[start+index];
     return candidate!=null&&options.some(option=>candidate===option||oneEditAway(candidate,option));
   }));
@@ -58,7 +65,7 @@ export function scoreSearchEvidence(input: {
   const exactCode = code.toUpperCase() === query.trim().toUpperCase();
   const normalizedQuery = normalize(query).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const normalizedTitle = normalize(title).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const phraseInTitle = normalizedQuery.length > 2 && ` ${normalizedTitle} `.includes(` ${normalizedQuery} `);
+  const phraseInTitle = normalizedQuery.length > 2 && ` ${normalizedTitle} `.includes(` ${normalizedQuery} `) && hasSearchTerm(title, normalizedQuery);
   const literalTerms = groups.literal.length ? groups.literal : groups.core;
   const titleHits = literalTerms.filter(term => hasSearchTerm(title, term));
   const descriptionHits = literalTerms.filter(term => hasSearchTerm(description, term));

@@ -11,7 +11,7 @@ const now = new Date();
 const day = chileanQuotaDay(now);
 // Mercado Público publishes external codes in uppercase. Keep fixtures in the
 // same canonical form because exact-code search normalizes the query to upper.
-const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`, `CI-MOLINA-${randomUUID().slice(0, 8)}`, `CI-PENON-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
+const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`, `CI-MOLINA-${randomUUID().slice(0, 8)}`, `CI-PENON-${randomUUID().slice(0, 8)}`, `CI-NEGATED-${randomUUID().slice(0, 8)}`, `CI-TITLE-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
 const priorFetch = globalThis.fetch;
 let upstreamCalls = 0;
 process.env.MERCADOPUBLICO_TICKET = 'isolated-ci-test-ticket';
@@ -84,6 +84,12 @@ try {
             (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP())`,
     [codes[3], 'Concesión estacionamientos regulados Molina', 'Organismo de prueba aislado', codes[4], 'Cierre perimetral dependencias Cerro El Peñón', 'Organismo de prueba aislado'],
   );
+  await pool.execute(
+    `INSERT INTO licitaciones (codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,organismo,payload_json,last_synced_at)
+     VALUES (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP()),
+            (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP())`,
+    [codes[5], 'Adquisición de insumos no reactivos', 'Organismo de prueba aislado', codes[6], 'Compra de reactivos clínicos', 'Organismo de prueba aislado'],
+  );
 
   const byItem = await searchListings({ query: 'pendones', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byItem.items.some((row: any) => row.codigo_externo === codes[0]), 'search finds an opportunity whose direct evidence is in indexed items');
@@ -94,6 +100,16 @@ try {
   assert.ok(byCategory.items.some((row: any) => row.codigo_externo === codes[0]), 'ranking includes a category-only item match');
   const byDescription = await searchListings({ query: 'reactivos', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byDescription.items.some((row: any) => row.codigo_externo === codes[2]), 'search finds a generic title through the official description field');
+  const descriptionMatch = byDescription.items.find((row: any) => row.codigo_externo === codes[2]);
+  assert.ok(descriptionMatch.evidence.some((entry: any) => entry.source === 'Descripción oficial' && /Compra de reactivos/.test(entry.text)), 'description-only matches expose their actual positive evidence');
+  assert.ok(byDescription.items.some((row: any) => row.codigo_externo === codes[6]), 'valid title matches for reactivos remain searchable');
+  assert.ok(!byDescription.items.some((row: any) => row.codigo_externo === codes[5]), 'a title containing only “no reactivos” is excluded');
+  assert.ok(!byDescription.items.some((row: any) => row.codigo_externo === codes[5] && row.evidence.some((entry: any) => /no reactivos/i.test(entry.text))), 'negated text is never surfaced as positive evidence');
+  await pool.execute(`UPDATE licitacion_items SET nombre='Reactivos para análisis clínico',search_text='Reactivos para análisis clínico Insumos reactivos' WHERE codigo_externo=? LIMIT 1`, [codes[0]]);
+  const byIndexedItem = await searchListings({ query: 'reactivos', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
+  const indexedItemMatch = byIndexedItem.items.find((row: any) => row.codigo_externo === codes[0]);
+  assert.ok(indexedItemMatch, 'valid indexed-item matches remain searchable');
+  assert.ok(indexedItemMatch.evidence.some((entry: any) => entry.source === 'Partida o categoría indexada' && /Reactivos para análisis clínico/.test(entry.text)), 'indexed-item matches expose their actual positive evidence');
   const falsePositive = await searchListings({ query: 'molino coloidal', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(!falsePositive.items.some((row: any) => row.codigo_externo === codes[3]), 'a one-token near-match such as Molina does not satisfy a two-token product query');
   assert.ok(!byItem.items.some((row: any) => row.codigo_externo === codes[4]), 'a short-word typo variant does not make Peñón match pendones');
@@ -103,6 +119,6 @@ try {
   process.stdout.write('PASS quota contention, active detail queue retry/idempotency, sourced item search, expiry, and exact-code expiry filtering.\n');
 } finally {
   globalThis.fetch = priorFetch;
-  await pool.execute('DELETE FROM licitaciones WHERE codigo_externo IN (?,?,?)', codes);
+  await pool.execute(`DELETE FROM licitaciones WHERE codigo_externo IN (${codes.map(()=>'?').join(',')})`, codes);
   await pool.end();
 }

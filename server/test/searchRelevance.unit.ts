@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { scoreSearchEvidence } from '../src/searchRelevance.js';
+import { hasSearchTerm, scoreSearchEvidence } from '../src/searchRelevance.js';
 
 const groups = (literal: string[]) => ({ literal, core: literal, synonyms: [], related: [], all: literal });
 const score = (query: string, title: string, literal: string[], code = 'TEST-1') => scoreSearchEvidence({
@@ -14,6 +14,11 @@ assert.ok(typoPendon.titleHits.includes('pendon'), 'a single adjacent transposit
 assert.equal(typoPendon.matchSources.includes('título'), true);
 const accentVariant = score('impresion grafica', 'SERVICIO DE IMPRESIÓN GRÁFICA', ['impresion', 'grafica']);
 assert.equal(accentVariant.titleHits.length, 2, 'accents normalize across all query terms');
+const negatedReactivos = score('reactivos', 'ADQUISICIÓN DE INSUMOS NO REACTIVOS', ['reactivo']);
+assert.equal(hasSearchTerm('ADQUISICIÓN DE INSUMOS NO REACTIVOS', 'reactivo'), false, 'a term immediately negated by “no” is not a direct match');
+assert.deepEqual(negatedReactivos.titleHits, [], 'negated title text does not become positive evidence');
+const positiveReactivos = score('reactivos', 'ADQUISICIÓN DE REACTIVOS CLÍNICOS', ['reactivo']);
+assert.deepEqual(positiveReactivos.titleHits, ['reactivo'], 'a valid positive title match remains searchable');
 
 const partialGastronomic = score('equipamiento gastronómico', 'EQUIPAMIENTO MÉDICO DESTINADO A CENTROS DE SALUD', ['equipamiento', 'gastronomico']);
 assert.ok(partialGastronomic.score < 75, 'A single generic term must not receive a high relevance score for a two-term query.');
@@ -44,4 +49,4 @@ const exactCode = score('TEST-1', 'Completely unrelated listing', ['test']);
 assert.equal(exactCode.score, 100, 'Exact code lookup must take priority.');
 assert.equal(exactCode.level, 'high');
 
-console.log('smart search relevance: 6 assertions passed');
+console.log('smart search relevance: assertions passed');
