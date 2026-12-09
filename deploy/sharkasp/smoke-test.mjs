@@ -12,40 +12,27 @@ if (base.protocol !== 'https:') {
 
 async function checkFrontend() {
   try {
-    const page = await fetch(new URL('/', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    const html = page.ok ? await page.text() : '';
-    const publicOk = page.ok && /<html[\s>]/i.test(html) && /Leasy/i.test(html) && !/<div[^>]+id=["']root["']/i.test(html);
-    process.stdout.write(`Sitio público GET /: HTTP ${page.status}; ${publicOk ? 'OK' : 'respuesta inesperada'}.\n`);
-
-    const app = await fetch(new URL('/app', base), { signal: AbortSignal.timeout(15000), redirect: 'follow' });
-    const appHtml = app.ok ? await app.text() : '';
-    const appOk = app.ok && /<div[^>]+id=["']root["']/i.test(appHtml);
-    process.stdout.write(`App GET /app: HTTP ${app.status}; ${appOk ? 'OK' : 'respuesta inesperada'}.\n`);
-    if (!publicOk || !appOk) return false;
-
-    for (const route of ['/app/oportunidades', '/app/suscripcion']) {
-      const response = await fetch(new URL(route, base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
-      const html = response.ok ? await response.text() : '';
-      const ok = response.ok && /<div[^>]+id=["']root["']/i.test(html);
-      process.stdout.write(`App refresh GET ${route}: HTTP ${response.status}; ${ok ? 'OK' : 'respuesta inesperada'}.\n`);
-      if (!ok) return false;
+    let appHtml = '';
+    const checks = [
+      { path: '/', app: false, plans: false, redirect: 'error' },
+      { path: '/planes', app: false, plans: true, redirect: 'follow' },
+      { path: '/app', app: true, plans: false, redirect: 'follow' },
+      { path: '/app/planes', app: true, plans: false, redirect: 'error' },
+      { path: '/app/login', app: true, plans: false, redirect: 'error' },
+    ];
+    for (const check of checks) {
+      for (const pass of ['directa', 'recarga']) {
+        const response = await fetch(new URL(check.path, base), { signal: AbortSignal.timeout(15000), redirect: check.redirect });
+        const html = response.ok ? await response.text() : '';
+        const appOk = /<div[^>]+id=["']root["']/i.test(html);
+        const pageOk = response.ok && /<html[\s>]/i.test(html) && /Leasy/i.test(html)
+          && (check.app ? appOk : !appOk)
+          && (!check.plans || /Planes/i.test(html));
+        if (check.path === '/app' && pass === 'directa') appHtml = html;
+        process.stdout.write(`Carga ${pass} GET ${check.path}: HTTP ${response.status}; ${pageOk ? 'OK' : 'respuesta inesperada'}.\n`);
+        if (!pageOk) return false;
+      }
     }
-
-    const login = await fetch(new URL('/app/login', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    const loginHtml = login.ok ? await login.text() : '';
-    const loginOk = login.ok && /<div[^>]+id=["']root["']/i.test(loginHtml);
-    process.stdout.write(`Acceso/registro GET /app/login: HTTP ${login.status}; ${loginOk ? 'OK' : 'respuesta inesperada'}.\n`);
-    const plans = await fetch(new URL('/planes/', base), { signal: AbortSignal.timeout(15000), redirect: 'follow' });
-    const plansHtml = plans.ok ? await plans.text() : '';
-    const plansOk = plans.ok && /Planes/i.test(plansHtml);
-    process.stdout.write(`Planes GET /planes/: HTTP ${plans.status}; ${plansOk ? 'OK' : 'respuesta inesperada'}.\n`);
-    if (!loginOk || !plansOk) return false;
-
-    const deep = await fetch(new URL('/app/suscripcion', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    const deepHtml = deep.ok ? await deep.text() : '';
-    const deepOk = deep.ok && /<div[^>]+id=["']root["']/i.test(deepHtml);
-    process.stdout.write(`App refresh GET /app/suscripcion: HTTP ${deep.status}; ${deepOk ? 'OK' : 'respuesta inesperada'}.\n`);
-    if (!deepOk) return false;
 
     const bundles = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))(?:\?[^"']*)?["']/g)].map((match) => match[1]);
     const bundleOk = bundles.some((asset) => asset.endsWith('.js')) && bundles.some((asset) => asset.endsWith('.css'));
@@ -89,7 +76,11 @@ async function checkApi() {
     const mysqlOk = health?.mysql === true;
     process.stdout.write(`API GET /api/health: HTTP ${api.status}; ${apiOk ? 'OK' : 'ERROR'}.\n`);
     process.stdout.write(`MySQL: ${mysqlOk ? 'conectado' : 'no conectado'}.\n`);
-    return rootOk && apiOk && mysqlOk;
+    const emailMode = await fetch(new URL('/api/auth/email-mode', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const emailJson = await emailMode.json().catch(() => null);
+    const emailOk = emailMode.ok && emailJson && typeof emailJson.mode === 'string';
+    process.stdout.write(`API GET /api/auth/email-mode: HTTP ${emailMode.status}; ${emailOk ? 'JSON OK' : 'respuesta inesperada'}.\n`);
+    return rootOk && apiOk && mysqlOk && emailOk;
   } catch (error) {
     process.stderr.write(`API GET /api/health: sin respuesta (${error instanceof Error ? error.name : 'error de red'}).\n`);
     process.stdout.write('MySQL: estado no comprobado.\n');

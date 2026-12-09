@@ -100,7 +100,7 @@ export async function createCompanyCheckout(companyId: number, quoteId: string, 
       amount: String(Number(quote.total_clp)),
       email,
       urlConfirmation: `${billingAppBaseUrl()}/api/billing/flow/payment-confirmation`,
-      urlReturn: `${billingAppBaseUrl()}/app/suscripcion?checkout=return&quote=${encodeURIComponent(quoteId)}`,
+      urlReturn: `${billingAppBaseUrl()}/app/planes?checkout=return&quote=${encodeURIComponent(quoteId)}`,
       timeout: '1200',
     });
     const checkoutUrl = safeFlowRedirect(response.url, response.token);

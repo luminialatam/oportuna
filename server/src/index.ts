@@ -70,6 +70,10 @@ const frontendDirectory = [
   join(backendDirectory, '../../../dist'),
 ].find((candidate) => existsSync(join(candidate, 'index.html'))) ?? join(process.cwd(), 'dist');
 if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processRole)) {
+  const appIndex = join(frontendDirectory, 'app', 'index.html');
+  app.get('/app', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
+}
+if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processRole)) {
   if (!existsSync(join(frontendDirectory, 'index.html'))) {
     throw new Error('No existe el frontend compilado en dist/index.html; ejecuta el build antes de iniciar el rol web.');
   }
@@ -300,8 +304,8 @@ app.post('/api/billing/flow/payment-confirmation',requestLimit(60,60_000,'flow-p
 });
 app.post('/api/billing/flow/card-confirmation',requestLimit(60,60_000,'flow-card-confirmation'),async(req,res)=>{
   const token=typeof req.body?.token==='string'&&req.body.token.length<=128?req.body.token:'';
-  if(!token){try{return res.redirect(303,`${billingAppBaseUrl()}/suscripcion?paymentMethod=unverified`);}catch{return res.status(503).send('Registration verification unavailable');}}
-  try { const active=await confirmCompanyCardRegistration(token); return res.redirect(303,`${billingAppBaseUrl()}/suscripcion?paymentMethod=${active?'registered':'unverified'}`); }
+  if(!token){try{return res.redirect(303,`${billingAppBaseUrl()}/planes?paymentMethod=unverified`);}catch{return res.status(503).send('Registration verification unavailable');}}
+  try { const active=await confirmCompanyCardRegistration(token); return res.redirect(303,`${billingAppBaseUrl()}/planes?paymentMethod=${active?'registered':'unverified'}`); }
   catch(error) {
     const type=error instanceof Error?error.name.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40)||'Error':'UnknownError';
     if(error instanceof FlowRequestError) console.error(`[billing-flow] card_confirmation_failed reference=${error.referenceId} endpoint=/customer/getRegisterStatus status=${error.httpStatus} code=${error.flowCode} type=${type}`);
@@ -624,7 +628,6 @@ app.get('/api/configuracion', requireDb, async (_req, res, next) => {
 if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processRole)) {
   const appIndex = join(frontendDirectory, 'app', 'index.html');
   app.get('/app/centro-de-pruebas',requireAuth,requirePlatformAdmin,(_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
-  app.get('/app', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
   app.get('/app/*', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
   app.get('*', (req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return next();

@@ -13,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { appRouteFromReturnTo } from './appRoutes';
 import { clearPlanIntent, getPlanIntent } from './planIntent';
 import leasyLogo from './assets/leasy-app-logo.png';
 
@@ -37,6 +38,7 @@ export type AuthResult = {
 
 export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticated: (session: AuthResult) => void; initialError?: string }) {
   const params = new URLSearchParams(window.location.search);
+  const returnTo = appRouteFromReturnTo(params.get('returnTo'));
   const [selectedPlan] = useState(() => getPlanIntent(window.location.search));
   const [mode, setMode] = useState<'login' | 'register' | 'invite' | 'reset'>(
     params.has('resetPassword') ? 'reset' : params.has('invitation') ? 'invite' : params.get('intent') === 'register' ? 'register' : 'login'
@@ -138,12 +140,12 @@ export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticat
         if (!accepted.ok) throw new Error(acceptedResult.error || 'No se pudo aceptar la invitación.');
         history.replaceState({}, '', window.location.pathname);
         onAuthenticated(acceptedResult);
-        navigate(acceptedResult.emailVerified && !acceptedResult.activeCompanyId ? `/onboarding${selectedPlan ? `?plan=${selectedPlan}` : ''}` : selectedPlan ? `/suscripcion?plan=${selectedPlan}` : '/');
+        navigate(acceptedResult.emailVerified && !acceptedResult.activeCompanyId ? `/onboarding${selectedPlan ? `?plan=${selectedPlan}` : ''}` : returnTo ?? (selectedPlan ? `/planes?plan=${selectedPlan}` : '/'));
         if (acceptedResult.emailVerified && selectedPlan) clearPlanIntent();
         return;
       }
       onAuthenticated(result);
-      navigate(result.emailVerified && !result.activeCompanyId ? `/onboarding${selectedPlan ? `?plan=${selectedPlan}` : ''}` : selectedPlan ? `/suscripcion?plan=${selectedPlan}` : '/');
+      navigate(result.emailVerified && !result.activeCompanyId ? `/onboarding${selectedPlan ? `?plan=${selectedPlan}` : ''}` : returnTo ?? (selectedPlan ? `/planes?plan=${selectedPlan}` : '/'));
       if (result.emailVerified && selectedPlan) clearPlanIntent();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No fue posible completar la solicitud.');
@@ -601,7 +603,7 @@ export function EmailVerificationGate({
     if (result.authenticated && result.csrfToken) {
       onAuthenticated(result);
       if (result.emailVerified && selectedPlan) {
-        const destination = result.activeCompanyId ? `/suscripcion?plan=${selectedPlan}` : `/onboarding?plan=${selectedPlan}`;
+        const destination = result.activeCompanyId ? `/planes?plan=${selectedPlan}` : `/onboarding?plan=${selectedPlan}`;
         navigate(destination, { replace: true });
         clearPlanIntent();
       }
@@ -649,7 +651,7 @@ export function EmailVerificationGate({
             throw new Error(acceptedResult.error || 'No se pudo aceptar la invitación.');
           onAuthenticated(acceptedResult);
           if (selectedPlan) {
-            navigate(acceptedResult.activeCompanyId ? `/suscripcion?plan=${selectedPlan}` : `/onboarding?plan=${selectedPlan}`, { replace: true });
+            navigate(acceptedResult.activeCompanyId ? `/planes?plan=${selectedPlan}` : `/onboarding?plan=${selectedPlan}`, { replace: true });
             clearPlanIntent();
           }
           return;

@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           for test_name in \
             test:script-targets \
+            test:app-routes \
             test:leasy-domain \
             test:plan-catalog \
             test:subscription-schema-compat \

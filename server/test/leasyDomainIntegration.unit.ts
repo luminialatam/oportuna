@@ -14,13 +14,24 @@ const globalPublicScript = readFileSync(resolve(root, 'Leasy.cl/dist/leasy-globa
 assert.match(viteConfig, /base:\s*['"]\/app\//);
 assert.match(viteConfig, /proxy:\s*\{\s*['"]\/api['"]:\s*['"]http:\/\/127\.0\.0\.1:4001['"]/);
 assert.match(routerEntry, /BrowserRouter basename="\/app"/);
+const appRouter = readFileSync(resolve(root, 'src/App.tsx'), 'utf8');
+assert.match(appRouter, /authState === 'anonymous'[\s\S]*?navigate\(appLoginPath\(destination\)/);
+assert.match(appRouter, /const safeDestination = appRouteFromReturnTo\(requested\) \?\? '\/'[\s\S]*?navigate\(plan \? `\/planes\?plan=/);
+assert.match(appRouter, /'Plan y suscripción': '\/planes'/);
+const authUi = readFileSync(resolve(root, 'src/AuthGate.tsx'), 'utf8');
+assert.match(authUi, /appRouteFromReturnTo\(params\.get\('returnTo'\)\)/);
+assert.match(authUi, /returnTo \?\? \(selectedPlan \? `\/planes\?plan=/);
+assert.match(appRouter, /location\.pathname === '\/login'[\s\S]*?const safeDestination = appRouteFromReturnTo\(requested\) \?\? '\/'[\s\S]*?navigate\(plan \? `\/planes\?plan=/);
 assert.match(authGate, /params\.get\('intent'\) === 'register' \? 'register'/);
 assert.match(backend, /app\.get\('\/app\/\*'/);
+assert.match(backend, /app\.get\('\/app',[\s\S]*?sendFile\(appIndex/);
+assert.match(backend, /if \(req\.path === '\/'\) return res\.sendFile\(join\(frontendDirectory, 'index\.html'\)/);
+assert.match(backend, /req\.path === '\/api' \|\| req\.path\.startsWith\('\/api\/'\)/);
 assert.match(backend, /app\.get\('\*'/);
 assert.match(globalPublicScript, /const APP_URL = '\/app\/login'/);
 assert.match(globalPublicScript, /function routeFor[\s\S]*demo[\s\S]*DEMO_URL/);
 assert.match(globalPublicScript, /function connectPublicSearch[\s\S]*window\.location\.assign\('\/app\/buscar'\)/);
-assert.match(flowBilling, /\/app\/suscripcion\?checkout=return/);
+assert.match(flowBilling, /\/app\/planes\?checkout=return/);
 assert.match(flowBilling, /\/api\/billing\/flow\/card-confirmation/);
 process.env.CLIENT_ORIGIN = 'https://leasy.cl';
 assert.equal(appBaseUrl(), 'https://leasy.cl/app');
@@ -63,6 +74,7 @@ assert.ok(existsSync(resolve(root, 'dist/index.html')), 'La raíz de producción
 assert.ok(existsSync(resolve(root, 'dist/app/index.html')), 'La app compilada queda bajo /app');
 assert.match(readFileSync(resolve(root, 'dist/app/index.html'), 'utf8'), /\/app\/assets\//);
 assert.match(readFileSync(resolve(root, 'dist/index.html'), 'utf8'), /<title>Leasy \| Oportunidades/);
+assert.match(readFileSync(resolve(root, 'dist/planes/index.html'), 'utf8'), /data-leasy-plan-catalog/);
 
 assert.match(readFileSync(resolve(root, 'server/src/authMiddleware.ts'), 'utf8'), /Path=\/; HttpOnly; SameSite=Lax/);
 

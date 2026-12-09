@@ -16,6 +16,7 @@
     "build:server": "tsc -p tsconfig.server.build.json && node scripts/buildSharkaspRuntimeVendors.mjs",
     "sync:public-plan-catalog": "node scripts/syncPublicPlanCatalog.mjs",
     "test:leasy-domain": "node --import tsx server/test/leasyDomainIntegration.unit.ts",
+    "test:app-routes": "node --import tsx src/appRoutes.unit.ts",
     "start": "node dist-server/server/src/index.js",
     "typecheck": "npm run typecheck:server",
     "typecheck:server": "tsc -p tsconfig.server.json",
