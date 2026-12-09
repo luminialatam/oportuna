@@ -24,3 +24,15 @@ assert.match(repairWorkflow, /https:\/\/leasy\.cl\/api\/health/);
 assert.match(repairWorkflow, /https:\/\/tailflow\.pro\//, 'the legacy domain remains monitored until a redirect is deliberately verified');
 
 process.stdout.write('PASS SharkASP uses leasy.cl as canonical origin; cron and smoke checks target leasy.cl; legacy/provider origins remain transitional.\n');
+
+const bootstrap = readFileSync(new URL('../../sharkasp-bootstrap.mjs', import.meta.url), 'utf8');
+for (const key of [
+  'APP_PUBLIC_URL', 'FLOW_ENV', 'FLOW_API_KEY', 'FLOW_SECRET_KEY',
+  'FLOW_PRODUCTION_API_KEY', 'FLOW_PRODUCTION_SECRET_KEY',
+  'FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY',
+  'FLOW_PRODUCTION_ACTIONS_ENABLED',
+]) assert.match(bootstrap, new RegExp(`'${key}'`), `private file accepts inert configuration key ${key}`);
+assert.match(bootstrap, /inertPrivateVariableNames\.has\(name\)[\s\S]*?continue;/,
+  'Flow credentials stay out of process.env until their dedicated runtime is deployed');
+assert.match(bootstrap, /if \(!inertPrivateVariableNames\.has\(name\)\) process\.env\[name\] = value;/,
+  'only active private runtime variables are loaded');
