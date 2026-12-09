@@ -16,7 +16,16 @@ const privateVariableNames = [
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM',
   'SMTP_HELO_NAME', 'SMTP_TIMEOUT_MS',
 ];
-const allowedPrivateVariables = new Set(privateVariableNames);
+// These keys belong to the prepared Flow configuration, but this deployed
+// runtime intentionally does not consume them. Keep them out of process.env so
+// merely adding production credentials cannot enable billing actions.
+const inertPrivateVariableNames = new Set([
+  'APP_PUBLIC_URL', 'FLOW_ENV', 'FLOW_API_KEY', 'FLOW_SECRET_KEY',
+  'FLOW_PRODUCTION_API_KEY', 'FLOW_PRODUCTION_SECRET_KEY',
+  'FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY',
+  'FLOW_PRODUCTION_ACTIONS_ENABLED',
+]);
+const allowedPrivateVariables = new Set([...privateVariableNames, ...inertPrivateVariableNames]);
 
 function isInside(candidate, parent) {
   const rel = relative(parent, candidate);
@@ -64,9 +73,15 @@ function loadPrivateSecrets() {
     return { error: 'El archivo privado contiene campos no permitidos.' };
   }
   for (const [name, value] of Object.entries(values)) {
+    if (inertPrivateVariableNames.has(name)) {
+      if (value != null && typeof value !== 'string') return { error: 'El archivo privado contiene un valor no textual.' };
+      continue;
+    }
     if (typeof value !== 'string' || !value.trim()) return { error: 'El archivo privado contiene un valor vacío o no textual.' };
   }
-  for (const [name, value] of Object.entries(values)) process.env[name] = value;
+  for (const [name, value] of Object.entries(values)) {
+    if (!inertPrivateVariableNames.has(name)) process.env[name] = value;
+  }
   return { source: 'private_file' };
 }
 function safeError(error) {
