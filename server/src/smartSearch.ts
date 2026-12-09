@@ -78,7 +78,7 @@ function sqlRegexTerm(term:string){
     const variants=[value];
     // One-edit variants cover common single-key omissions, insertions, substitutions
     // and adjacent transpositions; short terms stay exact to avoid broad matches.
-    if(value.length>=6){
+    if(value.length>=8){
       for(let i=0;i<value.length;i++){
         variants.push(`${value.slice(0,i)}\u0000${value.slice(i+1)}`);
         variants.push(`${value.slice(0,i)}${value.slice(i+1)}`);
