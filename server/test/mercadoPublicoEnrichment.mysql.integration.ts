@@ -11,7 +11,7 @@ const now = new Date();
 const day = chileanQuotaDay(now);
 // Mercado Público publishes external codes in uppercase. Keep fixtures in the
 // same canonical form because exact-code search normalizes the query to upper.
-const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`, `CI-MOLINA-${randomUUID().slice(0, 8)}`, `CI-PENON-${randomUUID().slice(0, 8)}`, `CI-NEGATED-${randomUUID().slice(0, 8)}`, `CI-TITLE-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
+const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`, `CI-MOLINA-${randomUUID().slice(0, 8)}`, `CI-PENON-${randomUUID().slice(0, 8)}`, `CI-NEGATED-${randomUUID().slice(0, 8)}`, `CI-TITLE-${randomUUID().slice(0, 8)}`, `CI-LARGEFORMAT-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
 const priorFetch = globalThis.fetch;
 let upstreamCalls = 0;
 process.env.MERCADOPUBLICO_TICKET = 'isolated-ci-test-ticket';
@@ -87,8 +87,15 @@ try {
   await pool.execute(
     `INSERT INTO licitaciones (codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,organismo,payload_json,last_synced_at)
      VALUES (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP()),
+            (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP()),
             (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP())`,
-    [codes[5], 'Adquisición de insumos no reactivos', 'Organismo de prueba aislado', codes[6], 'Compra de reactivos clínicos', 'Organismo de prueba aislado'],
+    [codes[5], 'Adquisición de insumos no reactivos', 'Organismo de prueba aislado', codes[6], 'Compra de reactivos clínicos', 'Organismo de prueba aislado', codes[7], 'Adquisición de señalética para actividades municipales', 'Organismo de prueba aislado'],
+  );
+  await pool.execute(
+    `INSERT INTO licitacion_items (codigo_externo,item_index,nombre,descripcion,categoria,cantidad,unidad_medida,search_text)
+     VALUES (?,0,'Toldos','Toldos de 300x300 cm con impresión full color en una cara','Publicidad impresa',2,'unidad',CONCAT_WS(' ','Toldos','Toldos de 300x300 cm con impresión full color en una cara','Publicidad impresa')),
+            (?,1,'Letreros publicitarios','Pendón rolller de 100 x 200 cm, impreso full color 4/0 soporte de aluminio retráctil','Publicidad impresa',2,'unidad',CONCAT_WS(' ','Letreros publicitarios','Pendón rolller de 100 x 200 cm, impreso full color 4/0 soporte de aluminio retráctil','Publicidad impresa'))`,
+    [codes[7], codes[7]],
   );
 
   const byItem = await searchListings({ query: 'pendones', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
@@ -110,8 +117,17 @@ try {
   const indexedItemMatch = byIndexedItem.items.find((row: any) => row.codigo_externo === codes[0]);
   assert.ok(indexedItemMatch, 'valid indexed-item matches remain searchable');
   assert.ok(indexedItemMatch.evidence.some((entry: any) => entry.source === 'Partida o categoría indexada' && /Reactivos para análisis clínico/.test(entry.text)), 'indexed-item matches expose their actual positive evidence');
+  const largeFormat = await searchListings({ query: 'impresión gran formato', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
+  const largeFormatMatch = largeFormat.items.find((row: any) => row.codigo_externo === codes[7]);
+  assert.ok(largeFormatMatch, 'large-format print search accepts a print action paired with direct banner/toldo evidence in the same indexed item');
+  const largeFormatEvidence = largeFormatMatch.evidence.filter((entry: any) => entry.source === 'Descripción de partida indexada').map((entry: any) => entry.text).join(' · ');
+  assert.match(largeFormatEvidence, /300x300 cm/);
+  assert.match(largeFormatEvidence, /impresión full color/i);
+  assert.match(largeFormatEvidence, /100 x 200 cm/);
+  assert.match(largeFormatEvidence, /impreso full color/i);
   const falsePositive = await searchListings({ query: 'molino coloidal', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(!falsePositive.items.some((row: any) => row.codigo_externo === codes[3]), 'a one-token near-match such as Molina does not satisfy a two-token product query');
+  assert.ok(!falsePositive.items.some((row: any) => row.codigo_externo === codes[7]), 'large-format print evidence cannot be invented as evidence for molino coloidal');
   assert.ok(!byItem.items.some((row: any) => row.codigo_externo === codes[4]), 'a short-word typo variant does not make Peñón match pendones');
   const exact = await searchListings({ query: codes[1], page: 1, pageSize: 10 }, { useGroq: false, bypassCache: true });
   assert.ok(!exact.items.some((row: any) => row.codigo_externo === codes[1]), 'exact code lookup also excludes expired published notices');
