@@ -25,6 +25,7 @@ const rows = [row,
     candidateReads++; return [rows];
   }
   if (sql.includes('active_listings')) { metricReads++; return [[{ active_listings: 100, active_with_items: 20, coverage_percent: 20 }]]; }
+  if (sql.includes('FROM mercado_publico_daily_quota')) return [[]];
   throw new Error(`Unexpected preview SELECT: ${sql}`);
 };
 (pool as any).execute = async () => { writes++; throw new Error('Preview must not write to MySQL.'); };
@@ -52,4 +53,5 @@ try {
   (pool as any).query = originalQuery;
   (pool as any).execute = originalExecute;
   globalThis.fetch = originalFetch;
+  await pool.end();
 }

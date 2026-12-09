@@ -9,7 +9,9 @@ if (process.env.GITHUB_ACTIONS !== 'true' || process.env.DB_HOST !== '127.0.0.1'
 
 const now = new Date();
 const day = chileanQuotaDay(now);
-const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`];
+// Mercado Público publishes external codes in uppercase. Keep fixtures in the
+// same canonical form because exact-code search normalizes the query to upper.
+const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
 const priorFetch = globalThis.fetch;
 let upstreamCalls = 0;
 process.env.MERCADOPUBLICO_TICKET = 'isolated-ci-test-ticket';
