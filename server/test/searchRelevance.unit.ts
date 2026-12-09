@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { hasSearchTerm, scoreSearchEvidence } from '../src/searchRelevance.js';
+import { removeGenericCommercialTerms } from '../src/commercialMatching.js';
 
 const groups = (literal: string[]) => ({ literal, core: literal, synonyms: [], related: [], all: literal });
 const score = (query: string, title: string, literal: string[], code = 'TEST-1') => scoreSearchEvidence({
@@ -19,6 +20,59 @@ assert.equal(hasSearchTerm('ADQUISICIÓN DE INSUMOS NO REACTIVOS', 'reactivo'), 
 assert.deepEqual(negatedReactivos.titleHits, [], 'negated title text does not become positive evidence');
 const positiveReactivos = score('reactivos', 'ADQUISICIÓN DE REACTIVOS CLÍNICOS', ['reactivo']);
 assert.deepEqual(positiveReactivos.titleHits, ['reactivo'], 'a valid positive title match remains searchable');
+
+const homogeneizadorTerms = removeGenericCommercialTerms(['homogeneizador', 'industrial', 'alimentario']);
+assert.deepEqual(homogeneizadorTerms, ['homogeneizador'], 'industrial and alimentario are removed from mandatory evidence terms');
+const homogeneizadorGroups = { literal: homogeneizadorTerms, core: homogeneizadorTerms, synonyms: [], related: [], all: homogeneizadorTerms };
+const falseHomogeneizador = scoreSearchEvidence({
+  query: 'homogeneizador industrial alimentario', code: '407-168-LP26',
+  title: 'SERVICIO DE MANTENIMIENTO PREVENTIVO Y CORRECTIVO PARA EQUIPAMIENTO INDUSTRIAL CENTRAL ALIMENTACIÓN',
+  organization: '', description: '', itemNames: '', itemDescriptions: '', groups: homogeneizadorGroups,
+});
+assert.equal(falseHomogeneizador.score, 0, 'sector-only title evidence cannot satisfy a homogeneizador search');
+assert.deepEqual(falseHomogeneizador.titleHits, [], 'industrial and alimentación are not displayed as thematic title evidence');
+const validHomogeneizador = scoreSearchEvidence({
+  query: 'homogeneizador industrial alimentario', code: 'FOOD-EQUIP-1',
+  title: 'Adquisición de homogeneizador industrial para alimentos',
+  organization: '', description: '', itemNames: '', itemDescriptions: '', groups: homogeneizadorGroups,
+});
+assert.ok(validHomogeneizador.titleHits.includes('homogeneizador'), 'a direct product term in the official title remains searchable');
+const weakOnlyHomogeneizador = scoreSearchEvidence({
+  query: 'homogeneizador industrial alimentario', code: '407-168-LP26',
+  title: 'EQUIPAMIENTO INDUSTRIAL CENTRAL ALIMENTACIÓN', organization: '', description: '', itemNames: '', itemDescriptions: '', groups: homogeneizadorGroups,
+});
+assert.equal(weakOnlyHomogeneizador.score, 0, 'industrial plus food-sector wording cannot substitute for the requested machine');
+
+const pendonesGroups = { literal: ['pendon'], core: ['pendon'], synonyms: ['pendon', 'publicitario'], related: ['impresion', 'gran', 'formato'], all: ['pendon', 'publicitario', 'impresion', 'gran', 'formato'] };
+assert.ok(pendonesGroups.core.includes('pendon'), 'a specific singular/plural product term remains in the required core');
+const validPendonSynonym = scoreSearchEvidence({
+  query: 'pendones', code: 'BANNER-1', title: '', organization: '', description: '',
+  itemNames: 'Pendón roller de 100 x 200 cm', itemDescriptions: 'Impreso full color sobre soporte retractil', groups: pendonesGroups,
+});
+assert.ok(validPendonSynonym.itemNameHits.includes('pendon'), 'a verified indexed-item synonym remains visible evidence');
+
+const aseoGroups = { literal: ['aseo', 'hospitalario'], core: ['aseo', 'hospitalario'], synonyms: ['limpieza'], related: ['higiene'], all: ['aseo', 'hospitalario', 'limpieza', 'higiene'] };
+const validAseo = scoreSearchEvidence({
+  query: 'aseo hospitalario', code: 'ASEO-HOSP-1', title: 'Servicio de aseo hospitalario', organization: '',
+  description: '', itemNames: '', itemDescriptions: '', groups: aseoGroups,
+});
+assert.deepEqual(validAseo.titleHits, ['aseo', 'hospitalario'], 'valid aseo hospitalario title evidence remains searchable');
+
+const molinoGroups = { literal: ['molino', 'coloidal'], core: ['molino', 'coloidal'], synonyms: ['molino industrial'], related: ['molienda'], all: ['molino', 'coloidal', 'molino industrial', 'molienda'] };
+const unsupportedMolino = scoreSearchEvidence({
+  query: 'molino coloidal', code: 'NO-MILL-1', title: 'Mejoramiento de plaza y áreas verdes', organization: '',
+  description: '', itemNames: '', itemDescriptions: '', groups: molinoGroups,
+});
+assert.equal(unsupportedMolino.score, 0, 'molino coloidal remains absent when no official source contains mill evidence');
+const pressGroups = { literal: ['prensa', 'aceite'], core: ['prensa', 'aceite'], synonyms: ['expeller'], related: ['extracción'], all: ['prensa', 'aceite', 'expeller', 'extraccion'] };
+const unsupportedPress = scoreSearchEvidence({
+  query: 'prensa de aceite', code: 'NO-PRESS-1', title: 'Retiro de residuos vegetales', organization: '',
+  description: '', itemNames: '', itemDescriptions: '', groups: pressGroups,
+});
+assert.equal(unsupportedPress.score, 0, 'prensa de aceite remains absent when the only text is unrelated plant material');
+
+const largeFormatTerms = removeGenericCommercialTerms(['impresion', 'gran', 'formato']);
+assert.ok(largeFormatTerms.includes('impresion') && largeFormatTerms.includes('gran') && largeFormatTerms.includes('formato'), 'large-format query terms remain specific and available to the print-item evidence rule');
 
 const partialGastronomic = score('equipamiento gastronómico', 'EQUIPAMIENTO MÉDICO DESTINADO A CENTROS DE SALUD', ['equipamiento', 'gastronomico']);
 assert.ok(partialGastronomic.score < 75, 'A single generic term must not receive a high relevance score for a two-term query.');
