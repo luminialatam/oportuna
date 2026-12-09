@@ -36,6 +36,9 @@ assert.deepEqual(loadRuntimeConfig(sharkAspProductionTls).allowedOrigins, [
 ]);
 const sharkAspStagingAll = { ...sharkAspProductionTls, APP_ENV: 'staging', PROCESS_ROLE: 'all', DB_SSL_MODE: 'SHARKASP_STAGING_COMPAT', SYNC_SCHEDULER_ENABLED: 'true' } as NodeJS.ProcessEnv;
 assert.equal(loadRuntimeConfig(sharkAspStagingAll).processRole, 'all');
+const stagingCombinedEnrichment = loadRuntimeConfig({ ...sharkAspStagingAll, ENRICHMENT_WORKER_ENABLED: 'true' } as NodeJS.ProcessEnv);
+assert.equal(stagingCombinedEnrichment.enrichmentWorkerEnabled, true, 'the staging combined process can run the bounded enrichment worker');
+assert.throws(() => loadRuntimeConfig({ ...sharkAspProductionTls, PROCESS_ROLE: 'web', ENRICHMENT_WORKER_ENABLED: 'true' } as NodeJS.ProcessEnv), /ENRICHMENT_WORKER_ENABLED solo puede activarse/);
 assert.throws(() => loadRuntimeConfig({ ...sharkAspProductionTls, PROCESS_ROLE: 'all', DB_SSL_MODE: 'VERIFY_IDENTITY', DB_SSL_SHARKASP_COMPAT: 'false' } as NodeJS.ProcessEnv), /PROCESS_ROLE=all solo se permite en staging/);
 assert.deepEqual(createMysqlTlsOptions(sharkAspProductionTls), { rejectUnauthorized: false, verifyIdentity: false });
 assert.throws(() => loadRuntimeConfig({

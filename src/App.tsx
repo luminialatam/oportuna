@@ -38,6 +38,7 @@ import { AuthGate, EmailVerificationGate, LegacyClaim, type AuthResult } from '.
 import { CompanyTeamManagement, NoCompanyOnboarding } from './Onboarding';
 import { MarketAnalytics } from './MarketAnalytics';
 import { SandboxCenter } from './SandboxCenter';
+import { EnrichmentAdmin } from './EnrichmentAdmin';
 import { ProfilePage, SecurityPage } from './AccountSettings';
 import { PlatformUsers } from './PlatformUsers';
 import { SubscriptionPage } from './SubscriptionPage';
@@ -102,6 +103,7 @@ const SECTION_PATHS: Record<string, string> = {
   'Mi perfil': '/perfil',
   Seguridad: '/seguridad',
   'Centro de Pruebas': '/centro-de-pruebas',
+  'Enriquecimiento de búsqueda': '/herramientas/enriquecimiento',
 };
 const PATH_SECTIONS = Object.fromEntries(
   Object.entries(SECTION_PATHS).map(([name, path]) => [path, name])
@@ -834,7 +836,7 @@ function App() {
     }
     if (detailRouteCode) return;
     const routeSection = PATH_SECTIONS[location.pathname];
-    if (!routeSection || ((routeSection === 'Equipo y accesos' || routeSection === 'Configuración') && !isAdmin) || ((routeSection === 'Cuentas de usuario' || routeSection === 'Centro de Pruebas') && !isPlatformAdmin)) {
+    if (!routeSection || ((routeSection === 'Equipo y accesos' || routeSection === 'Configuración') && !isAdmin) || ((routeSection === 'Cuentas de usuario' || routeSection === 'Centro de Pruebas' || routeSection === 'Enriquecimiento de búsqueda') && !isPlatformAdmin)) {
       navigate('/', { replace: true });
       return;
     }
@@ -1341,7 +1343,7 @@ function App() {
         ...(isAdmin ? [{ name: 'Configuración', icon: Settings }] : []),
       ],
     },
-    ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }] }] : []),
+    ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }, { name: 'Enriquecimiento de búsqueda', icon: Database }] }] : []),
   ];
 
   return (
@@ -2396,6 +2398,9 @@ function App() {
           {/* SECTION: CENTRO DE PRUEBAS (Isolated Sandbox, Stitch screen) */}
           {section === 'Centro de Pruebas' && isPlatformAdmin && (
             <SandboxCenter onBackToApp={() => goToSection('Resumen')} />
+          )}
+          {section === 'Enriquecimiento de búsqueda' && isPlatformAdmin && (
+            <EnrichmentAdmin csrfToken={auth.csrfToken} />
           )}
         </main>
       </div>

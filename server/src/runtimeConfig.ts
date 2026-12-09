@@ -84,7 +84,7 @@ export function loadRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtime
     if (!truthy(env.DB_SSL)) throw new Error('DB_SSL=true es obligatorio en staging y producción.');
     if (env.SYNC_API_TOKEN!.trim().length < 32) throw new Error('SYNC_API_TOKEN debe tener al menos 32 caracteres.');
     if (truthy(env.SYNC_SCHEDULER_ENABLED) && !['sync-worker', 'all'].includes(processRole)) throw new Error('SYNC_SCHEDULER_ENABLED solo puede activarse en PROCESS_ROLE=sync-worker o all.');
-    if (truthy(env.ENRICHMENT_WORKER_ENABLED) && processRole !== 'enrichment-worker') throw new Error('ENRICHMENT_WORKER_ENABLED solo puede activarse en PROCESS_ROLE=enrichment-worker.');
+    if (truthy(env.ENRICHMENT_WORKER_ENABLED) && processRole !== 'enrichment-worker' && !(appEnv === 'staging' && processRole === 'all')) throw new Error('ENRICHMENT_WORKER_ENABLED solo puede activarse en PROCESS_ROLE=enrichment-worker o en el rol combinado de staging.');
     if (truthy(env.ALERT_SCHEDULER_ENABLED) && processRole !== 'alert-worker') throw new Error('ALERT_SCHEDULER_ENABLED solo puede activarse en PROCESS_ROLE=alert-worker.');
   }
   return {

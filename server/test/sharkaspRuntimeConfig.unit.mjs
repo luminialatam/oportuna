@@ -56,7 +56,7 @@ function checkPrivateLoader(values, initialEnv = {}) {
 }
 const privateFixture = {
   DB_HOST: 'mysql.example.invalid', DB_PORT: '3306', DB_NAME: 'qa_only', DB_USER: 'qa_only',
-  DB_SSL_SHARKASP_COMPAT: 'true', CLIENT_ORIGIN: 'https://app.example.invalid',
+  DB_SSL_SHARKASP_COMPAT: 'true', CLIENT_ORIGIN: 'https://app.example.invalid', ENRICHMENT_WORKER_ENABLED: 'true',
   DB_PASSWORD: 'fixture-password-only', MERCADOPUBLICO_TICKET: 'fixture-ticket-only',
   SYNC_API_TOKEN: 'fixture-token-only'.padEnd(40, 'x'),
   APP_PUBLIC_URL: 'https://app.example.invalid', FLOW_ENV: 'sandbox',
@@ -64,7 +64,7 @@ const privateFixture = {
 };
 const acceptedPrivate = checkPrivateLoader(privateFixture);
 assert.equal(acceptedPrivate.result.source, 'private_file', 'the deployed private-file key set must not prevent startup');
-for (const key of ['DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_SSL_SHARKASP_COMPAT','CLIENT_ORIGIN']) {
+for (const key of ['DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_SSL_SHARKASP_COMPAT','CLIENT_ORIGIN','ENRICHMENT_WORKER_ENABLED']) {
   assert.equal(acceptedPrivate.env[key], privateFixture[key], key + ' is loaded from the private file');
 }
 for (const key of ['APP_PUBLIC_URL','FLOW_ENV','FLOW_API_KEY','FLOW_SECRET_KEY']) {
