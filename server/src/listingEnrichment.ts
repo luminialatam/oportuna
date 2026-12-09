@@ -396,7 +396,7 @@ export async function startEnrichmentPilotBatch(strategy:'general'|'thematic'='g
              OR (e.estado IN ('completed','empty') AND e.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)))`,[codes]);
       const eligible=new Set(rows.map((row:any)=>String(row.codigo_externo)));
       if(eligible.size!==codes.length)throw new Error('Una o más candidatas ya no cumplen los criterios; actualiza la vista previa.');
-      selected=requested.map(item=>({code:item.code,score:item.score??0,level:item.selectionType==='investigation'?'exploratory':item.level==='high'?'exact':'semantic',reasons:[item.reason],queries:[{productName:item.productName,matchedSources:item.matchedSources}]}));
+      selected=requested.map(item=>({code:item.code,score:item.score??0,level:item.selectionType==='investigation'?'exploratory':item.level==='high'?'exact':'semantic',reasons:[item.reason],queries:[{productName:item.productName,matchedSources:item.matchedSources,priorityEvidence:item.priorityEvidence}]}));
     } else {
       const [candidates]=await connection.query<any[]>(
         `SELECT l.codigo_externo,si.search_count,l.fecha_cierre FROM licitaciones l
@@ -451,9 +451,9 @@ export async function retryEnrichmentPilotFailures() {
   if(accepted)kickWorker();return {accepted,batch:batch||null};
 }
 
-export async function previewEnrichmentCandidates(products: PreviewProduct[], profileExclusions: string[] = [], limit = 10) {
+export async function previewEnrichmentCandidates(products: PreviewProduct[], profileExclusions: string[] = [], limit = 10, priorityQueries: string[] = [], profileKeywords: string[] = []) {
   const activeProducts = products.filter(product => product.activo !== false);
-  if (!activeProducts.length) {
+  if (!activeProducts.length && !priorityQueries.length && !profileKeywords.length) {
     return { eligibleCandidates: 0, candidates: [], catalogProductCount: 0, coverage: await enrichmentMetrics() };
   }
   const [rows] = await pool.query<any[]>(
@@ -476,7 +476,7 @@ export async function previewEnrichmentCandidates(products: PreviewProduct[], pr
        )
      ORDER BY l.fecha_cierre ASC,l.codigo_externo`,
   );
-  const ranked = rankEnrichmentCandidates(rows as PreviewListingRow[], activeProducts, profileExclusions, Date.now(), limit);
+  const ranked = rankEnrichmentCandidates(rows as PreviewListingRow[], activeProducts, profileExclusions, Date.now(), limit, priorityQueries, profileKeywords);
   return { ...ranked, catalogProductCount: activeProducts.length, coverage: await enrichmentMetrics() };
 }
 
