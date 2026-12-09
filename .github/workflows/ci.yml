@@ -68,6 +68,7 @@ jobs:
             test:listing-status \
             test:email-service \
             test:enrichment-evidence \
+            test:enrichment-priority \
             test:mp-transport \
             test:mercado-publico-quota \
             test:tender-amounts \
