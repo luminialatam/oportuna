@@ -24,6 +24,7 @@ const isoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/San
 const addDays = (iso: string, count: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate()+count); return d.toISOString().slice(0,10); };
 const compactDate = (iso: string) => iso.slice(8,10)+iso.slice(5,7)+iso.slice(0,4);
 const DAILY_CATCHUP_MAX_DAYS = 14;
+const CURRENT_DAY_REFRESH_INTERVAL_MS = 30 * 60_000;
 function santiagoParts(date:Date) { return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).reduce<Record<string,string>>((a,p)=>(a[p.type]=p.value,a),{}); }
 function santiagoDate(date:Date) { const p=santiagoParts(date);return `${p.year}-${p.month}-${p.day}`; }
 function daysBetween(from:string,to:string) { return Math.round((Date.parse(`${to}T00:00:00Z`)-Date.parse(`${from}T00:00:00Z`))/86400000); }
@@ -34,6 +35,16 @@ export function dailySyncPlan(now:Date,lastSuccessfulDate:string|null,maxDays=DA
   return {dateFrom:from,dateTo:to,totalPendingDays:totalDays,refreshActive:to===targetDate};
 }
 export function isDailySchedulerDue(now:Date) { const p=santiagoParts(now);return Number(p.hour)*60+Number(p.minute)>=480; }
+export function isCurrentDayRefreshDue(now:Date,lastSuccessfulRefresh:unknown,intervalMs=CURRENT_DAY_REFRESH_INTERVAL_MS) {
+  if (lastSuccessfulRefresh == null) return true;
+  const last=lastSuccessfulRefresh instanceof Date?lastSuccessfulRefresh:new Date(String(lastSuccessfulRefresh));
+  return Number.isNaN(last.getTime())||now.getTime()-last.getTime()>=Math.max(1,intervalMs);
+}
+export function isDailyRetryCooldownElapsed(now:Date,lastFailedAt:unknown,cooldownMs=CURRENT_DAY_REFRESH_INTERVAL_MS) {
+  if (lastFailedAt == null) return true;
+  const last=lastFailedAt instanceof Date?lastFailedAt:new Date(String(lastFailedAt));
+  return Number.isNaN(last.getTime())||now.getTime()-last.getTime()>=Math.max(1,cooldownMs);
+}
 function chile0800(date:string) {
   const [year,month,day]=date.split('-').map(Number);const target=Date.UTC(year,month-1,day,8,0,0);let candidate=target;
   for(let attempt=0;attempt<5;attempt++){const p=santiagoParts(new Date(candidate));const observed=Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day),Number(p.hour),Number(p.minute));const correction=target-observed;if(!correction)break;candidate+=correction;}
@@ -177,16 +188,28 @@ async function schedulerTick(now=new Date(),startupRecovery=false){
   const connection=await pool.getConnection();let locked=false;
   try{
     const [locks]=await connection.query<any[]>("SELECT GET_LOCK('oportuna_sync_scheduler',0) acquired");locked=Number(locks[0]?.acquired)===1;if(!locked)return;
-    const [[active],[failedToday],[latest],[activeRefresh]] = await Promise.all([
+    const [[active],[latestDailyFailure],[latest],[activeRefresh]] = await Promise.all([
       pool.query<any[]>("SELECT id FROM sync_jobs WHERE estado IN ('queued','running','paused') LIMIT 1"),
-      pool.query<any[]>("SELECT id FROM sync_jobs WHERE tipo='diaria' AND DATE(created_at)=? AND estado IN ('failed','completed_with_errors') LIMIT 1",[today]),
+      pool.query<any[]>("SELECT MAX(finished_at) lastFailedAt FROM sync_jobs WHERE tipo='diaria' AND estado IN ('failed','completed_with_errors')"),
       pool.query<any[]>("SELECT DATE_FORMAT(MAX(fecha),'%Y-%m-%d') lastDate FROM sync_job_days WHERE estado='completed' AND fecha<=?",[targetDate]),
       pool.query<any[]>("SELECT DATE_FORMAT(MAX(fecha_consultada),'%Y-%m-%d') lastDate FROM sync_runs WHERE source='active_refresh' AND estado='completada' AND fecha_consultada=?",[today]),
     ]);
-    if(active.length||failedToday.length)return;
+    // A transient API/database failure pauses retries for one interval, not for
+    // the rest of the day. Older failed jobs must not permanently stall sync.
+    if(active.length||!isDailyRetryCooldownElapsed(now,latestDailyFailure[0]?.lastFailedAt))return;
     const lastDate=latest[0]?.lastDate?String(latest[0].lastDate):null;
     let plan=dailySyncPlan(now,lastDate,DAILY_CATCHUP_MAX_DAYS,targetDate);
     let includeDates=true;let refreshActive=Boolean(plan?.refreshActive);
+    // New opportunities are posted throughout the day. Once today's date has
+    // been imported, re-fetch only that date every 30 minutes so new postings
+    // reach search without repeatedly downloading the entire active catalogue.
+    if(!plan&&lastDate&&lastDate>=today&&activeRefresh[0]?.lastDate===today){
+      const [[latestTodayRun]]=await pool.query<any[]>("SELECT finished_at finishedAt FROM sync_runs WHERE source='daily' AND estado='completada' AND fecha_consultada=? ORDER BY finished_at DESC,id DESC LIMIT 1",[today]);
+      if(isCurrentDayRefreshDue(now,latestTodayRun?.finishedAt)){
+        plan={dateFrom:today,dateTo:today,totalPendingDays:0,refreshActive:false};
+        refreshActive=false;
+      }
+    }
     if(!plan&&targetDate===today&&lastDate&&lastDate>=today&&activeRefresh[0]?.lastDate!==today){plan={dateFrom:today,dateTo:today,totalPendingDays:0,refreshActive:true};includeDates=false;refreshActive=true;}
     if(!plan)return;
     const id=await startJob(plan.dateFrom,plan.dateTo,'diaria',false,refreshActive,includeDates);

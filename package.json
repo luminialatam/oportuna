@@ -62,7 +62,7 @@
     "test:qa": "tsx server/test/qa.integration.ts",
     "test:sync-simulated": "tsx server/test/syncDaily.simulated.ts",
     "test:sync-failure-simulated": "tsx server/test/syncDailyFailure.simulated.ts",
-    "test:sync-scheduler": "tsx server/test/syncScheduler.unit.ts",
+    "test:sync-scheduler": "node --import tsx server/test/syncScheduler.unit.ts",
     "test:sync-scheduler-concurrency": "tsx server/test/syncScheduler.concurrent.simulated.ts",
     "test:enrichment-preview": "tsx server/test/enrichmentPreview.simulated.ts",
     "test:enrichment-index": "tsx server/test/enrichmentIndex.simulated.ts",
@@ -75,7 +75,8 @@
     "test:commercial-intent-pilot": "tsx server/test/commercialIntentPilotRegression.local.ts",
     "test:chilean-rut": "tsx server/test/chileanRut.unit.ts",
     "test:script-targets": "node server/test/packageScripts.unit.mjs",
-    "test:ci": "npm run test:script-targets && npm run test:runtime && npm run test:company-seeds && npm run test:page-load-states && npm run test:mysql-diagnostics && npm run test:sharkasp-runtime-config && npm run test:sharkasp-staging-config && npm run test:matching && npm run test:search-relevance && npm run test:analytics-filters && npm run test:chilean-rut && npm run test:listing-status && npm run test:email-service && npm run test:smtp-startup-probe && npm run test:enrichment-evidence && npm run test:mp-transport && npm run test:tender-amounts && npm run test:automation-conditions && npm run test:tracking-outcome && npm run test:platform-brand && npm run test:offer-document-analysis && npm run test:sharkasp-smoke",
+    "test:proactive-workflow": "node server/test/proactiveSearchWorkflow.unit.mjs",
+    "test:ci": "npm run test:script-targets && npm run test:proactive-workflow && npm run test:runtime && npm run test:company-seeds && npm run test:page-load-states && npm run test:mysql-diagnostics && npm run test:sharkasp-runtime-config && npm run test:sharkasp-staging-config && npm run test:matching && npm run test:search-relevance && npm run test:analytics-filters && npm run test:chilean-rut && npm run test:listing-status && npm run test:email-service && npm run test:smtp-startup-probe && npm run test:enrichment-evidence && npm run test:mp-transport && npm run test:tender-amounts && npm run test:automation-conditions && npm run test:proactive-search-diagnostics && npm run test:pendon-search-benchmark && npm run test:sync-scheduler && npm run test:tracking-outcome && npm run test:platform-brand && npm run test:offer-document-analysis && npm run test:sharkasp-smoke",
     "test:saas-onboarding": "npm run test:onboarding:playwright",
     "test:onboarding:playwright": "tsx server/test/onboarding.playwright.ts",
     "test:email:playwright": "tsx server/test/emailAccess.playwright.ts",
@@ -84,7 +85,11 @@
     "test:company-profile:playwright": "tsx server/test/companyProfile.playwright.ts",
     "test:subscriptions:local": "tsx server/test/subscriptions.local.integration.ts",
     "test:subscriptions:api:local": "tsx server/test/subscriptions.api.local.integration.ts",
-    "test:plan-requests:api:local": "tsx server/test/planChangeRequests.api.local.integration.ts"
+    "test:plan-requests:api:local": "tsx server/test/planChangeRequests.api.local.integration.ts",
+    "test:proactive-search-diagnostics": "node --import tsx server/test/proactiveSearchDiagnostics.unit.ts",
+    "test:pendon-search-benchmark": "node --import tsx server/test/pendonSearchBenchmark.unit.ts",
+    "test:mercado-publico-quota": "node --import tsx server/test/mercadoPublicoQuota.unit.ts",
+    "test:mercado-publico-enrichment:mysql": "node --import tsx server/test/mercadoPublicoEnrichment.mysql.integration.ts"
   },
   "dependencies": {
     "argon2": "^0.45.1",

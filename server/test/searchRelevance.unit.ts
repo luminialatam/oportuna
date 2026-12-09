@@ -9,6 +9,11 @@ const score = (query: string, title: string, literal: string[], code = 'TEST-1')
 const pendon = score('pendones', 'SERVICIOS DE IMPRESIÓN DE PENDONES INFORMATIVOS', ['pendon']);
 assert.equal(pendon.score, 100, 'Accent-insensitive exact title hit should remain fully relevant.');
 assert.equal(pendon.level, 'high');
+const typoPendon = score('pendones', 'COTIZACIÓN DE PENDOENS PUBLICITARIOS', ['pendon']);
+assert.ok(typoPendon.titleHits.includes('pendon'), 'a single adjacent transposition remains searchable with explicit title evidence');
+assert.equal(typoPendon.matchSources.includes('título'), true);
+const accentVariant = score('impresion grafica', 'SERVICIO DE IMPRESIÓN GRÁFICA', ['impresion', 'grafica']);
+assert.equal(accentVariant.titleHits.length, 2, 'accents normalize across all query terms');
 
 const partialGastronomic = score('equipamiento gastronómico', 'EQUIPAMIENTO MÉDICO DESTINADO A CENTROS DE SALUD', ['equipamiento', 'gastronomico']);
 assert.ok(partialGastronomic.score < 75, 'A single generic term must not receive a high relevance score for a two-term query.');

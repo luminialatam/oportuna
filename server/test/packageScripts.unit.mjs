@@ -15,6 +15,7 @@ for (const [name, command] of Object.entries(scripts)) {
 
 assert.equal(scripts['test:saas-onboarding'], 'npm run test:onboarding:playwright');
 assert.ok(scripts['test:onboarding:playwright'], 'onboarding Playwright command must exist');
+assert.equal(scripts['test:proactive-workflow'], 'node server/test/proactiveSearchWorkflow.unit.mjs');
 assert.deepEqual(missing, [], `TypeScript script targets missing from disk: ${missing.join(', ')}`);
 
 console.log(`PASS package scripts: ${Object.keys(scripts).length} commands and all tsx targets exist.`);

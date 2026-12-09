@@ -1,5 +1,6 @@
 import pool from './db.js';
 import { getByCode } from './mercadoPublico.js';
+import { MercadoPublicoCredentialBlockedError, MercadoPublicoDailyQuotaError, mercadoPublicoDailyUsage } from './mercadoPublicoQuota.js';
 import { clearSearchCache } from './smartSearch.js';
 import { rankEnrichmentCandidates, type EnrichmentCandidate, type PreviewProduct, type PreviewListingRow } from './enrichmentPreview.js';
 import { loadRuntimeConfig } from './runtimeConfig.js';
@@ -7,11 +8,12 @@ import { officialAmountWrite, parseTenderAmount } from './tenderAmount.js';
 
 type ApiItem = Record<string, unknown>;
 let worker: Promise<void> | null = null;
+const ACTIVE_ENRICHMENT_BATCH_SIZE = 100;
 
 function listItems(detail: Record<string, any>): ApiItem[] {
   const value = detail.Items?.Listado;
   const rows = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : [];
-  return rows.filter((row): row is ApiItem => Boolean(row && typeof row === 'object')).slice(0, 500);
+  return rows.filter((row): row is ApiItem => Boolean(row && typeof row === 'object'));
 }
 function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
@@ -69,6 +71,7 @@ async function storeDetail(code: string, detail: Record<string, any>) {
        WHERE codigo_externo=?`,
       [name, Number.isFinite(state) ? state : null, closeAt, publishAt, buyer, amountWrite.mode, amount, amountWrite.mode, currency, payload, code],
     );
+    await connection.execute('DELETE FROM licitacion_items WHERE codigo_externo=?', [code]);
     for (const [index, item] of items.entries()) {
       const name = text(item.NombreProducto ?? item.Nombre, 1000);
       const description = text(item.Descripcion, 16000);
@@ -118,13 +121,19 @@ async function processQueueUnlocked() {
   while (true) {
     const [pilotRows] = await pool.query<any[]>('SELECT estado,lote_actual FROM licitacion_enrichment_pilot WHERE id=1');
     const pilot = pilotRows[0];
-    if (pilot && ['paused','blocked_auth'].includes(String(pilot.estado))) return;
     const batch = pilot?.estado === 'running' && pilot.lote_actual != null ? Number(pilot.lote_actual) : null;
     const [rows] = batch == null
       ? await pool.query<any[]>(
-        `SELECT codigo_externo FROM licitacion_enrichment
-         WHERE estado='pending' AND (proximo_reintento IS NULL OR proximo_reintento<=UTC_TIMESTAMP())
-         ORDER BY updated_at,codigo_externo LIMIT 1`,
+        `SELECT e.codigo_externo FROM licitacion_enrichment e
+         JOIN licitaciones l ON l.codigo_externo=e.codigo_externo
+         WHERE e.estado='pending' AND (e.proximo_reintento IS NULL OR e.proximo_reintento<=UTC_TIMESTAMP())
+           AND NOT EXISTS (
+             SELECT 1 FROM licitacion_enrichment_pilot_items i
+             WHERE i.codigo_externo=e.codigo_externo AND i.estado IN ('queued','running')
+               AND i.lote=(SELECT lote_actual FROM licitacion_enrichment_pilot WHERE id=1 AND estado IN ('paused','blocked_auth'))
+           )
+         ORDER BY (l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>UTC_TIMESTAMP())) DESC,
+           COALESCE(l.fecha_publicacion,l.last_synced_at) DESC,l.fecha_cierre IS NULL,l.fecha_cierre ASC,e.updated_at,e.codigo_externo LIMIT 1`,
       )
       : await pool.query<any[]>(
         `SELECT i.codigo_externo FROM licitacion_enrichment_pilot_items i
@@ -150,7 +159,7 @@ async function processQueueUnlocked() {
     );
     const started = Date.now();
     try {
-      const detail = await getByCode(code);
+      const detail = await getByCode(code, 'enrichment');
       const fetchedItems = await storeDetail(code, detail as unknown as Record<string, any>);
       if (batch != null) {
         const [itemRows] = await pool.query<any[]>('SELECT COUNT(*) count FROM licitacion_items WHERE codigo_externo=?',[code]);
@@ -160,6 +169,18 @@ async function processQueueUnlocked() {
         );
       }
     } catch (error) {
+      if (error instanceof MercadoPublicoDailyQuotaError || error instanceof MercadoPublicoCredentialBlockedError) {
+        await pool.execute(
+          `UPDATE licitacion_enrichment SET estado='pending',intentos=GREATEST(intentos-1,0),ultimo_error=?,proximo_reintento=?,finished_at=NULL
+           WHERE codigo_externo=?`,
+          [error.code,error.retryAt.toISOString().slice(0,19).replace('T',' '),code],
+        );
+        if (batch != null) await pool.execute(
+          "UPDATE licitacion_enrichment_pilot_items SET estado='queued',codigo_error=NULL WHERE codigo_externo=? AND lote=? AND estado='running'",
+          [code,batch],
+        );
+        return;
+      }
       const codeOfError = failureCode(error);
       const [attemptRows] = await pool.query<any[]>('SELECT intentos FROM licitacion_enrichment WHERE codigo_externo=?', [code]);
       const attempts = Number(attemptRows[0]?.intentos ?? 1);
@@ -167,9 +188,9 @@ async function processQueueUnlocked() {
       const canRetry = attempts < 4 && !permanent;
       const delayMinutes = Math.min(60, 2 ** attempts);
       await pool.execute(
-        `UPDATE licitacion_enrichment SET estado='failed',ultimo_error=?,proximo_reintento=?,finished_at=UTC_TIMESTAMP()
+        `UPDATE licitacion_enrichment SET estado='failed',intentos=IF(?,4,intentos),ultimo_error=?,proximo_reintento=?,finished_at=UTC_TIMESTAMP()
          WHERE codigo_externo=?`,
-        [codeOfError, canRetry ? new Date(Date.now() + delayMinutes * 60_000) : null, code],
+        [permanent?1:0,codeOfError, canRetry ? new Date(Date.now() + delayMinutes * 60_000) : null, code],
       );
       if (batch != null) {
         await pool.execute("UPDATE licitacion_enrichment_pilot_items SET estado='failed',codigo_error=?,finalizado_at=UTC_TIMESTAMP(),duracion_ms=? WHERE codigo_externo=? AND lote=?",[codeOfError,Date.now()-started,code,batch]);
@@ -180,6 +201,7 @@ async function processQueueUnlocked() {
           return;
         }
       }
+      if(Number((error as any)?.status)===401||Number((error as any)?.status)===403)return;
     }
   }
 }
@@ -191,11 +213,39 @@ async function processQueue() {
     const [rows] = await connection.query<any[]>("SELECT GET_LOCK('oportuna_enrichment_worker',0) acquired");
     acquired = Number(rows[0]?.acquired) === 1;
     if (!acquired) return;
+    if (!process.env.MERCADOPUBLICO_TICKET?.trim()) return;
+    await queueActiveListingDetails(ACTIVE_ENRICHMENT_BATCH_SIZE);
     await processQueueUnlocked();
   } finally {
     if (acquired) await connection.query("SELECT RELEASE_LOCK('oportuna_enrichment_worker')");
     connection.release();
   }
+}
+
+/** Durable, bounded automatic discovery for currently published listings. */
+export async function queueActiveListingDetails(limit=ACTIVE_ENRICHMENT_BATCH_SIZE) {
+  const max=Math.max(1,Math.min(ACTIVE_ENRICHMENT_BATCH_SIZE,Math.floor(limit)));
+  const [result]=await pool.execute<any>(
+    `INSERT INTO licitacion_enrichment (codigo_externo,estado)
+     SELECT l.codigo_externo,'pending'
+     FROM licitaciones l
+     LEFT JOIN licitacion_enrichment e ON e.codigo_externo=l.codigo_externo
+     WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>UTC_TIMESTAMP())
+       AND (e.codigo_externo IS NULL
+         OR (e.estado='failed' AND e.intentos<4 AND (e.proximo_reintento IS NULL OR e.proximo_reintento<=UTC_TIMESTAMP()))
+         OR (e.estado IN ('completed','empty') AND e.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)))
+     ORDER BY COALESCE(l.fecha_publicacion,l.last_synced_at) DESC,l.fecha_cierre IS NULL,l.fecha_cierre ASC,l.codigo_externo
+     LIMIT ?
+     ON DUPLICATE KEY UPDATE
+       estado='pending',ultimo_error=NULL,proximo_reintento=NULL`,
+    [max],
+  );
+  return Number(result.affectedRows)||0;
+}
+
+/** Executes the same locked worker pass used by the automatic poller. */
+export async function runEnrichmentQueuePass() {
+  await processQueue();
 }
 
 async function finishPilotBatch(batch:number) {
@@ -229,11 +279,15 @@ function kickWorker() {
   }).finally(() => { worker = null; });
 }
 
+export function enrichmentAutoContinueEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return env.ENRICHMENT_AUTO_CONTINUE?.trim().toLowerCase() === 'true';
+}
+
 let enrichmentPoller: ReturnType<typeof setInterval> | null = null;
 export function startEnrichmentWorker() {
   const config = loadRuntimeConfig();
   if (!['all','enrichment-worker'].includes(config.processRole) || !config.enrichmentWorkerEnabled || enrichmentPoller) return;
-  enrichmentPoller = setInterval(kickWorker, 5000);
+  if (enrichmentAutoContinueEnabled()) enrichmentPoller = setInterval(kickWorker, 5000);
   kickWorker();
 }
 
@@ -414,13 +468,22 @@ export async function enrichmentMetrics() {
        (SELECT COUNT(*) FROM licitacion_enrichment e WHERE e.estado IN ('pending','running')) pending,
        (SELECT COUNT(*) FROM licitacion_enrichment e WHERE e.estado='failed') failed,
        (SELECT COALESCE(detail_requests,0) FROM mercado_publico_metrics WHERE id=1) detail_requests,
+       (SELECT MAX(e.updated_at) FROM licitacion_enrichment e WHERE e.estado IN ('completed','empty')) last_detail_sync,
+       (SELECT MAX(finished_at) FROM sync_runs WHERE estado='completada' AND source IN ('daily','active_refresh')) last_listing_sync,
+       (SELECT COUNT(*) FROM licitaciones l LEFT JOIN licitacion_enrichment e ON e.codigo_externo=l.codigo_externo
+          WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
+            AND (e.codigo_externo IS NULL OR e.estado NOT IN ('completed','empty') OR e.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY))) active_details_missing,
+       (SELECT COUNT(*) FROM licitaciones l JOIN licitacion_enrichment e ON e.codigo_externo=l.codigo_externo
+          WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP()) AND e.estado='pending') active_pending,
+       (SELECT COUNT(*) FROM licitaciones l JOIN licitacion_enrichment e ON e.codigo_externo=l.codigo_externo
+          WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP()) AND e.estado='failed') active_failed,
        (SELECT COUNT(*) FROM licitacion_enrichment e JOIN licitaciones l ON l.codigo_externo=e.codigo_externo
           WHERE l.codigo_estado=5 AND l.fecha_cierre>=UTC_TIMESTAMP() AND l.fecha_cierre<=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY)
             AND e.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)) pending_updates,
        (SELECT COUNT(*) FROM licitacion_search_interest WHERE last_seen_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)) recent_search_listings`,
   );
   const row=rows[0];const activeListings=Number(row.active_listings)||0;const activeWithItems=Number(row.active_with_items)||0;
-  return {activeListings,activeWithItems,coveragePercent:activeListings?Math.round(activeWithItems/activeListings*10000)/100:0,detailsFetched:Number(row.details_fetched)||0,enrichedWithItems:Number(row.enriched_with_items)||0,indexedItems:Number(row.indexed_items)||0,pending:Number(row.pending)||0,failed:Number(row.failed)||0,detailRequests:Number(row.detail_requests)||0,pendingUpdates:Number(row.pending_updates)||0,recentSearchListings:Number(row.recent_search_listings)||0};
+  return {activeListings,activeWithItems,coveragePercent:activeListings?Math.round(activeWithItems/activeListings*10000)/100:0,activeDetailsMissing:Number(row.active_details_missing)||0,activePending:Number(row.active_pending)||0,activeFailed:Number(row.active_failed)||0,detailCoveragePercent:activeListings?Math.round((activeListings-(Number(row.active_details_missing)||0))/activeListings*10000)/100:0,detailsFetched:Number(row.details_fetched)||0,enrichedWithItems:Number(row.enriched_with_items)||0,indexedItems:Number(row.indexed_items)||0,pending:Number(row.pending)||0,failed:Number(row.failed)||0,detailRequests:Number(row.detail_requests)||0,lastDetailSync:row.last_detail_sync??null,lastListingSync:row.last_listing_sync??null,dailyQuota:await mercadoPublicoDailyUsage(),pendingUpdates:Number(row.pending_updates)||0,recentSearchListings:Number(row.recent_search_listings)||0};
 }
 
 export async function enrichmentStatus(codes?: string[]) {

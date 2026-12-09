@@ -18,6 +18,10 @@ const connection = {
     return [[{ total: storedItems.size }], undefined] as any;
   },
   execute: async (sql: string, values: any[] = []) => {
+    if (sql.includes('DELETE FROM licitacion_items')) {
+      for (const key of storedItems.keys()) if (key.startsWith(`${values[0]}#`)) storedItems.delete(key);
+      return [{ affectedRows: 1 }, undefined] as any;
+    }
     if (sql.includes('INSERT INTO licitacion_items')) {
       const key = `${values[0]}#${values[1]}`;
       storedItems.set(key, { code: values[0], index: values[1], name: values[2] });
@@ -56,4 +60,5 @@ try {
   (pool as any).execute = originalExecute;
   (pool as any).getConnection = originalGetConnection;
   globalThis.fetch = originalFetch;
+  await pool.end();
 }
