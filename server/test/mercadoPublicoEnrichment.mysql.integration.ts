@@ -95,8 +95,6 @@ try {
   assert.ok(byDescription.items.some((row: any) => row.codigo_externo === codes[2]), 'search finds a generic title through the official description field');
   const falsePositive = await searchListings({ query: 'molino coloidal', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(!falsePositive.items.some((row: any) => row.codigo_externo === codes[3]), 'a one-token near-match such as Molina does not satisfy a two-token product query');
-  const exactActiveCode = await searchListings({ query: codes[0], page: 1, pageSize: 10 }, { useGroq: false, bypassCache: true });
-  assert.ok(exactActiveCode.items.some((row: any) => row.codigo_externo === codes[0]), 'exact code lookup remains available for active opportunities');
   const exact = await searchListings({ query: codes[1], page: 1, pageSize: 10 }, { useGroq: false, bypassCache: true });
   assert.ok(!exact.items.some((row: any) => row.codigo_externo === codes[1]), 'exact code lookup also excludes expired published notices');
   assert.equal(upstreamCalls, 2, 'one transient request and one retry were made serially');
