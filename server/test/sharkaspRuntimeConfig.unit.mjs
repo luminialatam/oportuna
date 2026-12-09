@@ -36,3 +36,41 @@ assert.match(bootstrap, /inertPrivateVariableNames\.has\(name\)[\s\S]*?continue;
   'Flow credentials stay out of process.env until their dedicated runtime is deployed');
 assert.match(bootstrap, /if \(!inertPrivateVariableNames\.has\(name\)\) process\.env\[name\] = value;/,
   'only active private runtime variables are loaded');
+
+const { runInNewContext } = await import('node:vm');
+const { resolve, relative, isAbsolute, sep } = await import('node:path');
+const loaderSource = bootstrap.slice(bootstrap.indexOf('const privateVariableNames = ['), bootstrap.indexOf('function safeError('));
+assert.ok(loaderSource.includes('function loadPrivateSecrets()'), 'test exercises the actual bootstrap loader');
+function checkPrivateLoader(values, initialEnv = {}) {
+  const serialized = JSON.stringify(values);
+  const env = { ...initialEnv };
+  const result = runInNewContext(loaderSource + '\nloadPrivateSecrets();', {
+    appRoot: resolve('/app'), process: { env, platform: 'linux' },
+    resolve, relative, isAbsolute, sep,
+    existsSync: () => true,
+    lstatSync: () => ({ isSymbolicLink: () => false, isFile: () => true, size: serialized.length, mode: 0o600 }),
+    realpathSync: (path) => path,
+    readFileSync: () => serialized,
+  });
+  return { result, env };
+}
+const privateFixture = {
+  DB_HOST: 'mysql.example.invalid', DB_PORT: '3306', DB_NAME: 'qa_only', DB_USER: 'qa_only',
+  DB_SSL_SHARKASP_COMPAT: 'true', CLIENT_ORIGIN: 'https://app.example.invalid',
+  DB_PASSWORD: 'fixture-password-only', MERCADOPUBLICO_TICKET: 'fixture-ticket-only',
+  SYNC_API_TOKEN: 'fixture-token-only'.padEnd(40, 'x'),
+  APP_PUBLIC_URL: 'https://app.example.invalid', FLOW_ENV: 'sandbox',
+  FLOW_API_KEY: 'fixture-flow-key-only', FLOW_SECRET_KEY: 'fixture-flow-secret-only',
+};
+const acceptedPrivate = checkPrivateLoader(privateFixture);
+assert.equal(acceptedPrivate.result.source, 'private_file', 'the deployed private-file key set must not prevent startup');
+for (const key of ['DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_SSL_SHARKASP_COMPAT','CLIENT_ORIGIN']) {
+  assert.equal(acceptedPrivate.env[key], privateFixture[key], key + ' is loaded from the private file');
+}
+for (const key of ['APP_PUBLIC_URL','FLOW_ENV','FLOW_API_KEY','FLOW_SECRET_KEY']) {
+  assert.equal(acceptedPrivate.env[key], undefined, key + ' stays inert until the billing runtime is released');
+}
+assert.match(checkPrivateLoader({ ...privateFixture, UNRECOGNIZED_RUNTIME_KEY: 'not-allowed' }).result.error, /campos no permitidos/);
+assert.match(checkPrivateLoader({ ...privateFixture, CLIENT_ORIGIN: '' }).result.error, /vacío o no textual/);
+assert.match(checkPrivateLoader({ ...privateFixture, DB_PORT: 3306 }).result.error, /vacío o no textual/);
+process.stdout.write('PASS private bootstrap configuration loads database/origin keys; unknown or invalid fields fail closed; Flow remains inert.\n');
