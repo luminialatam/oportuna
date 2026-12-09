@@ -11,7 +11,7 @@ const now = new Date();
 const day = chileanQuotaDay(now);
 // Mercado Público publishes external codes in uppercase. Keep fixtures in the
 // same canonical form because exact-code search normalizes the query to upper.
-const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
+const codes = [`CI-ENRICH-${randomUUID().slice(0, 8)}`, `CI-EXPIRED-${randomUUID().slice(0, 8)}`, `CI-DESCRIPTION-${randomUUID().slice(0, 8)}`, `CI-MOLINA-${randomUUID().slice(0, 8)}`].map((code) => code.toUpperCase());
 const priorFetch = globalThis.fetch;
 let upstreamCalls = 0;
 process.env.MERCADOPUBLICO_TICKET = 'isolated-ci-test-ticket';
@@ -78,6 +78,11 @@ try {
     `UPDATE licitaciones SET fecha_cierre=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 20 DAY),payload_json=JSON_OBJECT('Descripcion','Compra de reactivos para laboratorio clínico') WHERE codigo_externo=?`,
     [codes[2]],
   );
+  await pool.execute(
+    `INSERT INTO licitaciones (codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,organismo,payload_json,last_synced_at)
+     VALUES (?, ?,5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY),UTC_TIMESTAMP(),?,JSON_OBJECT(),UTC_TIMESTAMP())`,
+    [codes[3], 'Concesión estacionamientos regulados Molina', 'Organismo de prueba aislado'],
+  );
 
   const byItem = await searchListings({ query: 'pendones', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byItem.items.some((row: any) => row.codigo_externo === codes[0]), 'search finds an opportunity whose direct evidence is in indexed items');
@@ -88,6 +93,10 @@ try {
   assert.ok(byCategory.items.some((row: any) => row.codigo_externo === codes[0]), 'ranking includes a category-only item match');
   const byDescription = await searchListings({ query: 'reactivos', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byDescription.items.some((row: any) => row.codigo_externo === codes[2]), 'search finds a generic title through the official description field');
+  const falsePositive = await searchListings({ query: 'molino coloidal', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
+  assert.ok(!falsePositive.items.some((row: any) => row.codigo_externo === codes[3]), 'a one-token near-match such as Molina does not satisfy a two-token product query');
+  const exactActiveCode = await searchListings({ query: codes[0], page: 1, pageSize: 10 }, { useGroq: false, bypassCache: true });
+  assert.ok(exactActiveCode.items.some((row: any) => row.codigo_externo === codes[0]), 'exact code lookup remains available for active opportunities');
   const exact = await searchListings({ query: codes[1], page: 1, pageSize: 10 }, { useGroq: false, bypassCache: true });
   assert.ok(!exact.items.some((row: any) => row.codigo_externo === codes[1]), 'exact code lookup also excludes expired published notices');
   assert.equal(upstreamCalls, 2, 'one transient request and one retry were made serially');
