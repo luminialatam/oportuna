@@ -6,6 +6,7 @@ type Pilot = {
   maxTotal: number;
   batchSize: number;
   remainingCapacity: number;
+  pending: number;
   currentBatch: number | null;
   message: string | null;
   lastBatch: null | { number: number; status: string; count: number; coverageBefore: number; coverageAfter: number | null; requests: number; results: { code: string; title: string; status: string; error: string | null; newItems: number }[] };
@@ -59,6 +60,28 @@ export function EnrichmentAdmin({ csrfToken }: Props) {
     }
   };
 
+  const processBatch = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/buscador/enrichment/pilot/process', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: '{}',
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'No se pudo procesar el lote activo.');
+      if (body.pilot) setPilot(body.pilot as Pilot);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo procesar el lote activo.');
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const running = pilot?.status === 'running';
   return (
     <section className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-7">
@@ -78,7 +101,7 @@ export function EnrichmentAdmin({ csrfToken }: Props) {
         <h2 className="text-lg font-semibold">Lote manual acotado</h2>
         <p className="mt-1 text-sm text-[#596273]">El piloto selecciona hasta 10 avisos vigentes sin partidas, ejecuta el enriquecimiento y se detiene al terminar. La continuación de otro lote requiere un nuevo inicio manual.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void startBatch()} disabled={busy || running || !pilot || pilot.remainingCapacity <= 0} className="min-h-10 rounded-lg bg-[#5636D9] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Iniciando…' : running ? `Procesando lote ${pilot?.currentBatch ?? ''}…` : 'Iniciar lote de hasta 10'}</button>
+          {running ? <button type="button" onClick={() => void processBatch()} disabled={busy || !pilot.pending} className="min-h-10 rounded-lg bg-[#5636D9] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Procesando…' : `Procesar lote ${pilot.currentBatch ?? ''} (${pilot.pending} pendientes)`}</button> : <button type="button" onClick={() => void startBatch()} disabled={busy || !pilot || pilot.remainingCapacity <= 0} className="min-h-10 rounded-lg bg-[#5636D9] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Iniciando…' : 'Iniciar lote de hasta 10'}</button>}
           <button type="button" onClick={() => void refresh()} disabled={busy} className="min-h-10 rounded-lg border border-[#DCE1EA] px-4 py-2 text-sm font-semibold text-[#171A24] disabled:opacity-50">Actualizar estado</button>
           <span className="text-xs text-[#737D91]">{pilot?.message ?? 'Cuota compartida activa; sin continuidad automática.'}</span>
         </div>

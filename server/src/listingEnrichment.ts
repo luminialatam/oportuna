@@ -248,6 +248,29 @@ export async function runEnrichmentQueuePass() {
   await processQueue();
 }
 
+/** Runs only the already scheduled bounded pilot batch; it never discovers other listings. */
+export async function runEnrichmentPilotQueuePass(): Promise<{ locked: boolean; processed: boolean; remaining?: number; processedCount?: number; reason?: 'api_not_configured' }> {
+  const connection = await pool.getConnection();
+  let acquired = false;
+  try {
+    const [locks] = await connection.query<any[]>("SELECT GET_LOCK('oportuna_enrichment_worker',0) acquired");
+    acquired = Number(locks[0]?.acquired) === 1;
+    if (!acquired) return { locked: true, processed: false };
+    const [rows] = await connection.query<any[]>("SELECT estado,lote_actual FROM licitacion_enrichment_pilot WHERE id=1");
+    const pilot = rows[0];
+    if (pilot?.estado !== 'running' || pilot.lote_actual == null) return { locked: false, processed: false };
+    if (!process.env.MERCADOPUBLICO_TICKET?.trim()) return { locked: false, processed: false, reason: 'api_not_configured' };
+    const batch = Number(pilot.lote_actual);
+    const [beforeRows] = await pool.query<any[]>("SELECT COUNT(*) total FROM licitacion_enrichment_pilot_items WHERE lote=? AND estado IN ('queued','running')", [batch]);
+    await processQueueUnlocked();
+    const [afterRows] = await pool.query<any[]>("SELECT COUNT(*) total FROM licitacion_enrichment_pilot_items WHERE lote=? AND estado IN ('queued','running')", [batch]);
+    return { locked: false, processed: true, remaining: Number(afterRows[0]?.total) || 0, processedCount: Math.max(0, (Number(beforeRows[0]?.total) || 0) - (Number(afterRows[0]?.total) || 0)) };
+  } finally {
+    if (acquired) await connection.query("SELECT RELEASE_LOCK('oportuna_enrichment_worker')");
+    connection.release();
+  }
+}
+
 async function finishPilotBatch(batch:number) {
   const [[remaining], [counts]] = await Promise.all([
     pool.query<any[]>("SELECT COUNT(*) count FROM licitacion_enrichment_pilot_items WHERE lote=? AND estado IN ('queued','running')",[batch]),
