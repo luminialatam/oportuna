@@ -1,6 +1,6 @@
 const stopWords = new Set('de del la el los las un una unos unas en y o por para con a al como sus que desde hasta'.split(' '));
 // Palabras que no identifican por sí solas un producto: sector, trámite o categoría.
-const genericWords = new Set('servicio servicios equipo equipos equipamiento industrial industriales comercial comerciales producto productos suministro suministros compra compras adquisicion adquisiciones varios varias gestion integral general publico publica chile empresa licitacion licitaciones alimento alimentario alimentaria alimentarios alimentarias alimentacion maquinaria maquina maquinas procesamiento proceso produccion producciones gastronomico gastronomica gastronomicos gastronomicas instalacion instalaciones montaje puesta marcha configuracion configuraciones'.split(' '));
+const genericWords = new Set('servicio servicios equipo equipos equipamiento industrial industriales comercial comerciales producto productos suministro suministros compra compras adquisicion adquisiciones varios varias gestion integral general publico publica chile empresa licitacion licitaciones industria industrias rubro rubros alimento alimentario alimentaria alimentarios alimentarias alimentacion maquinaria maquina maquinas procesamiento proceso produccion producciones gastronomico gastronomica gastronomicos gastronomicas instalacion instalaciones montaje puesta marcha configuracion configuraciones'.split(' '));
 const nonSpecificProductNameTerms = new Set('servicio servicios industrial industriales comercial comerciales producto productos suministro suministros compra compras adquisicion adquisiciones varios varias gestion integral general publico publica chile empresa licitacion licitaciones instalacion instalaciones montaje puesta marcha configuracion configuraciones'.split(' '));
 // Términos que describen el rubro o el proceso, nunca el equipo concreto.
 const weakNameTerms = new Set('alimento equipo maquinaria producto servicio tecnico tecnica tecnicos tecnicas electrico electrica electricos electricas camara procesamiento proceso produccion elaboracion gastronomico sistema planta linea conjunto equipamiento maquina instalacion montaje puesta marcha configuracion red redes laboratorio edificio infraestructura infraestructuras digital institucional cama monitor'.split(' '));
@@ -120,6 +120,16 @@ export function commercialTerms(value: string, includeGeneric = false): string[]
   return normalizeCommercialText(value).split(' ')
     .filter(word => word.length >= 3 && !stopWords.has(word) && (includeGeneric || !genericWords.has(word)))
     .map(canonicalCommercialWord);
+}
+
+/** Terms that describe a generic sector, transaction, or equipment context rather than the queried subject. */
+export function isGenericCommercialTerm(value: string): boolean {
+  const canonical = canonicalCommercialWord(normalizeCommercialText(value));
+  return genericWords.has(canonical);
+}
+
+export function removeGenericCommercialTerms(terms: string[]): string[] {
+  return terms.filter(term => !isGenericCommercialTerm(term));
 }
 
 // Variantes que aparecen en los títulos oficiales y que el prefiltrar SQL debe cubrir por prefijo.

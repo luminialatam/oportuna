@@ -3,7 +3,7 @@ import { z } from 'zod';
 import pool from './db.js';
 import { tenderAmountStatus } from './tenderAmount.js';
 import { MercadoPublicoError } from './mercadoPublico.js';
-import { commercialTermVariants, literalQueryTerms, parseExplicitExclusions, removeExplicitExclusionPhrases, searchAmbiguityHint } from './commercialMatching.js';
+import { commercialTermVariants, literalQueryTerms, parseExplicitExclusions, removeExplicitExclusionPhrases, removeGenericCommercialTerms, searchAmbiguityHint } from './commercialMatching.js';
 import { hasSearchTerm, scoreSearchEvidence } from './searchRelevance.js';
 import { scoreCurrentCompanyListing } from './companyService.js';
 import { listingAvailability } from './listingStatus.js';
@@ -25,7 +25,7 @@ const criteriaSchema = z.object({
   closeBefore: z.string().date().nullable().default(null),
   states: z.array(z.number().int().min(0).max(999)).max(12).default([]),
 });
-type Criteria = z.infer<typeof criteriaSchema>;
+export type Criteria = z.infer<typeof criteriaSchema>;
 const analysisSchema = z.object({
   executiveSummary: z.string().trim().min(10).max(600),
   technicalNotes: z.array(z.string().trim().min(2).max(400)).max(8),
@@ -155,11 +155,16 @@ export async function interpretSearch(query:string, options:{useGroq?:boolean;by
   const result={criteria,provider:groq?'groq':'fallback'};setCache(interpretationCache,key,result,groq||!groqConfigured()?CACHE_TTL:60_000);return result;
 }
 function canonicalTerm(term:string){return term.length>5&&term.endsWith('es')?term.slice(0,-2):term.length>4&&term.endsWith('s')?term.slice(0,-1):term;}
-function criteriaTerms(criteria:Criteria,query:string){
-  const tokens=(values:string[],allowLowSignal=false)=>values.flatMap(x=>stripAccents(x).split(/[^\p{L}\p{N}]+/u)).filter(x=>x.length>2&&!STOP.has(x)&&(allowLowSignal||!LOW_SIGNAL.has(canonicalTerm(x)))).map(canonicalTerm);
+export function criteriaTerms(criteria:Criteria,query:string){
+  const tokens=(values:string[],allowLowSignal=false)=>{
+    const normalized=values.flatMap(x=>stripAccents(x).split(/[^\p{L}\p{N}]+/u)).filter(x=>x.length>2&&!STOP.has(x)&&(allowLowSignal||!LOW_SIGNAL.has(canonicalTerm(x)))).map(canonicalTerm);
+    return allowLowSignal?normalized:removeGenericCommercialTerms(normalized);
+  };
   const excluded=[...new Set(tokens(criteria.excludedTerms,true))].slice(0,12);const excludedSet=new Set(excluded);
   const keep=(value:string)=>!excludedSet.has(value);
-  const literal=literalQueryTerms(query).filter(keep);
+  // Literal query words still inform matching, but sector and procurement adjectives
+  // cannot satisfy the evidence threshold in place of the requested product/service.
+  const literal=removeGenericCommercialTerms(literalQueryTerms(query).filter(keep));
   let core=[...new Set([...tokens(criteria.products),...literal])].filter(keep);if(!core.length)core=tokens([removeExplicitExclusionPhrases(query)]).filter(keep);
   const synonyms=[...new Set(tokens(criteria.synonyms))].filter(x=>keep(x)&&!core.includes(x));
   const related=[...new Set(tokens([...criteria.relatedTerms,...(criteria.sector?[criteria.sector]:[])]))].filter(x=>keep(x)&&!core.includes(x)&&!synonyms.includes(x));
