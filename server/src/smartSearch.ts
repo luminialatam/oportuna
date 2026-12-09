@@ -90,6 +90,13 @@ function sqlRegexTerm(term:string){
   });
   return `(^|[^[:alnum:]])(${[...new Set(words)].join('|')})(s|es)?([^[:alnum:]]|$)`;
 }
+function sqlNegationRegexTerm(term:string){
+  const accents:Record<string,string>={a:'[aáàäâãå]',c:'[cç]',e:'[eéèëê]',i:'[iíìïî]',n:'[nñ]',o:'[oóòöôõ]',u:'[uúùüû]'};
+  const escape=(value:string)=>[...value].map(c=>accents[c]??c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('');
+  const words=[...new Set(commercialTermVariants(term).map(value=>value.split(/\s+/).map(escape).join('[[:space:]]+')))];
+  if(!words.length)return '(?!)';
+  return `(^|[^[:alnum:]])(no([[:space:]]+(se([[:space:]]+))?(requiere|requieren|incluye|incluyen|contempla|considera))?|sin|excepto|excluyendo|excluido|excluida|libre([[:space:]]+de))([[:space:]]+)(${words.join('|')})(s|es)?([^[:alnum:]]|$)`;
+}
 const tidy = (s: string) => s.replace(/[^\p{L}\p{N}\s-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,500);
 const keyOf = (s: string) => createHash('sha256').update(s).digest('hex');
 function getCache<T>(map: Map<string,CacheEntry<T>>, key: string): T | undefined { const entry=map.get(key);if(!entry)return; if(entry.expiresAt<Date.now()){map.delete(key);return;}return entry.value; }
@@ -183,6 +190,16 @@ function searchWhere(criteria:Criteria,groups:ReturnType<typeof criteriaTerms>,m
   if(literal.length&&!exactCode){const text=`CONCAT_WS(' ',COALESCE(l.nombre,''),COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Descripcion')),''))`;const hitSum=literal.map(()=>`CASE WHEN LOWER(${text}) REGEXP ? THEN 1 ELSE 0 END`).join(' + ');const threshold=literal.length===1?1:2;const phrase=literal.join(' ');directParts.push(`((${hitSum})>=? OR LOWER(${text}) COLLATE utf8mb4_0900_ai_ci LIKE ?)`);directValues.push(...literal.map(sqlRegexTerm),threshold,`%${phrase}%`);}
   if(exactCode){clauses.push(`(${directParts.join(' OR ')})`);values.push(...directValues);}else if(directParts.length){clauses.push(`((${directParts.join(' OR ')})${semantic.length?` OR (${semantic.join(' AND ')})`:''})`);values.push(...directValues,...semanticValues);}else{clauses.push(...semantic);values.push(...semanticValues);}
   if(groups.excluded.length){const excludedHeader=groups.excluded.map(()=>"LOWER(CONCAT_WS(' ',COALESCE(l.nombre,''),COALESCE(l.organismo,''),COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Descripcion')),''))) REGEXP ?").join(' OR ');const excludedItems=groups.excluded.map(()=>"LOWER(COALESCE(li.search_text,'')) REGEXP ?").join(' OR ');clauses.push(`NOT ((${excludedHeader}) OR EXISTS (SELECT 1 FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND (${excludedItems})))`);values.push(...groups.excluded.map(sqlRegexTerm),...groups.excluded.map(sqlRegexTerm));}
+  if(!exactCode&&groups.core.length){
+    const negativeTerms=[...new Set([...groups.literal,...groups.core])];
+    const headerText="LOWER(CONCAT_WS(' ',COALESCE(l.nombre,''),COALESCE(l.organismo,''),COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Descripcion')),'')))";
+    const negativeHeader=negativeTerms.map(()=>`${headerText} REGEXP ?`).join(' OR ');
+    const positiveHeader=negativeTerms.map(()=>`REGEXP_REPLACE(${headerText}, ?, '$1 ') REGEXP ?`).join(' OR ');
+    const negativeItems=negativeTerms.map(()=>"LOWER(COALESCE(li.search_text,'')) REGEXP ?").join(' OR ');
+    const positiveItems=negativeTerms.map(()=>"REGEXP_REPLACE(LOWER(COALESCE(li.search_text,'')), ?, '$1 ') REGEXP ?").join(' OR ');
+    clauses.push(`(NOT ((${negativeHeader}) OR EXISTS (SELECT 1 FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND (${negativeItems}))) OR (${positiveHeader} OR EXISTS (SELECT 1 FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND (${positiveItems}))))`);
+    values.push(...negativeTerms.map(sqlNegationRegexTerm),...negativeTerms.map(sqlNegationRegexTerm),...negativeTerms.flatMap(term=>[sqlNegationRegexTerm(term),sqlRegexTerm(term)]),...negativeTerms.flatMap(term=>[sqlNegationRegexTerm(term),sqlRegexTerm(term)]));
+  }
   if(criteria.states.length){clauses.push(`codigo_estado IN (${criteria.states.map(()=>'?').join(',')})`);values.push(...criteria.states);}
   const openListings=defaultOpenListingClause(criteria.states,exactCode);
   if(openListings)clauses.push(openListings);
