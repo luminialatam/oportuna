@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
+import { matchesOpportunitySearch } from './opportunitySearch.js';
 
 type Filter = 'recommended' | 'unread' | 'discarded';
 type Item = {
@@ -140,9 +141,7 @@ export function OpportunityInbox({
   useEffect(() => { setSelectedCodes([]); setBulkReport(null); }, [filter, query]);
 
   const visibleItems = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase('es-CL');
-    if (!term) return items;
-    return items.filter(item => [item.nombre, item.codigo_externo, item.organismo].some(value => String(value ?? '').toLocaleLowerCase('es-CL').includes(term)));
+    return items.filter(item => matchesOpportunitySearch(item, query));
   }, [items, query]);
 
   const updateKnownCounts = (item: Item, action: 'discard' | 'restore' | 'read') => {
@@ -243,7 +242,7 @@ export function OpportunityInbox({
       <label className="opportunity-search">
         <Search size={18} aria-hidden="true" />
         <span className="sr-only">Buscar oportunidades</span>
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nombre, código u organismo" />
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar en nombre, código, organismo o partidas" />
         <button type="button" onClick={() => setQuery('')} disabled={!query} aria-label="Limpiar búsqueda">×</button>
       </label>
     </header>
@@ -266,7 +265,7 @@ export function OpportunityInbox({
       : error ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>No pudimos cargar las oportunidades</b><span>{error}</span><button type="button" onClick={() => void load()}>Reintentar</button></div>
       : !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Leasy podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
       : items.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Circle size={24} /></span><b>{filter === 'unread' ? 'No tienes oportunidades sin leer' : filter === 'discarded' ? 'No hay oportunidades descartadas' : 'No hay recomendaciones disponibles'}</b><span>{filter === 'recommended' ? 'No encontramos coincidencias para el catálogo y las preferencias de tu empresa en este momento.' : 'Cuando cambie este estado, las oportunidades aparecerán aquí.'}</span></div>
-      : visibleItems.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Search size={24} /></span><b>No hay resultados para esta búsqueda</b><span>Prueba con otro nombre, código u organismo.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>
+      : visibleItems.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Search size={24} /></span><b>No hay resultados para esta búsqueda</b><span>Prueba con palabras del nombre, código, organismo o partidas.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>
       : <>
         {query && <p className="opportunity-results-summary" aria-live="polite">La búsqueda solo filtra los resultados cargados y no modifica los estados.</p>}
         {canManage && <div className="opportunity-bulk-toolbar" aria-label="Acciones masivas">
