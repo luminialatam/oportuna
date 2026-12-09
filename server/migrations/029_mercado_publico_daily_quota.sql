@@ -1,5 +1,3 @@
-USE oportuna;
-
 CREATE TABLE IF NOT EXISTS mercado_publico_daily_quota (
   id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
   chile_date DATE NULL,
