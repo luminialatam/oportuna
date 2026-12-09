@@ -10,6 +10,7 @@ const originalEnv = {
   NODE_ENV: process.env.NODE_ENV,
   PROCESS_ROLE: process.env.PROCESS_ROLE,
   ENRICHMENT_WORKER_ENABLED: process.env.ENRICHMENT_WORKER_ENABLED,
+  ENRICHMENT_AUTO_CONTINUE: process.env.ENRICHMENT_AUTO_CONTINUE,
 };
 const updates: string[] = [];
 let lockReleased = false;
@@ -36,7 +37,9 @@ process.env.ENRICHMENT_WORKER_ENABLED = 'false';
 globalThis.fetch = (async () => { externalCalls++; throw new Error('Queue recovery simulation must not call external services.'); }) as typeof fetch;
 
 try {
-  const { recoverEnrichmentQueue } = await import('../src/listingEnrichment.js');
+  const { recoverEnrichmentQueue, enrichmentAutoContinueEnabled } = await import('../src/listingEnrichment.js');
+  assert.equal(enrichmentAutoContinueEnabled({}), false, 'automatic continuation is off by default for staged verification');
+  assert.equal(enrichmentAutoContinueEnabled({ ENRICHMENT_AUTO_CONTINUE: ' TRUE ' }), true, 'automatic continuation requires an explicit protected opt-in');
   await recoverEnrichmentQueue();
   assert.equal(updates.length, 2, 'recovery resets in-flight detail rows and reconciles in-flight pilot items');
   assert.match(updates[0], /UPDATE licitacion_enrichment SET estado='pending' WHERE estado='running'/);

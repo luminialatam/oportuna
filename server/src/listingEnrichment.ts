@@ -279,11 +279,15 @@ function kickWorker() {
   }).finally(() => { worker = null; });
 }
 
+export function enrichmentAutoContinueEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return env.ENRICHMENT_AUTO_CONTINUE?.trim().toLowerCase() === 'true';
+}
+
 let enrichmentPoller: ReturnType<typeof setInterval> | null = null;
 export function startEnrichmentWorker() {
   const config = loadRuntimeConfig();
   if (!['all','enrichment-worker'].includes(config.processRole) || !config.enrichmentWorkerEnabled || enrichmentPoller) return;
-  enrichmentPoller = setInterval(kickWorker, 5000);
+  if (enrichmentAutoContinueEnabled()) enrichmentPoller = setInterval(kickWorker, 5000);
   kickWorker();
 }
 
