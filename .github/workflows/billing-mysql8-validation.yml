@@ -1,0 +1,84 @@
+name: Billing migration MySQL 8 validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-mysql8:
+    name: Validate migration 028 on disposable MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Rebuild schema and validate migration 028
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          CONTAINER="oportuna-billing-mysql8-${RUN_ID}"
+          ROOT="/tmp/${CONTAINER}"
+          SOCKET_DIR="${ROOT}/socket"
+          mkdir -m 700 "$ROOT"
+          mkdir "$SOCKET_DIR"
+          chmod 777 "$SOCKET_DIR"
+          cleanup() {
+            status=$?
+            trap - EXIT INT TERM
+            if [[ "$status" -ne 0 ]]; then
+              echo "::group::Disposable MySQL container logs"
+              docker logs "$CONTAINER" 2>&1 || true
+              echo "::endgroup::"
+            fi
+            docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+            case "$ROOT" in
+              /tmp/oportuna-billing-mysql8-*) rm -rf -- "$ROOT" ;;
+              *) echo "Unexpected temporary path; refusing cleanup: $ROOT" >&2; return 1 ;;
+            esac
+          }
+          trap cleanup EXIT INT TERM
+
+          docker run --detach --rm \
+            --name "$CONTAINER" \
+            --hostname "$CONTAINER" \
+            --network none \
+            --tmpfs /var/lib/mysql:rw,noexec,nosuid,size=512m \
+            --mount "type=bind,src=${SOCKET_DIR},dst=/socket" \
+            --env MYSQL_ALLOW_EMPTY_PASSWORD=yes \
+            --entrypoint bash mysql:8.0 -lc \
+            'chown mysql:mysql /socket && exec docker-entrypoint.sh mysqld --skip-networking --mysqlx=0 --socket=/socket/mysql.sock --pid-file=/socket/mysqld.pid'
+
+          ready=false
+          for attempt in $(seq 1 90); do
+            # The official image briefly starts a bootstrap server to initialize
+            # system tables. Do not connect to that server: it shuts down before
+            # the final mysqld starts, which can interrupt DDL on the test schema.
+            ready_count=$(docker logs "$CONTAINER" 2>&1 | grep -c 'ready for connections' || true)
+            if [[ "$ready_count" -ge 2 ]] && docker exec "$CONTAINER" mysqladmin --protocol=SOCKET --socket=/socket/mysql.sock --user=root ping >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs "$CONTAINER" | tail -80
+            echo "Disposable MySQL 8 did not become ready after initialization." >&2
+            exit 1
+          fi
+
+          BILLING_TEST_MYSQL_SOCKET="${SOCKET_DIR}/mysql.sock" \
+          BILLING_TEST_MYSQL_HOSTNAME="$CONTAINER" \
+            npm run validate:billing-migration:local -- --mysql8-socket
