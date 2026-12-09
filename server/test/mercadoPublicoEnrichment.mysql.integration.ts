@@ -120,6 +120,8 @@ try {
   const largeFormat = await searchListings({ query: 'impresión gran formato', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   const largeFormatMatch = largeFormat.items.find((row: any) => row.codigo_externo === codes[7]);
   assert.ok(largeFormatMatch, 'large-format print search accepts a print action paired with direct banner/toldo evidence in the same indexed item');
+  assert.equal(largeFormatMatch.evidence[0]?.source, 'Descripción de partida indexada', 'the first evidence rendered in the opportunity card is the exact indexed item description');
+  assert.match(largeFormatMatch.evidence[0]?.text ?? '', /(?=[\s\S]*300x300 cm)(?=[\s\S]*impresión full color)(?=[\s\S]*100 x 200 cm)(?=[\s\S]*impreso full color)/i, 'the card-visible evidence retains dimensions and full-color printing text for both indexed items');
   const largeFormatEvidence = largeFormatMatch.evidence.filter((entry: any) => entry.source === 'Descripción de partida indexada').map((entry: any) => entry.text).join(' · ');
   assert.match(largeFormatEvidence, /300x300 cm/);
   assert.match(largeFormatEvidence, /impresión full color/i);
