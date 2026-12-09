@@ -192,6 +192,9 @@ function searchWhere(criteria:Criteria,groups:ReturnType<typeof criteriaTerms>,m
   if(criteria.closeAfter){clauses.push('fecha_cierre>=?');values.push(`${criteria.closeAfter} 00:00:00`);}if(criteria.closeBefore){const end=new Date(`${criteria.closeBefore}T00:00:00Z`);end.setUTCDate(end.getUTCDate()+1);clauses.push('fecha_cierre<?');values.push(`${end.toISOString().slice(0,10)} 00:00:00`);}
   return{sql:clauses.length?`WHERE ${clauses.join(' AND ')}`:'',values};
 }
+function searchEvidenceSnippet(value:string,terms:string[]){
+  const text=value.replace(/\s+/g,' ').trim();if(!text)return'';const normalized=stripAccents(text);let matchAt=-1;for(const term of terms){const found=normalized.indexOf(stripAccents(term));if(found>=0&&(matchAt<0||found<matchAt))matchAt=found;}if(matchAt<0)return text.slice(0,420);const start=Math.max(0,matchAt-110);const end=Math.min(text.length,matchAt+310);return`${start?'…':''}${text.slice(start,end)}${end<text.length?'…':''}`;
+}
 function resultCard(row:any,groups:ReturnType<typeof criteriaTerms>,criteria:Criteria,query:string){
   const name=String(row.nombre??'');const org=String(row.organismo??'');const description=String(row.official_description??'');const itemNames=String(row.item_names??'');const itemDescriptions=String(row.item_descriptions??'');
   const availability=listingAvailability(row.codigo_estado,row.fecha_cierre);
@@ -208,9 +211,16 @@ function resultCard(row:any,groups:ReturnType<typeof criteriaTerms>,criteria:Cri
   if(evidence.relatedHits.length&&score<60)reasons.push('Categoría relacionada; revisar si corresponde al alcance comercial');
   if(evidence.phraseInTitle)reasons.push('Coincidencia con la frase buscada');
   if(criteria.region)reasons.push(row.region?`Región registrada: ${row.region}`:`Región solicitada: ${criteria.region} (no informada en esta ficha)`);
+  const searchEvidence:Array<{source:string;text:string;matchedTerms:string[]}>=[];
+  if(evidence.exactCode)searchEvidence.push({source:'Código de licitación',text:String(row.codigo_externo??''),matchedTerms:[String(row.codigo_externo??'')]});
+  if(evidence.titleHits.length)searchEvidence.push({source:'Título oficial',text:searchEvidenceSnippet(name,evidence.titleHits),matchedTerms:evidence.titleHits});
+  if(evidence.organizationHits.length)searchEvidence.push({source:'Organismo comprador',text:searchEvidenceSnippet(org,evidence.organizationHits),matchedTerms:evidence.organizationHits});
+  if(evidence.descriptionHits.length)searchEvidence.push({source:'Descripción oficial',text:searchEvidenceSnippet(description,evidence.descriptionHits),matchedTerms:evidence.descriptionHits});
+  if(evidence.itemNameHits.length)searchEvidence.push({source:'Partida o categoría indexada',text:searchEvidenceSnippet(itemNames,evidence.itemNameHits),matchedTerms:evidence.itemNameHits});
+  if(evidence.itemDescriptionHits.length)searchEvidence.push({source:'Descripción de partida indexada',text:searchEvidenceSnippet(itemDescriptions,evidence.itemDescriptionHits),matchedTerms:evidence.itemDescriptionHits});
   const verificationRequired=['Revisar bases administrativas y técnicas antes de postular.','La coincidencia temática no confirma habilitación ni cumplimiento de requisitos.'];if(criteria.region&&!row.region)verificationRequired.push(`Confirmar que la licitación corresponde a ${criteria.region}.`);
   const amountStatus=tenderAmountStatus(row.monto_estimado,row.amount_visibility);
-  const {raw_relevance:_raw,item_names:_names,item_descriptions:_descriptions,official_description:_description,amount_visibility:_visibility,...publicRow}=row;return{...publicRow,availabilityStatus:availability.status,availabilityLabel:availability.label,monto_estado:amountStatus,compatibility:score,matchLevel:level,matchSources,matchReasons:reasons,matchedKeywords:matched.slice(0,8),verificationRequired};
+  const {raw_relevance:_raw,item_names:_names,item_descriptions:_descriptions,official_description:_description,amount_visibility:_visibility,...publicRow}=row;return{...publicRow,availabilityStatus:availability.status,availabilityLabel:availability.label,monto_estado:amountStatus,compatibility:score,matchLevel:level,matchSources,matchReasons:reasons,matchedKeywords:matched.slice(0,8),evidence:searchEvidence,explanation:searchEvidence.length?`Coincidencia respaldada por evidencia directa en ${searchEvidence.map(item=>item.source.toLocaleLowerCase('es-CL')).join(', ')}.`:'Coincidencia temática según el texto disponible; revisa el detalle de la ficha.',verificationRequired};
 }
 export async function searchListings(input:{query:string;page:number;pageSize:number;states?:number[];region?:string|null;modality?:'public'|'private'|'agile'|null;budgetMin?:number|null;budgetMax?:number|null;closeAfter?:string|null;closeBefore?:string|null;matchLevel?:'high'|'medium'|'exploratory'}, options:{readOnly?:boolean;useGroq?:boolean;bypassCache?:boolean}={}){
   const cacheKey=keyOf(JSON.stringify({input:{...input,query:tidy(input.query).toLocaleLowerCase('es-CL')},useGroq:options.useGroq!==false}));const cached=options.bypassCache?undefined:getCache(searchCache,cacheKey);if(cached){if(!options.readOnly)await recordSearchInterest(cached.items);return cached;}

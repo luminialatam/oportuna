@@ -81,15 +81,17 @@ try {
 
   const byItem = await searchListings({ query: 'pendones', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byItem.items.some((row: any) => row.codigo_externo === codes[0]), 'search finds an opportunity whose direct evidence is in indexed items');
+  const itemMatch = byItem.items.find((row: any) => row.codigo_externo === codes[0]);
+  assert.ok(itemMatch.evidence.some((entry: any) => entry.source === 'Partida o categoría indexada' && /Pendón roller|Impresión gráfica/.test(entry.text)), 'item-only results expose a sourced text excerpt from the indexed item');
   assert.ok(!byItem.items.some((row: any) => row.codigo_externo === codes[1]), 'active free-text search excludes expired opportunities');
   const byCategory = await searchListings({ query: 'impresión gráfica', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byCategory.items.some((row: any) => row.codigo_externo === codes[0]), 'ranking includes a category-only item match');
   const byDescription = await searchListings({ query: 'reactivos', page: 1, pageSize: 20 }, { useGroq: false, bypassCache: true });
   assert.ok(byDescription.items.some((row: any) => row.codigo_externo === codes[2]), 'search finds a generic title through the official description field');
   const exact = await searchListings({ query: codes[1], page: 1, pageSize: 10 }, { useGroq: false, bypassCache: true });
-  assert.ok(exact.items.some((row: any) => row.codigo_externo === codes[1]), 'exact code lookup remains available for expired history');
+  assert.ok(!exact.items.some((row: any) => row.codigo_externo === codes[1]), 'exact code lookup also excludes expired published notices');
   assert.equal(upstreamCalls, 2, 'one transient request and one retry were made serially');
-  process.stdout.write('PASS quota contention, active detail queue retry/idempotency, description/item-only search, expiry, and exact-code history.\n');
+  process.stdout.write('PASS quota contention, active detail queue retry/idempotency, sourced item search, expiry, and exact-code expiry filtering.\n');
 } finally {
   globalThis.fetch = priorFetch;
   await pool.execute('DELETE FROM licitaciones WHERE codigo_externo IN (?,?,?)', codes);
