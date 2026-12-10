@@ -35,7 +35,7 @@ assert.match(app, /Organismo no informado/);
 assert.match(app, /searchAmountLabel\(item\.monto_estimado/);
 assert.match(app, /search-results-cards-mobile/);
 assert.match(app, /searchMatchEvidence\(item\.evidence\)/);
-assert.match(styles, /@media\(max-width:1160px\)\{\.search-results-table-wrap\{display:none\}\.search-results-cards-mobile\{display:grid\}\}/, 'narrow screens receive stacked result cards with persistent actions');
+assert.match(styles, /@media\(max-width:1400px\)\{\.search-results-table-wrap\{display:none\}\.search-results-cards-mobile\{display:grid\}\}/, 'the app sidebar is accounted for so result actions remain visible at laptop widths');
 assert.match(styles, /search-col-actions \.search-action-detail\{[^}]*background:#5636d9/);
 
 console.log('opportunitySearch.unit: indexed search, real Match evidence, missing values, API count/coverage disclosure, and responsive action presentation verified.');
