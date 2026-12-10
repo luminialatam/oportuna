@@ -6,6 +6,7 @@ import type multerFactory from 'multer';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { publicPageIndex } from './publicPageRoutes.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { isConfiguredOrigin, loadRuntimeConfig } from './runtimeConfig.js';
@@ -620,6 +621,8 @@ if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processR
   app.get('*', (req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return next();
     if (req.path === '/app' || req.path.startsWith('/app/')) return res.sendFile(appIndex,error=>error?next(error):undefined);
+    const publicIndex = publicPageIndex(frontendDirectory, req.path);
+    if (publicIndex) return res.sendFile(publicIndex,error=>error?next(error):undefined);
     return res.sendFile(join(frontendDirectory, 'index.html'),error=>error?next(error):undefined);
   });
 }
