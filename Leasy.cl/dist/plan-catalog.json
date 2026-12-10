@@ -2,6 +2,7 @@
   "currency": "UF",
   "billingPeriod": "monthly",
   "vatRate": 0.19,
+  "trialDays": 30,
   "plans": [
     {
       "id": "crece",

@@ -1,1 +1,920 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Analiza fichas, organiza oportunidades y consulta tus reportes en Leasy."><meta name="theme-color" content="#12264a"><title>Análisis y seguimiento | Leasy</title><link rel="icon" href="/logo-leasy.jpg" type="image/jpeg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/site.css?v=public-refresh-2"><script defer src="/site.js?v=public-refresh-2"></script></head><body><header class="site-header"><a class="brand" href="/" aria-label="Leasy, inicio"><img src="/logo-leasy.jpg" alt="Leasy"></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav"><span></span><span></span><span></span><b class="sr-only">Abrir menú</b></button><nav class="main-nav" id="main-nav"><a href="/producto/">Producto</a><a href="/buscar/">Explorar oportunidades</a><a href="/inteligencia/" aria-current="page">Cómo funciona</a><a href="/planes/">Planes</a><a href="/recursos/">Recursos</a><a href="/faq/">Preguntas frecuentes</a></nav><div class="header-actions"><a class="login-link" href="/app/login">Iniciar sesión</a><a class="button primary header-cta" href="/app/login?intent=register">Crear cuenta gratis</a></div></header><main><section class="hero"><div class="hero-copy"><p class="eyebrow"><span class="eyebrow-dot"></span>Análisis y seguimiento</p><h1>Pasa de encontrar una oportunidad a saber qué revisar.</h1><p class="lead">Consulta los antecedentes disponibles, organiza una oportunidad para tu equipo y mantén a la vista sus etapas y plazos.</p><div class="hero-actions"><a class="button primary" href="/app/login?intent=register">Crear cuenta gratis<span aria-hidden="true">→</span></a><a class="button secondary" href="/ayuda">Ver preguntas frecuentes</a></div><p class="microcopy">Comienza con Crece, el plan gratuito con límites de uso. Revisa los detalles en la página de planes.</p></div><div class="hero-visual" aria-label="Resumen del flujo de trabajo de Leasy"><div class="visual-top"><span class="visual-brand"><i></i> Leasy <small>· Mercado Público</small></span><span class="visual-status">Tu espacio de trabajo</span></div><div class="visual-title">Oportunidades para revisar</div><div class="visual-row"><span class="row-icon">01</span><span><b>Explorar</b><small>Filtros según tu empresa</small></span><span class="row-arrow">→</span></div><div class="visual-row"><span class="row-icon blue">02</span><span><b>Analizar</b><small>Ficha y antecedentes disponibles</small></span><span class="row-arrow">→</span></div><div class="visual-row"><span class="row-icon gold">03</span><span><b>Dar seguimiento</b><small>Etapa, notas y fechas</small></span><span class="row-arrow">→</span></div><div class="visual-foot"><span>Una oportunidad a la vez</span><span>Información para decidir</span></div></div></section><section class="steps"><div class="section-heading"><p class="eyebrow">Análisis y seguimiento</p><h2>Herramientas para evaluar y coordinar</h2><p>Funciones concretas de la aplicación, sin promesas de adjudicación ni resultados comerciales.</p></div><div class="card-grid"><article class="feature-card"><span class="card-number">01</span><h3>Analiza la ficha</h3><p>Consulta los datos estructurados disponibles y usa el análisis de documentos para apoyar la lectura de requisitos y antecedentes.</p></article><article class="feature-card"><span class="card-number">02</span><h3>Sigue el proceso</h3><p>Registra estado, notas y fechas de trabajo; revisa el calendario y las alertas asociadas a oportunidades guardadas.</p></article><article class="feature-card"><span class="card-number">03</span><h3>Mira tu actividad</h3><p>Consulta reportes de las oportunidades de tu empresa según sus etapas y los filtros disponibles.</p></article></div></section><section class="closing"><div><p class="eyebrow">Disponible en Leasy</p><h2>Leasy no reemplaza las fuentes oficiales</h2><p>La información y el análisis son apoyo para tu equipo. Confirma las condiciones vigentes en Mercado Público y en los documentos de cada proceso.</p></div><a class="button white" href="/app/login?intent=register">Crear cuenta gratis <span aria-hidden="true">→</span></a></section></main><footer class="site-footer"><a class="footer-brand" href="/">Leasy</a><p>Herramientas para explorar y organizar oportunidades de Mercado Público.</p><nav aria-label="Enlaces del sitio"><a href="/producto/">Producto</a><a href="/buscar/">Explorar oportunidades</a><a href="/inteligencia/">Cómo funciona</a><a href="/planes/">Planes</a><a href="/recursos/">Recursos</a><a href="/faq/">Preguntas frecuentes</a><a href="/nosotros/">Sobre Leasy</a></nav><small>Leasy es una plataforma independiente; no representa a ChileCompra ni a la Dirección de Compras y Contratación Pública. Revisa las fuentes oficiales antes de tomar decisiones.</small><small>© 2026 Leasy</small></footer></body></html>
+<!DOCTYPE html>
+
+<html lang="es"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_standard" name="shell-type"/><title>Inteligencia de mercado | Leasy</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"secondary-fixed-dim":"#adc6ff","outline-variant":"#c9c4d8","on-primary":"#ffffff","on-primary-fixed-variant":"#451bc8","on-error":"#ffffff","text-secondary":"#5D6472","tertiary":"#702b00","secondary":"#005ac2","on-tertiary":"#ffffff","tertiary-fixed-dim":"#ffb693","primary-container":"#5636d9","surface-container":"#e7eeff","app-bg":"#F5F6F8","on-secondary":"#ffffff","error":"#ba1a1a","outline":"#797587","surface-container-high":"#e2e8f9","primary":"#3e0bc2","tertiary-container":"#953c00","on-surface-variant":"#484555","secondary-fixed":"#d8e2ff","success-match":"#16845B","text-primary":"#171A24","primary-fixed-dim":"#c9bfff","primary-fixed":"#e5deff","surface-container-low":"#f0f3ff","on-primary-fixed":"#1a0063","surface-dim":"#d3daea","error-danger":"#B42332","on-secondary-container":"#002a61","inverse-surface":"#2a313d","on-primary-container":"#d0c7ff","inverse-on-surface":"#ecf1ff","on-tertiary-fixed":"#351000","tertiary-fixed":"#ffdbcc","inverse-primary":"#c9bfff","on-tertiary-fixed-variant":"#7a3000","on-background":"#151c27","surface":"#FFFFFF","background":"#f9f9ff","surface-container-lowest":"#ffffff","on-secondary-fixed-variant":"#004495","on-tertiary-container":"#ffc0a3","on-surface":"#151c27","warning":"#A85B08","surface-variant":"#dce2f3","surface-container-highest":"#dce2f3","border-subtle":"#E1E4EA","on-secondary-fixed":"#001a42","surface-bright":"#f9f9ff","error-container":"#ffdad6","surface-tint":"#5d3fe0","on-error-container":"#93000a","secondary-container":"#5391ff"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-lg":"1.25rem","space-xs":"0.25rem","space-xl":"2rem","margin":"1.5rem","space-md":"0.75rem","gutter-desktop":"1.5rem","space-sm":"0.5rem","gutter":"1.25rem","margin-desktop":"2.5rem"},"fontFamily":{"body-lg":["Inter"],"body-md":["Inter"],"body-sm":["Inter"],"headline-md":["Plus Jakarta Sans"],"code-sm":["Inter"],"headline-sm":["Plus Jakarta Sans"],"headline-xl":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"label-md":["Inter"],"label-sm":["Inter"],"headline-xl-mobile":["Plus Jakarta Sans"]},"fontSize":{"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"body-sm":["13px",{"lineHeight":"18px","fontWeight":"400"}],"headline-md":["22px",{"lineHeight":"28px","letterSpacing":"-0.01em","fontWeight":"600"}],"code-sm":["12px",{"lineHeight":"16px","fontWeight":"500"}],"headline-sm":["18px",{"lineHeight":"24px","fontWeight":"600"}],"headline-xl":["36px",{"lineHeight":"44px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-lg":["28px",{"lineHeight":"36px","letterSpacing":"-0.015em","fontWeight":"600"}],"label-md":["13px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"500"}],"label-sm":["11px",{"lineHeight":"14px","letterSpacing":"0.03em","fontWeight":"600"}],"headline-xl-mobile":["28px",{"lineHeight":"36px","letterSpacing":"-0.01em","fontWeight":"700"}]}}}}</script><link rel="icon" href="/logo-leasy.jpg" type="image/jpeg"><meta name="description" content="Leasy ayuda a empresas proveedoras a explorar oportunidades, analizar el mercado público y preparar ofertas."><link rel="stylesheet" href="/leasy-global.css?v=stitch-20261204-2"><script defer src="/leasy-global.js?v=stitch-20261204-2"></script></head><body class="bg-app-bg font-body-md text-text-primary antialiased min-h-screen flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed"><header class="fixed top-0 left-0 right-0 z-50 bg-surface/95 backdrop-blur-md border-b border-border-subtle"><div class="w-full px-gutter-desktop h-16 flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md shrink-0"><a href="/" aria-label="Leasy, inicio" style="display:flex;align-items:center;flex:0 0 auto"><img src="/logo-leasy.jpg" alt="Leasy.cl" style="height:38px;width:auto;max-width:165px;object-fit:contain" /></a><div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low border border-border-subtle text-text-secondary"><span class="text-[14px] leading-none select-none">🇨🇱</span><span class="font-label-sm text-label-sm font-medium">Chile · Mercado Público</span></div></div><nav class="hidden lg:flex items-center gap-1" data-active-classes="bg-primary-fixed text-on-primary-fixed font-semibold px-3 py-1.5 rounded-lg"><a class="font-label-md text-label-md text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-lg transition-colors" data-path="producto" href="#">Producto</a><a class="font-label-md text-label-md text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-lg transition-colors" data-path="explorador" href="#">Explorador</a><a aria-current="page" class="transition-colors bg-primary-fixed text-on-primary-fixed font-semibold px-3 py-1.5 rounded-lg" data-path="inteligencia-de-mercado" href="#">Inteligencia de Mercado</a><a class="font-label-md text-label-md text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-lg transition-colors" data-path="planes-y-precios" href="#">Planes y Precios</a><a class="font-label-md text-label-md text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-lg transition-colors" data-path="recursos" href="#">Recursos</a><a class="font-label-md text-label-md text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-lg transition-colors" data-path="preguntas-frecuentes" href="#">Preguntas Frecuentes</a></nav><div class="flex items-center gap-space-sm shrink-0"><a class="hidden sm:inline-flex items-center h-10 px-3.5 rounded-lg text-text-secondary hover:text-text-primary font-label-md text-label-md font-medium transition-colors" data-path="login" href="#">Iniciar Sesión</a><a class="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-md text-label-md font-semibold transition-all shadow-sm active:scale-[0.98]" data-path="planes-y-precios" href="#">Comenzar gratis (30 días)</a><a href="/app/login" aria-label="Iniciar sesión" title="Iniciar sesión" data-leasy-login-icon class="w-8 h-8 rounded-full bg-primary flex items-center justify-center ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></a></div></div></header><main class="w-full pt-16 bg-app-bg flex-1"><div class="mx-auto max-w-7xl px-5 pt-5"><p class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><strong>Vista de demostración.</strong> Los porcentajes, indicadores y ejemplos de licitaciones son ilustrativos y no representan resultados verificados.</p></div><div class="flex flex-col w-full">
+<!-- ==================== 1. HERO SECTION & CONTROL BAR ==================== -->
+<section class="relative w-full overflow-hidden bg-surface py-12 md:py-16">
+<!-- Atmospheric subtle ambient gradient glow -->
+<div class="absolute -top-24 right-1/4 w-96 h-96 bg-primary-fixed-dim/20 rounded-full blur-3xl pointer-events-none"></div>
+<div class="absolute top-1/2 -left-20 w-80 h-80 bg-secondary-fixed/25 rounded-full blur-3xl pointer-events-none"></div>
+<div class="relative w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="flex flex-col items-start max-w-4xl gap-4">
+<!-- Live Data Sync Pill -->
+<div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-surface-container-low shadow-sm">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-success-match opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-success-match"></span>
+</span>
+<span class="font-label-sm text-label-sm text-text-primary uppercase tracking-wider font-semibold">
+            Observatorio &amp; Big Data · Sincronización Diaria API ChileCompra
+          </span>
+<span class="hidden sm:inline-block font-code-sm text-code-sm text-text-secondary">Ley 19.886</span>
+</div>
+<!-- H1 Imponente -->
+<h1 class="font-headline-xl text-headline-xl text-text-primary tracking-tight text-balance leading-tight">
+          Inteligencia de Mercado y Analítica Predictiva para Ganar en Mercado Público
+        </h1>
+<!-- Subtítulo -->
+<p class="font-body-lg text-body-lg text-text-secondary max-w-3xl leading-relaxed">
+          Descubre qué organismos compran, quiénes ganan las adjudicaciones, a qué precios y con qué recurrencia. Analiza más de <span class="font-semibold text-text-primary">$14.8 Billones CLP</span> transados en licitaciones, compras ágiles y convenios marco para tomar decisiones comerciales respaldadas por datos canónicos.
+        </p>
+</div>
+<!-- Barra de Filtros Interactiva -->
+<div class="mt-10 p-4 md:p-6 bg-surface-container-lowest rounded-xl shadow-md">
+<div class="flex items-center justify-between gap-2 pb-4 mb-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary-container">tune</span>
+<span class="font-label-md text-label-md font-semibold text-text-primary">Parámetros del Observatorio</span>
+</div>
+<span class="font-code-sm text-code-sm text-text-secondary">Última indexación: Hoy, 06:00 CLT · 24.192 OCs nuevas</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+<!-- Filtro Período -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm text-text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">calendar_month</span> Período de Análisis
+            </label>
+<div class="relative">
+<select class="w-full h-10 pl-3 pr-8 rounded-lg bg-surface-container-low font-body-md text-body-md text-text-primary appearance-none cursor-pointer focus:outline-none focus:bg-surface-container">
+<option selected="">Últimos 12 meses (2025–2026)</option>
+<option>Año Fiscal 2025 completo</option>
+<option>Último Trimestre (Q4 2025)</option>
+<option>Histórico 36 meses consolidado</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-[18px] text-text-secondary">expand_more</span>
+</div>
+</div>
+<!-- Filtro Rubro -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm text-text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">category</span> Macro-Sector / Rubro
+            </label>
+<div class="relative">
+<select class="w-full h-10 pl-3 pr-8 rounded-lg bg-surface-container-low font-body-md text-body-md text-text-primary appearance-none cursor-pointer focus:outline-none focus:bg-surface-container">
+<option selected="">Todos los Rubros (Consolidado)</option>
+<option>Salud y Farmacia (CENABAST / SS)</option>
+<option>Tecnología, Software &amp; IT</option>
+<option>Construcción, Obras Civiles y Vialidad</option>
+<option>Alimentos, Raciones &amp; Catering</option>
+<option>Seguridad, Vigilancia y Aseo</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-[18px] text-text-secondary">expand_more</span>
+</div>
+</div>
+<!-- Filtro Región -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm text-text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">location_on</span> Cobertura Geográfica
+            </label>
+<div class="relative">
+<select class="w-full h-10 pl-3 pr-8 rounded-lg bg-surface-container-low font-body-md text-body-md text-text-primary appearance-none cursor-pointer focus:outline-none focus:bg-surface-container">
+<option selected="">Todo Chile (16 Regiones)</option>
+<option>Región Metropolitana (RM)</option>
+<option>Región del Biobío</option>
+<option>Región de Valparaíso</option>
+<option>Macrozona Norte (XV a IV)</option>
+<option>Macrozona Sur &amp; Austral</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-[18px] text-text-secondary">expand_more</span>
+</div>
+</div>
+<!-- Filtro Modalidad -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm text-text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">gavel</span> Modalidad de Compra
+            </label>
+<div class="relative">
+<select class="w-full h-10 pl-3 pr-8 rounded-lg bg-surface-container-low font-body-md text-body-md text-text-primary appearance-none cursor-pointer focus:outline-none focus:bg-surface-container">
+<option selected="">Todas (LP, LR, Compra Ágil, Convenio)</option>
+<option>Licitación Pública (LP &gt; 1.000 UTM)</option>
+<option>Licitación Menor / Regional (LR, LE)</option>
+<option>Compra Ágil (&lt; 100 UTM)</option>
+<option>Convenio Marco (Catálogo Express)</option>
+<option>Trato Directo Excepcional</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-[18px] text-text-secondary">expand_more</span>
+</div>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-4">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-label-sm text-label-sm text-text-secondary">Filtros rápidos aplicados:</span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-semibold">
+              Chile Total · 12M
+            </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container text-text-primary font-label-sm text-label-sm">
+              Moneda: CLP / UF Convertida
+            </span>
+</div>
+<button class="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-md text-label-md font-semibold transition-all shadow-sm active:scale-[0.98]" type="button">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+<span>Actualizar Análisis ⚡</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 2. MACRO INDICATORS & CANONICAL KPIS ==================== -->
+<section class="w-full py-12 bg-app-bg">
+<div class="w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+<div>
+<span class="font-label-sm text-label-sm uppercase font-semibold text-primary tracking-wider">Métricas Macroeconómicas</span>
+<h2 class="font-headline-lg text-headline-lg text-text-primary tracking-tight mt-1">Ecosistema ChileCompra a Escala País</h2>
+</div>
+<div class="flex items-center gap-2 text-text-secondary font-code-sm text-code-sm">
+<span class="material-symbols-outlined text-[18px] text-success-match">verified</span>
+<span>Fuente oficial: Datos Abiertos Ley 19.886 · Cifras anualizadas consolidado Febrero 2026</span>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+<!-- KPI 1 -->
+<div class="p-5 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between gap-2">
+<span class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[22px]">payments</span>
+</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success-match/10 text-success-match font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">trending_up</span> +8.4% a/a
+            </span>
+</div>
+<div class="mt-4">
+<span class="font-label-sm text-label-sm uppercase text-text-secondary font-medium tracking-wide">Monto Total Transado</span>
+<div class="font-headline-xl text-headline-xl text-text-primary font-bold tracking-tight mt-0.5">
+              $ 14.820.000 M
+            </div>
+<div class="flex items-center justify-between mt-2 pt-2 text-text-secondary font-body-sm text-body-sm">
+<span>Equivalente canónico:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">~378.000.000 UF</span>
+</div>
+</div>
+</div>
+<!-- KPI 2 -->
+<div class="p-5 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between gap-2">
+<span class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[22px]">account_balance</span>
+</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container text-text-secondary font-label-sm text-label-sm font-semibold">
+              100% Cobertura
+            </span>
+</div>
+<div class="mt-4">
+<span class="font-label-sm text-label-sm uppercase text-text-secondary font-medium tracking-wide">Organismos Compradores</span>
+<div class="font-headline-xl text-headline-xl text-text-primary font-bold tracking-tight mt-0.5">
+              1.842
+            </div>
+<div class="flex items-center justify-between mt-2 pt-2 text-text-secondary font-body-sm text-body-sm">
+<span>Distribución activa:</span>
+<span class="font-medium text-text-primary">345 Munis · 29 SS · 24 Min.</span>
+</div>
+</div>
+</div>
+<!-- KPI 3 -->
+<div class="p-5 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between gap-2">
+<span class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">domain_verification</span>
+</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success-match/10 text-success-match font-label-sm text-label-sm font-semibold">
+              56% PyME
+            </span>
+</div>
+<div class="mt-4">
+<span class="font-label-sm text-label-sm uppercase text-text-secondary font-medium tracking-wide">Proveedores Adjudicados</span>
+<div class="font-headline-xl text-headline-xl text-text-primary font-bold tracking-tight mt-0.5">
+              114.530
+            </div>
+<div class="flex items-center justify-between mt-2 pt-2 text-text-secondary font-body-sm text-body-sm">
+<span>Al menos 1 OC cursada:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">2.410.000 OCs/año</span>
+</div>
+</div>
+</div>
+<!-- KPI 4 -->
+<div class="p-5 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between gap-2">
+<span class="w-10 h-10 rounded-lg bg-surface-container-low flex items-center justify-center text-tertiary-container">
+<span class="material-symbols-outlined text-[22px]">groups</span>
+</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container text-text-secondary font-label-sm text-label-sm font-semibold">
+              Concurrencia
+            </span>
+</div>
+<div class="mt-4">
+<span class="font-label-sm text-label-sm uppercase text-text-secondary font-medium tracking-wide">Oferentes por Licitación</span>
+<div class="font-headline-xl text-headline-xl text-text-primary font-bold tracking-tight mt-0.5">
+              3.4 <span class="font-headline-sm text-headline-sm text-text-secondary font-normal">prom.</span>
+</div>
+<div class="flex items-center justify-between mt-2 pt-2 text-text-secondary font-body-sm text-body-sm">
+<span>Desiertas en 1ª ronda:</span>
+<span class="font-semibold text-warning font-code-sm text-code-sm">21.8% Oportunidad</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 3. HISTORICAL EVOLUTION & SEASONALITY ==================== -->
+<section class="w-full py-12 bg-surface">
+<div class="w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="p-6 md:p-8 bg-surface-container-lowest rounded-xl shadow-md">
+<!-- Header del Módulo -->
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6">
+<div>
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-semibold">
+                Análisis Temporal
+              </span>
+<span class="font-code-sm text-code-sm text-text-secondary">Serie 12 Meses (Mar 2025 - Feb 2026)</span>
+</div>
+<h3 class="font-headline-lg text-headline-lg text-text-primary tracking-tight mt-1">
+              Evolución Histórica de Adjudicaciones y Concentración Presupuestaria
+            </h3>
+</div>
+<!-- Selector de Vista -->
+<div class="inline-flex p-1 rounded-lg bg-surface-container-low self-start lg:self-auto">
+<button class="px-3.5 py-1.5 rounded-md font-label-md text-label-md font-semibold bg-surface text-primary shadow-sm" type="button">
+              Monto Transado (MM CLP)
+            </button>
+<button class="px-3.5 py-1.5 rounded-md font-label-md text-label-md font-medium text-text-secondary hover:text-text-primary" type="button">
+              Número de OCs
+            </button>
+<button class="px-3.5 py-1.5 rounded-md font-label-md text-label-md font-medium text-text-secondary hover:text-text-primary" type="button">
+              Tasa Licitaciones Desiertas
+            </button>
+</div>
+</div>
+<!-- Callouts Analíticos Estacionales -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+<div class="p-4 rounded-lg bg-surface-container-low flex items-start gap-3">
+<span class="w-8 h-8 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px]">event_upcoming</span>
+</span>
+<div>
+<span class="font-label-sm text-label-sm uppercase font-semibold text-primary">Alerta de Cierre Fiscal (Q4)</span>
+<p class="font-body-sm text-body-sm text-text-primary mt-0.5">
+                El <strong class="font-semibold text-text-primary">31% del presupuesto anual de salud y vialidad</strong> se compromete entre Octubre y Diciembre. En Noviembre y Diciembre se superan los $1.6 Billones CLP transados cada mes.
+              </p>
+</div>
+</div>
+<div class="p-4 rounded-lg bg-surface-container-low flex items-start gap-3">
+<span class="w-8 h-8 rounded-full bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed-variant shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px]">speed</span>
+</span>
+<div>
+<span class="font-label-sm text-label-sm uppercase font-semibold text-secondary">Ventana Operativa (Q1)</span>
+<p class="font-body-sm text-body-sm text-text-primary mt-0.5">
+                Las <strong class="font-semibold text-text-primary">Compras Ágiles crecen un 42%</strong> durante Enero-Marzo por ejecución anticipada de presupuestos en municipios y servicios descentralizados.
+              </p>
+</div>
+</div>
+</div>
+<!-- SVG Interactive Chart Container -->
+<div class="w-full bg-surface p-4 sm:p-6 rounded-xl overflow-hidden">
+<div class="flex items-center justify-between pb-3 text-text-secondary font-label-sm text-label-sm">
+<span>Volumen mensual (Billones CLP)</span>
+<div class="flex items-center gap-4">
+<span class="inline-flex items-center gap-1.5">
+<span class="w-3 h-3 rounded-sm bg-primary-container"></span> Monto Adjudicado
+              </span>
+
+</div>
+</div>
+<!-- Responsive SVG Vector Graphic -->
+<div class="w-full aspect-[21/9] min-h-[260px] max-h-[380px] relative">
+<svg class="w-full h-full overflow-visible" preserveaspectratio="none" viewbox="0 0 960 300">
+<!-- Y Axis Lines -->
+<line stroke="#E1E4EA" stroke-dasharray="3 3" x1="40" x2="940" y1="20" y2="20"></line>
+<text class="fill-outline text-[11px] font-mono" text-anchor="end" x="32" y="24">$1.8B</text>
+<line stroke="#E1E4EA" stroke-dasharray="3 3" x1="40" x2="940" y1="80" y2="80"></line>
+<text class="fill-outline text-[11px] font-mono" text-anchor="end" x="32" y="84">$1.4B</text>
+<line stroke="#E1E4EA" stroke-dasharray="3 3" x1="40" x2="940" y1="140" y2="140"></line>
+<text class="fill-outline text-[11px] font-mono" text-anchor="end" x="32" y="144">$1.0B</text>
+<line stroke="#E1E4EA" stroke-dasharray="3 3" x1="40" x2="940" y1="200" y2="200"></line>
+<text class="fill-outline text-[11px] font-mono" text-anchor="end" x="32" y="204">$0.6B</text>
+<line stroke="#E1E4EA" x1="40" x2="940" y1="250" y2="250"></line>
+<text class="fill-outline text-[11px] font-mono" text-anchor="end" x="32" y="254">$0.0B</text>
+<!-- Monthly Bars (12 months: Mar to Feb) -->
+<!-- Mar -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="100" opacity="0.65" rx="4" width="34" x="65" y="150"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="82" y="270">Mar</text>
+<!-- Abr -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="92" opacity="0.65" rx="4" width="34" x="138" y="158"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="155" y="270">Abr</text>
+<!-- May -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="108" opacity="0.65" rx="4" width="34" x="211" y="142"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="228" y="270">May</text>
+<!-- Jun -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="118" opacity="0.75" rx="4" width="34" x="284" y="132"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="301" y="270">Jun</text>
+<!-- Jul -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="102" opacity="0.65" rx="4" width="34" x="357" y="148"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="374" y="270">Jul</text>
+<!-- Ago -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="114" opacity="0.7" rx="4" width="34" x="430" y="136"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="447" y="270">Ago</text>
+<!-- Sep -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="128" opacity="0.8" rx="4" width="34" x="503" y="122"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="520" y="270">Sep</text>
+<!-- Oct -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="160" opacity="0.9" rx="4" width="34" x="576" y="90"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="593" y="270">Oct</text>
+<!-- Nov (Peak 1) -->
+<rect class="hover:opacity-90 transition-opacity" fill="#3E0BC2" height="206" rx="4" width="34" x="649" y="44"></rect>
+<text class="fill-primary font-bold text-[12px] font-sans" text-anchor="middle" x="666" y="270">Nov</text>
+<rect fill="#3E0BC2" height="20" rx="4" width="62" x="635" y="16"></rect>
+<text class="fill-on-primary text-[10px] font-bold font-mono" text-anchor="middle" x="666" y="30">$1.68B</text>
+<!-- Dic (Peak 2) -->
+<rect class="hover:opacity-90 transition-opacity" fill="#5636D9" height="218" rx="4" width="34" x="722" y="32"></rect>
+<text class="fill-primary font-bold text-[12px] font-sans" text-anchor="middle" x="739" y="270">Dic</text>
+<rect fill="#5636D9" height="20" rx="4" width="62" x="708" y="4"></rect>
+<text class="fill-on-primary text-[10px] font-bold font-mono" text-anchor="middle" x="739" y="18">$1.79B</text>
+<!-- Ene -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="82" opacity="0.6" rx="4" width="34" x="795" y="168"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="812" y="270">Ene</text>
+<!-- Feb -->
+<rect class="hover:opacity-100 transition-opacity" fill="#5636D9" height="74" opacity="0.55" rx="4" width="34" x="868" y="176"></rect>
+<text class="fill-text-secondary text-[12px] font-sans" text-anchor="middle" x="885" y="270">Feb</text>
+<!-- Curva manual sin datos subyacentes eliminada. --></svg>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 4. THREE COMPARATIVE PANELS (DEEP DIVE) ==================== -->
+<section class="w-full py-12 bg-app-bg">
+<div class="w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="mb-8">
+<span class="font-label-sm text-label-sm uppercase font-semibold text-primary tracking-wider">Desglose Sectorial y Competitivo</span>
+<h2 class="font-headline-lg text-headline-lg text-text-primary tracking-tight mt-1">Deep-Dive de Compradores, Categorías y Adjudicatarios</h2>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- PANEL 1: Top 5 Organismos Compradores -->
+<div class="p-6 bg-surface rounded-xl shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between gap-2 pb-4 mb-4">
+<div class="flex items-center gap-2">
+<span class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]">account_balance</span>
+</span>
+<h3 class="font-headline-sm text-headline-sm text-text-primary">Top 5 Organismos</h3>
+</div>
+<span class="font-label-sm text-label-sm text-text-secondary">Mayor Gasto Fiscal</span>
+</div>
+<div class="flex flex-col gap-4">
+<!-- Item 1: CENABAST -->
+<div class="flex flex-col gap-1.5 p-3 rounded-lg hover:bg-surface-container-low transition-colors">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-primary-fixed text-on-primary-fixed font-code-sm text-code-sm font-bold flex items-center justify-center shrink-0">1</span>
+<span class="font-label-md text-label-md font-semibold text-text-primary">CENABAST</span>
+</div>
+<span class="font-code-sm text-code-sm font-bold text-text-primary">$ 1.420.000 MM</span>
+</div>
+<div class="flex items-center justify-between text-text-secondary font-body-sm text-body-sm">
+<span>Central de Abastecimiento</span>
+<span>12.430 OCs</span>
+</div>
+<div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden mt-1">
+<div class="bg-primary-container h-full rounded-full" style="width: 100%;"></div>
+</div>
+</div>
+<!-- Item 2: MOP -->
+<div class="flex flex-col gap-1.5 p-3 rounded-lg hover:bg-surface-container-low transition-colors">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-container text-text-secondary font-code-sm text-code-sm font-bold flex items-center justify-center shrink-0">2</span>
+<span class="font-label-md text-label-md font-semibold text-text-primary">Ministerio de Obras Públicas</span>
+</div>
+<span class="font-code-sm text-code-sm font-bold text-text-primary">$ 1.180.000 MM</span>
+</div>
+<div class="flex items-center justify-between text-text-secondary font-body-sm text-body-sm">
+<span>Vialidad, Arquitectura &amp; DOH</span>
+<span>3.820 OCs</span>
+</div>
+<div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden mt-1">
+<div class="bg-primary-container h-full rounded-full" style="width: 83%;"></div>
+</div>
+</div>
+<!-- Item 3: JUNAEB -->
+<div class="flex flex-col gap-1.5 p-3 rounded-lg hover:bg-surface-container-low transition-colors">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-container text-text-secondary font-code-sm text-code-sm font-bold flex items-center justify-center shrink-0">3</span>
+<span class="font-label-md text-label-md font-semibold text-text-primary">JUNAEB</span>
+</div>
+<span class="font-code-sm text-code-sm font-bold text-text-primary">$ 890.000 MM</span>
+</div>
+<div class="flex items-center justify-between text-text-secondary font-body-sm text-body-sm">
+<span>Alimentación Escolar &amp; Becas</span>
+<span>1.450 OCs</span>
+</div>
+<div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden mt-1">
+<div class="bg-primary-container h-full rounded-full" style="width: 62%;"></div>
+</div>
+</div>
+<!-- Item 4: SS Metropolitano Sur Oriente -->
+<div class="flex flex-col gap-1.5 p-3 rounded-lg hover:bg-surface-container-low transition-colors">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-container text-text-secondary font-code-sm text-code-sm font-bold flex items-center justify-center shrink-0">4</span>
+<span class="font-label-md text-label-md font-semibold text-text-primary">SS Metropolitano Sur Oriente</span>
+</div>
+<span class="font-code-sm text-code-sm font-bold text-text-primary">$ 340.000 MM</span>
+</div>
+<div class="flex items-center justify-between text-text-secondary font-body-sm text-body-sm">
+<span>Complejo Sótero del Río</span>
+<span>8.920 OCs</span>
+</div>
+<div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden mt-1">
+<div class="bg-primary-container h-full rounded-full" style="width: 24%;"></div>
+</div>
+</div>
+<!-- Item 5: Muni Las Condes -->
+<div class="flex flex-col gap-1.5 p-3 rounded-lg hover:bg-surface-container-low transition-colors">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-container text-text-secondary font-code-sm text-code-sm font-bold flex items-center justify-center shrink-0">5</span>
+<span class="font-label-md text-label-md font-semibold text-text-primary">Municipalidad de Las Condes</span>
+</div>
+<span class="font-code-sm text-code-sm font-bold text-text-primary">$ 210.000 MM</span>
+</div>
+<div class="flex items-center justify-between text-text-secondary font-body-sm text-body-sm">
+<span>Servicios Comunales &amp; Seguridad</span>
+<span>6.110 OCs</span>
+</div>
+<div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden mt-1">
+<div class="bg-primary-container h-full rounded-full" style="width: 15%;"></div>
+</div>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-2">
+<a class="inline-flex items-center justify-center gap-1.5 w-full h-10 rounded-lg bg-surface-container-low hover:bg-surface-container font-label-md text-label-md text-primary font-semibold transition-colors" href="#">
+<span>Explorar los 1.842 organismos compradores</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</a>
+</div>
+</div>
+<!-- PANEL 2: Rubros / Categorías ONU -->
+<div class="p-6 bg-surface rounded-xl shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between gap-2 pb-4 mb-4">
+<div class="flex items-center gap-2">
+<span class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[18px]">pie_chart</span>
+</span>
+<h3 class="font-headline-sm text-headline-sm text-text-primary">Distribución por Rubro</h3>
+</div>
+<span class="font-label-sm text-label-sm text-text-secondary">Codificación ONU (UNSPSC)</span>
+</div>
+<!-- Graphic Donut Summary -->
+<div class="flex items-center justify-center py-2">
+<div class="relative w-44 h-44">
+<svg class="w-full h-full -rotate-90" viewbox="0 0 100 100">
+<!-- Salud 28% -->
+<circle cx="50" cy="50" fill="transparent" r="38" stroke="#5636D9" stroke-dasharray="67.0 238.7" stroke-dashoffset="0" stroke-width="14"></circle>
+<!-- Obras 22% -->
+<circle cx="50" cy="50" fill="transparent" r="38" stroke="#005AC2" stroke-dasharray="52.6 238.7" stroke-dashoffset="-67.0" stroke-width="14"></circle>
+<!-- IT 18% -->
+<circle cx="50" cy="50" fill="transparent" r="38" stroke="#16845B" stroke-dasharray="43.0 238.7" stroke-dashoffset="-119.6" stroke-width="14"></circle>
+<!-- Alimentos 14% -->
+<circle cx="50" cy="50" fill="transparent" r="38" stroke="#A85B08" stroke-dasharray="33.4 238.7" stroke-dashoffset="-162.6" stroke-width="14"></circle>
+<!-- Aseo/Seg 11% -->
+<circle cx="50" cy="50" fill="transparent" r="38" stroke="#702B00" stroke-dasharray="26.2 238.7" stroke-dashoffset="-196.0" stroke-width="14"></circle>
+<!-- Otros 7% -->
+<circle cx="50" cy="50" fill="transparent" r="38" stroke="#C9C4D8" stroke-dasharray="16.7 238.7" stroke-dashoffset="-222.2" stroke-width="14"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+<span class="font-label-sm text-label-sm uppercase text-text-secondary font-medium">Mayor Gasto</span>
+<span class="font-headline-sm text-headline-sm font-bold text-text-primary">Salud 28%</span>
+</div>
+</div>
+</div>
+<!-- Category Legend Breakdown -->
+<div class="flex flex-col gap-2.5 mt-3">
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-primary-container"></span>
+<span class="text-text-primary">Servicios Médicos e Insumos</span>
+</span>
+<span class="font-semibold text-text-primary">28% <span class="font-normal text-text-secondary">($4.15B)</span></span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-secondary"></span>
+<span class="text-text-primary">Obras Civiles e Ingeniería</span>
+</span>
+<span class="font-semibold text-text-primary">22% <span class="font-normal text-text-secondary">($3.26B)</span></span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-success-match"></span>
+<span class="text-text-primary">Tecnología, Software &amp; IT</span>
+</span>
+<span class="font-semibold text-text-primary">18% <span class="font-normal text-text-secondary">($2.66B)</span></span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-warning"></span>
+<span class="text-text-primary">Alimentos, Raciones &amp; Catering</span>
+</span>
+<span class="font-semibold text-text-primary">14% <span class="font-normal text-text-secondary">($2.07B)</span></span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-tertiary"></span>
+<span class="text-text-primary">Aseo, Guardias &amp; Mantención</span>
+</span>
+<span class="font-semibold text-text-primary">11% <span class="font-normal text-text-secondary">($1.63B)</span></span>
+</div>
+</div>
+</div>
+<div class="p-3 mt-4 rounded-lg bg-surface-container-low flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-text-secondary">Dispersión de precios media:</span>
+<span class="font-code-sm text-code-sm font-semibold text-success-match">±14.2% margen de ahorro</span>
+</div>
+</div>
+<!-- PANEL 3: Radar de Competencia & Oferentes Líderes -->
+<div class="p-6 bg-surface rounded-xl shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between gap-2 pb-4 mb-4">
+<div class="flex items-center gap-2">
+<span class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">query_stats</span>
+</span>
+<h3 class="font-headline-sm text-headline-sm text-text-primary">Radar de Oferentes</h3>
+</div>
+<span class="font-label-sm text-label-sm text-text-secondary">Segmentación</span>
+</div>
+<!-- PyME vs Gran Empresa Split -->
+<div class="p-3.5 rounded-lg bg-surface-container-low mb-4">
+<div class="flex justify-between items-center mb-1.5">
+<span class="font-label-sm text-label-sm font-semibold text-text-primary">Participación en Monto Transado</span>
+<span class="font-code-sm text-code-sm text-primary font-bold">56% PyME</span>
+</div>
+<div class="flex h-3 rounded-full overflow-hidden bg-surface-container">
+<div class="bg-primary-container h-full" style="width: 56%;" title="56% Empresas PyME"></div>
+<div class="bg-secondary-fixed-dim h-full" style="width: 44%;" title="44% Grandes Corporaciones"></div>
+</div>
+<div class="flex justify-between text-code-sm font-code-sm text-text-secondary mt-1.5">
+<span>PYMEs: $8.30 Billones CLP</span>
+<span>Grandes: $6.52 Billones CLP</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm uppercase font-semibold text-text-secondary tracking-wider block mb-2">
+              Proveedores con Mayor Tasa de Éxito
+            </span>
+<!-- Ranking table -->
+<div class="flex flex-col gap-2.5">
+<div class="flex items-center justify-between p-2 rounded hover:bg-surface-container-low transition-colors">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md font-semibold text-text-primary">Laboratorios Chile S.A.</span>
+<span class="font-code-sm text-code-sm text-text-secondary">Salud &amp; Farmacia</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="inline-flex items-center gap-1 font-code-sm text-code-sm font-bold text-success-match">
+<span class="material-symbols-outlined text-[14px]">check_circle</span> 68.4% Win Rate
+                  </span>
+<span class="font-code-sm text-code-sm text-text-secondary">542 Adjudicaciones</span>
+</div>
+</div>
+<div class="flex items-center justify-between p-2 rounded hover:bg-surface-container-low transition-colors">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md font-semibold text-text-primary">Entel PCS Telecomunicaciones</span>
+<span class="font-code-sm text-code-sm text-text-secondary">Tecnología &amp; Redes</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="inline-flex items-center gap-1 font-code-sm text-code-sm font-bold text-success-match">
+<span class="material-symbols-outlined text-[14px]">check_circle</span> 62.1% Win Rate
+                  </span>
+<span class="font-code-sm text-code-sm text-text-secondary">318 Adjudicaciones</span>
+</div>
+</div>
+<div class="flex items-center justify-between p-2 rounded hover:bg-surface-container-low transition-colors">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md font-semibold text-text-primary">Sodexo Chile SpA</span>
+<span class="font-code-sm text-code-sm text-text-secondary">Alimentos &amp; Facilities</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="inline-flex items-center gap-1 font-code-sm text-code-sm font-bold text-success-match">
+<span class="material-symbols-outlined text-[14px]">check_circle</span> 58.7% Win Rate
+                  </span>
+<span class="font-code-sm text-code-sm text-text-secondary">194 Adjudicaciones</span>
+</div>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-2">
+<a class="inline-flex items-center justify-center gap-1.5 w-full h-10 rounded-lg bg-surface-container-low hover:bg-surface-container font-label-md text-label-md text-primary font-semibold transition-colors" href="#">
+<span>Auditar a tus competidores por RUT</span>
+<span class="material-symbols-outlined text-[16px]">search</span>
+</a>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 5. MODALITY AUDIT: CONVENIO MARCO & COMPRA ÁGIL ==================== -->
+<section class="w-full py-12 bg-surface">
+<div class="w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+<div>
+<span class="font-label-sm text-label-sm uppercase font-semibold text-primary tracking-wider">Mecanismos de Adquisición</span>
+<h2 class="font-headline-lg text-headline-lg text-text-primary tracking-tight mt-1">Comparativa de Modalidades: Plazos y Eficiencia</h2>
+</div>
+<p class="font-body-sm text-body-sm text-text-secondary max-w-md">
+          Conocer la velocidad de ciclo de cada modalidad te permite planificar tu flujo de caja operativo y postular a las compras más ágiles del Estado.
+        </p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+<!-- Modalidad 1: Compra Ágil -->
+<div class="p-5 rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between">
+<span class="px-2.5 py-1 rounded-full bg-success-match/10 text-success-match font-label-sm text-label-sm font-semibold">
+                Ultra Rápida
+              </span>
+<span class="font-code-sm text-code-sm text-text-secondary">&lt; 100 UTM</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-3">Compra Ágil</h3>
+<p class="font-body-sm text-body-sm text-text-secondary mt-1">
+              Adquisiciones directas simplificadas para micro y pequeñas empresas.
+            </p>
+<div class="mt-4 pt-3 flex flex-col gap-2">
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tiempo de Adjudicación:</span>
+<span class="font-bold text-success-match font-code-sm text-code-sm">48 a 72 Horas</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tasa de Deserción:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">8.2%</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Garantías Requeridas:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">0% (Sin boleta)</span>
+</div>
+</div>
+</div>
+<div class="mt-4 pt-3">
+<span class="font-code-sm text-code-sm text-text-secondary">Volumen: 780.000 OCs al año</span>
+</div>
+</div>
+<!-- Modalidad 2: Convenio Marco -->
+<div class="p-5 rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between">
+<span class="px-2.5 py-1 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-semibold">
+                Catálogo Express
+              </span>
+<span class="font-code-sm text-code-sm text-text-secondary">Catálogo Público</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-3">Convenio Marco</h3>
+<p class="font-body-sm text-body-sm text-text-secondary mt-1">
+              Tienda digital de proveedores adjudicados en licitación previa de ChileCompra.
+            </p>
+<div class="mt-4 pt-3 flex flex-col gap-2">
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tiempo de Adjudicación:</span>
+<span class="font-bold text-primary-container font-code-sm text-code-sm">5 a 7 Días</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tasa de Deserción:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">2.1%</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Garantías Requeridas:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">Fiel Cumplimiento</span>
+</div>
+</div>
+</div>
+<div class="mt-4 pt-3">
+<span class="font-code-sm text-code-sm text-text-secondary">Volumen: $2.4 Billones CLP</span>
+</div>
+</div>
+<!-- Modalidad 3: Licitación Pública (LP/LR) -->
+<div class="p-5 rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between">
+<span class="px-2.5 py-1 rounded-full bg-surface-container text-text-secondary font-label-sm text-label-sm font-semibold">
+                Proceso Abierto
+              </span>
+<span class="font-code-sm text-code-sm text-text-secondary">&gt; 1.000 UTM</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-3">Licitación Pública (LP)</h3>
+<p class="font-body-sm text-body-sm text-text-secondary mt-1">
+              Bases administrativas y técnicas con comisión evaluadora y puntajes ponderados.
+            </p>
+<div class="mt-4 pt-3 flex flex-col gap-2">
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tiempo de Adjudicación:</span>
+<span class="font-bold text-text-primary font-code-sm text-code-sm">35 Días corridos</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tasa de Deserción:</span>
+<span class="font-semibold text-warning font-code-sm text-code-sm">21.8% (Alta oportunidad)</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Garantías Requeridas:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">Seriedad + Cumplimiento</span>
+</div>
+</div>
+</div>
+<div class="mt-4 pt-3">
+<span class="font-code-sm text-code-sm text-text-secondary">Volumen: $8.9 Billones CLP</span>
+</div>
+</div>
+<!-- Modalidad 4: Trato Directo Excepcional -->
+<div class="p-5 rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between">
+<span class="px-2.5 py-1 rounded-full bg-error-container text-error font-label-sm text-label-sm font-semibold">
+                Excepcional
+              </span>
+<span class="font-code-sm text-code-sm text-text-secondary">Fundamentado</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-3">Trato Directo</h3>
+<p class="font-body-sm text-body-sm text-text-secondary mt-1">
+              Contratación con proveedor único o urgencia calificada según Art. 8 Ley 19.886.
+            </p>
+<div class="mt-4 pt-3 flex flex-col gap-2">
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Tiempo de Adjudicación:</span>
+<span class="font-bold text-text-primary font-code-sm text-code-sm">12 a 18 Días</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Fiscalización CGR:</span>
+<span class="font-semibold text-error-danger font-code-sm text-code-sm">Toma de Razón &gt; 5.000 UTM</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-text-secondary">Participación total:</span>
+<span class="font-semibold text-text-primary font-code-sm text-code-sm">7.4% del presupuesto</span>
+</div>
+</div>
+</div>
+<div class="mt-4 pt-3">
+<span class="font-code-sm text-code-sm text-text-secondary">Monitoreo de causales con IA</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 6. BUSINESS USE CASES FOR COMMERCIAL DIRECTORS ==================== -->
+<section class="w-full py-16 bg-app-bg">
+<div class="w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="max-w-3xl mb-12">
+<span class="font-label-sm text-label-sm uppercase font-semibold text-primary tracking-wider">Estrategia Comercial Respaldada por Datos</span>
+<h2 class="font-headline-lg text-headline-lg text-text-primary tracking-tight mt-1">
+          ¿Cómo utilizan los directores comerciales la Inteligencia de Mercado de Leasy?
+        </h2>
+<p class="font-body-lg text-body-lg text-text-secondary mt-2">
+          Dejar de ofertar a ciegas es la diferencia entre un ratio de adjudicación del 8% y uno del 45%. Leasy transforma millones de líneas de texto en decisiones tácticas precisas.
+        </p>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- Use Case 1 -->
+<div class="p-6 md:p-8 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div>
+<div class="w-12 h-12 rounded-xl bg-primary-fixed flex items-center justify-center text-on-primary-fixed mb-5">
+<span class="material-symbols-outlined text-[24px]">calculate</span>
+</div>
+<span class="font-code-sm text-code-sm text-primary font-bold uppercase tracking-wider">Caso de Uso 01</span>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-1 mb-3">
+              Monitoreo de Precios Históricos y Factor Polinómico
+            </h3>
+<p class="font-body-md text-body-md text-text-secondary leading-relaxed">
+              Descubre con exactitud matemática a qué precio unitario ofertó y ganó tu competidor directo en los últimos 24 meses. Analiza fórmulas de reajuste por IPC o mano de obra para calcular tu oferta más competitiva sin recortar margen operacional.
+            </p>
+<div class="mt-6 p-4 rounded-lg bg-surface-container-low flex flex-col gap-2">
+<span class="font-label-sm text-label-sm font-semibold text-text-primary">Impacto verificado:</span>
+<div class="flex items-center gap-2 text-success-match font-label-md text-label-md font-semibold">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+<span>+18.5% de margen conservado al licitar</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4">
+<span class="font-code-sm text-code-sm text-text-secondary">Incluye histórico de actas de apertura económica</span>
+</div>
+</div>
+<!-- Use Case 2 -->
+<div class="p-6 md:p-8 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div>
+<div class="w-12 h-12 rounded-xl bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed-variant mb-5">
+<span class="material-symbols-outlined text-[24px]">radar</span>
+</div>
+<span class="font-code-sm text-code-sm text-secondary font-bold uppercase tracking-wider">Caso de Uso 02</span>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-1 mb-3">
+              Detección de Licitaciones Desiertas y Re-licitaciones
+            </h3>
+<p class="font-body-md text-body-md text-text-secondary leading-relaxed">
+              El 21.8% de las licitaciones quedan desiertas por falta de oferentes o errores formales subsanables. Leasy te alerta en el instante en que un organismo prepara la segunda ronda para postular prácticamente sin competencia con probabilidad de ganar superior al 90%.
+            </p>
+<div class="mt-6 p-4 rounded-lg bg-surface-container-low flex flex-col gap-2">
+<span class="font-label-sm text-label-sm font-semibold text-text-primary">Impacto verificado:</span>
+<div class="flex items-center gap-2 text-success-match font-label-md text-label-md font-semibold">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+<span>91.2% probabilidad de adjudicación en 2ª vuelta</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4">
+<span class="font-code-sm text-code-sm text-text-secondary">Alertas automáticas vía WhatsApp &amp; Email</span>
+</div>
+</div>
+<!-- Use Case 3 -->
+<div class="p-6 md:p-8 rounded-xl bg-surface shadow-sm flex flex-col justify-between">
+<div>
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-text-primary mb-5">
+<span class="material-symbols-outlined text-[24px]">timelapse</span>
+</div>
+<span class="font-code-sm text-code-sm text-text-primary font-bold uppercase tracking-wider">Caso de Uso 03</span>
+<h3 class="font-headline-sm text-headline-sm text-text-primary mt-1 mb-3">
+              Anticipación de Compras y Calendario Presupuestario
+            </h3>
+<p class="font-body-md text-body-md text-text-secondary leading-relaxed">
+              Conoce con 6 meses de anticipación cuándo expiran los contratos plurianuales vigentes de cualquier hospital, ministerio o municipio de Chile. Planifica tus visitas comerciales y muestras técnicas antes de que se redacten las bases técnicas.
+            </p>
+<div class="mt-6 p-4 rounded-lg bg-surface-container-low flex flex-col gap-2">
+<span class="font-label-sm text-label-sm font-semibold text-text-primary">Impacto verificado:</span>
+<div class="flex items-center gap-2 text-success-match font-label-md text-label-md font-semibold">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+<span>Hasta 180 días de ventaja sobre la competencia</span>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4">
+<span class="font-code-sm text-code-sm text-text-secondary">Matriz de vencimientos por ID de licitación</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 7. CONVERSION BANNER (NOCTURNO / HIGH CONTRAST) ==================== -->
+<section class="w-full py-16 bg-inverse-surface text-inverse-on-surface relative overflow-hidden">
+<!-- Decorative background glow -->
+<div class="absolute -top-32 -right-32 w-96 h-96 bg-primary-container/30 rounded-full blur-3xl pointer-events-none"></div>
+<div class="relative w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="max-w-3xl flex flex-col items-start gap-6">
+<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[16px]">insights</span>
+          Acceso Ilimitado a Datos Oficiales de ChileCompra
+        </div>
+<h2 class="font-headline-xl text-headline-xl tracking-tight leading-tight text-white">
+          Accede a la base de inteligencia de compras públicas más completa de Chile
+        </h2>
+<p class="font-body-lg text-body-lg text-outline-variant leading-relaxed">
+          Prueba Leasy gratis durante 30 días. Genera reportes ilimitados de competidores, matrices de precios históricos adjudicados y calendario de compras de los 1.842 organismos del Estado.
+        </p>
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto mt-2">
+<a class="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-surface hover:bg-surface-bright text-text-primary font-label-md text-label-md font-bold transition-all shadow-md active:scale-[0.98]" data-path="planes-y-precios" href="#">
+<span>Comenzar prueba gratis de 30 días</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</a>
+<a class="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-transparent hover:bg-surface/10 text-inverse-on-surface font-label-md text-label-md font-semibold transition-colors" data-path="recursos" href="#">
+<span class="material-symbols-outlined text-[18px]">calendar_today</span>
+<span>Solicitar una demo para tu empresa</span>
+</a>
+</div>
+<div class="flex flex-wrap items-center gap-6 pt-4 text-code-sm font-code-sm text-outline-variant">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-success-match">check</span> Sin tarjeta de crédito
+          </span>
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-success-match">check</span> Activación en 30 segundos
+          </span>
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-success-match">check</span> Cobertura de las 16 Regiones de Chile
+          </span>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== 8. LEGAL TRANSPARENCY & DATA ACCURACY ==================== -->
+<section class="w-full py-8 bg-surface-container-low">
+<div class="w-full max-w-7xl mx-auto px-margin md:px-margin-desktop">
+<div class="flex items-start gap-3 p-4 rounded-lg bg-surface shadow-sm">
+<span class="material-symbols-outlined text-[20px] text-primary-container shrink-0 mt-0.5">policy</span>
+<div class="flex flex-col gap-1">
+<span class="font-label-sm text-label-sm uppercase font-semibold text-text-primary tracking-wide">
+            Nota de Veracidad, Procedencia y Transparencia Pública
+          </span>
+<p class="font-body-sm text-body-sm text-text-secondary leading-relaxed">
+            Los datos analíticos, volumetrías y estimaciones exhibidos en este observatorio son procesados en base a los registros públicos abiertos de la <strong class="font-medium text-text-primary">Dirección de Compras y Contratación Pública (Ley 19.886 y Ley 20.285 de Transparencia del Estado de Chile)</strong>. Leasy procesa, clasifica, normaliza y modela algorítmicamente estos datos para la entrega de analítica e inteligencia comercial independiente.
+          </p>
+</div>
+</div>
+</div>
+</section>
+</div></main><footer class="w-full bg-surface border-t border-border-subtle mt-auto"><div class="w-full px-gutter-desktop py-space-xl"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-space-xl pb-space-xl border-b border-border-subtle"><div class="lg:col-span-1 flex flex-col gap-space-sm"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary"><span class="material-symbols-outlined text-[18px]">insights</span></div><span class="font-headline-sm text-headline-sm text-text-primary tracking-tight">Leasy</span></div><p class="font-body-sm text-body-sm text-text-secondary mt-1">Plataforma líder en Chile de analítica predictiva de licitaciones y compras públicas estatales con IA aplicada.</p><div class="flex flex-wrap gap-2 mt-space-sm"><span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low border border-border-subtle font-label-sm text-label-sm text-text-secondary"><span class="material-symbols-outlined text-[14px] text-success-match">lock</span> TLS 1.3</span><span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low border border-border-subtle font-label-sm text-label-sm text-text-secondary"><span class="material-symbols-outlined text-[14px] text-secondary">database</span> Ley 19.886</span><span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low border border-border-subtle font-label-sm text-label-sm text-text-secondary"><span class="material-symbols-outlined text-[14px] text-success-match">verified</span> 99.9% Uptime</span></div></div><div class="flex flex-col gap-space-sm"><h4 class="font-label-sm text-label-sm uppercase font-semibold text-text-primary tracking-wider">Producto</h4><ul class="flex flex-col gap-2 font-body-sm text-body-sm text-text-secondary"><li><a class="hover:text-primary transition-colors" data-path="explorador" href="#">Motor de Búsqueda</a></li><li><a class="hover:text-primary transition-colors" data-path="inteligencia-de-mercado" href="#">Predictor de Adjudicación</a></li><li><a class="hover:text-primary transition-colors" data-path="producto" href="#">Alertas en Tiempo Real</a></li><li><a class="hover:text-primary transition-colors" data-path="inteligencia-de-mercado" href="#">Monitoreo de Competencia</a></li><li><a class="hover:text-primary transition-colors" data-path="producto" href="#">Integración API</a></li></ul></div><div class="flex flex-col gap-space-sm"><h4 class="font-label-sm text-label-sm uppercase font-semibold text-text-primary tracking-wider">Recursos</h4><ul class="flex flex-col gap-2 font-body-sm text-body-sm text-text-secondary"><li><a class="hover:text-primary transition-colors" data-path="recursos" href="#">Reportes de Mercado</a></li><li><a class="hover:text-primary transition-colors" data-path="recursos" href="#">Guías de Licitación</a></li><li><a class="hover:text-primary transition-colors" data-path="recursos" href="#">Calculadora de Garantías</a></li><li><a class="hover:text-primary transition-colors" data-path="preguntas-frecuentes" href="#">Centro de Ayuda y FAQ</a></li></ul></div><div class="flex flex-col gap-space-sm"><h4 class="font-label-sm text-label-sm uppercase font-semibold text-text-primary tracking-wider">Legal y Empresa</h4><ul class="flex flex-col gap-2 font-body-sm text-body-sm text-text-secondary"><li><a class="hover:text-primary transition-colors" data-path="producto" href="#">Sobre Leasy</a></li><li><a class="hover:text-primary transition-colors" data-path="planes-y-precios" href="#">Planes Corporativos</a></li><li><a class="hover:text-primary transition-colors" data-path="recursos" href="#">Seguridad y Datos</a></li><li><a class="hover:text-primary transition-colors" data-path="recursos" href="#">Términos y Privacidad</a></li></ul></div><div class="flex flex-col gap-space-sm"><h4 class="font-label-sm text-label-sm uppercase font-semibold text-text-primary tracking-wider">Contacto &amp; Sede</h4><div class="flex flex-col gap-2 font-body-sm text-body-sm text-text-secondary"><p class="flex items-start gap-1.5"><span class="material-symbols-outlined text-[16px] text-text-secondary mt-0.5">location_on</span> Las Condes, Santiago de Chile</p><p class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-text-secondary">mail</span> contacto@leasy.cl</p><p class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-text-secondary">support_agent</span> Soporte L-V: 08:30 - 18:30 CLT</p></div></div></div><div class="py-space-md my-space-md px-space-md rounded-lg bg-surface-container-low border border-border-subtle flex items-start gap-space-sm"><span class="material-symbols-outlined text-text-secondary text-[20px] shrink-0 mt-0.5">info</span><p class="font-body-sm text-body-sm text-text-secondary"><strong class="font-semibold text-text-primary">Aviso de Transparencia:</strong> Leasy es una plataforma tecnológica de analítica independiente y no forma parte, ni representa, ni posee afiliación directa con ChileCompra ni con la Dirección de Compras y Contratación Pública del Gobierno de Chile.</p></div><div class="flex flex-col md:flex-row items-center justify-between gap-space-sm pt-space-sm text-text-secondary font-body-sm text-body-sm"><p>© 2026 Leasy SpA. Todos los derechos reservados.</p><p class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-success-match"></span> Infraestructura Cloud Segura · Sincronización API Mercado Público</p></div></div></footer></body></html>

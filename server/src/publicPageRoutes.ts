@@ -9,7 +9,8 @@ export function publicPageIndex(frontendDirectory: string, pathname: string): st
   if (!segments.length || segments.some(segment => segment === '.' || segment === '..' || segment.includes('\\'))) return null;
 
   const root = resolve(frontendDirectory);
-  const candidate = resolve(root, ...segments, 'index.html');
+  const publicSegments = segments.join('/') === 'faq' ? ['ayuda'] : segments;
+  const candidate = resolve(root, ...publicSegments, 'index.html');
   if (!candidate.startsWith(`${root}${sep}`)) return null;
   return existsSync(candidate) ? candidate : null;
 }
