@@ -2198,7 +2198,7 @@ function App() {
                   </div>
                 </div>
               ) : (
-                <div className="search-results-cards">
+                <div className="search-results-cards search-results-cards-board">
                   {searchResults.items.map((item: any) => (
                     <article key={item.codigo_externo} className="search-result-card">
                       <div className="search-result-card-heading">
