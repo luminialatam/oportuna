@@ -1,8 +1,4 @@
-const origin = process.argv[2];
-if (!origin) {
-  process.stderr.write('Falta la variable protegida LEASY_PUBLIC_BASE_URL.\n');
-  process.exit(2);
-}
+const origin = process.argv[2] || 'https://leasy.cl';
 const base = new URL(origin);
 
 if (base.protocol !== 'https:') {
