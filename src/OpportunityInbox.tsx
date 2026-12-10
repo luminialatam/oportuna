@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
 import { matchesOpportunitySearch } from './opportunitySearch.js';
+import { OPPORTUNITY_FEED_FILTERS, opportunityAmountLabel, opportunityPrimaryFacts } from './opportunityPresentation';
 
 type Filter = 'recommended' | 'unread' | 'discarded';
 type Item = {
@@ -10,6 +11,7 @@ type Item = {
   fecha_cierre: string | null;
   organismo: string | null;
   monto_estimado: number | string | null;
+  monto_estado?: 'published' | 'not_public' | 'source_missing' | 'unverified' | string;
   moneda: string | null;
   region?: string | null;
   score?: number | null;
@@ -33,27 +35,12 @@ type Item = {
 };
 type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; items: Item[] };
 type Counts = Record<Filter, number | null>;
-const filters: { id: Filter; label: string }[] = [
-  { id: 'recommended', label: 'Recomendadas' },
-  { id: 'unread', label: 'No leídas' },
-  { id: 'discarded', label: 'Descartadas' },
-];
 
 const chileDate = (value: string | null) => {
   if (!value) return 'Cierre no informado';
   const dateOnly = /^(\d{4}-\d{2}-\d{2})$/.exec(value);
   const parsed = new Date(dateOnly ? `${dateOnly[1]}T12:00:00Z` : value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
   return Number.isNaN(parsed.getTime()) ? 'Cierre no informado' : new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', day: '2-digit', month: 'short', year: 'numeric' }).format(parsed);
-};
-const money = (value: Item['monto_estimado'], currency: string | null) => {
-  if (value == null || value === '') return 'Monto no informado';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Monto no informado';
-  const isoCurrency = currency?.trim().toUpperCase();
-  if (!isoCurrency || !/^[A-Z]{3}$/.test(isoCurrency)) {
-    return `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 }).format(amount)} (moneda no informada)`;
-  }
-  return new Intl.NumberFormat('es-CL', { style: 'currency', currency: isoCurrency, maximumFractionDigits: 0 }).format(amount);
 };
 const matchLevelName: Record<string, string> = { high: 'Alta', medium: 'Media', exploratory: 'Exploratoria' };
 const matchKindName: Record<string, string> = { exact_phrase: 'Frase exacta', catalog_context: 'Catálogo y contexto', term_match: 'Términos del catálogo', exploratory: 'Coincidencia exploratoria' };
@@ -289,6 +276,11 @@ export function OpportunityInbox({
 
   const levelFor = (item: Item) => matchLevelName[item.level ?? ''] ?? 'Coincidencia no informada';
 
+  const loadingSkeleton = <div role="status" aria-live="polite" aria-label="Cargando oportunidades" className={`opportunity-skeletons ${view === 'list' ? 'is-list' : 'is-board'}`}>
+    <span className="sr-only">Cargando licitaciones</span>
+    {Array.from({ length: 5 }, (_, index) => view === 'list' ? <div className="opportunity-skeleton-row" key={index} aria-hidden="true"><i/><span><b/><b/><b/></span><em/><em/></div> : <div className="opportunity-skeleton-card" key={index} aria-hidden="true"><b/><i/><i/><span/><span/><em/></div>)}
+  </div>;
+
   return <section className="opportunity-inbox" aria-labelledby="opportunities-title">
     <header className="opportunity-page-header">
       <div className="opportunity-heading-copy">
@@ -305,7 +297,7 @@ export function OpportunityInbox({
     </header>
 
     {!indexedMode && <div className="opportunity-filter-tabs" role="group" aria-label="Filtrar oportunidades">
-      {filters.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
+      {OPPORTUNITY_FEED_FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
         <span>{option.label}</span><span className="opportunity-tab-count" aria-label={counts[option.id] == null ? 'Conteo aún no cargado' : `${counts[option.id]} oportunidades`}>{counts[option.id] == null ? '—' : counts[option.id]}</span>
       </button>)}
     </div>}
@@ -318,7 +310,7 @@ export function OpportunityInbox({
       </div>
     </div>
 
-    {(indexedMode ? indexedLoading : loading) ? <div role="status" aria-live="polite" className="opportunity-state opportunity-state-loading"><LoaderCircle className="spin" size={22} /> {indexedMode ? 'Buscando en licitaciones vigentes y partidas indexadas…' : 'Cargando oportunidades…'}</div>
+    {(indexedMode ? indexedLoading : loading) ? loadingSkeleton
       : (indexedMode ? indexedError : error) ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>{indexedMode ? 'No pudimos buscar en el índice' : 'No pudimos cargar las oportunidades'}</b><span>{indexedMode ? indexedError : error}</span><button type="button" onClick={() => indexedMode ? setQuery(current => `${current} `) : void load()}>Reintentar</button></div>
       : !indexedMode && !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Leasy podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
       : !indexedMode && items.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Circle size={24} /></span><b>{filter === 'unread' ? 'No tienes oportunidades sin leer' : filter === 'discarded' ? 'No hay oportunidades descartadas' : 'No hay recomendaciones disponibles'}</b><span>{filter === 'recommended' ? 'No encontramos coincidencias para el catálogo y las preferencias de tu empresa en este momento.' : 'Cuando cambie este estado, las oportunidades aparecerán aquí.'}</span></div>
@@ -341,6 +333,7 @@ export function OpportunityInbox({
             const isNew = isUnread && isRecentlyRecommended(item.firstRecommendedAt);
             const reasons = Array.isArray(item.matchReasons) ? item.matchReasons : [];
             const selected = selectedCodes.includes(item.codigo_externo);
+            const primaryFacts = opportunityPrimaryFacts(item);
             return <article key={item.codigo_externo} className="opportunity-card">
               <header className="opportunity-card-header">
                 <div className="opportunity-card-topline">
@@ -352,23 +345,17 @@ export function OpportunityInbox({
                 </div>
                 <h2>{item.nombre || 'Nombre no informado'}</h2>
                 <p className="opportunity-card-code">{item.codigo_externo || 'Código no informado'}</p>
+                <p className="opportunity-card-buyer">{primaryFacts.buyer}</p>
               </header>
 
               <dl className="opportunity-facts">
-                <div><dt>Organismo</dt><dd>{item.organismo || 'Organismo no informado'}</dd></div>
-                <div><dt>Cierre</dt><dd>{chileDate(item.fecha_cierre)}</dd></div>
-                <div><dt>Monto estimado</dt><dd>{money(item.monto_estimado, item.moneda)}</dd></div>
-                <div><dt>Región</dt><dd>{item.region || 'No informada'}</dd></div>
+                {primaryFacts.close && <div><dt>Cierre</dt><dd>{chileDate(primaryFacts.close)}</dd></div>}
+                {primaryFacts.amount && <div><dt>Monto estimado</dt><dd>{primaryFacts.amount}</dd></div>}
               </dl>
 
               {filter !== 'discarded' && <section className="opportunity-reason">
-                <div className="opportunity-card-section-label">Motivo principal</div>
-                <p>{reasons[0] || 'El backend no informó un motivo detallado para esta coincidencia.'}</p>
-                {item.evidence?.[0] ? <small><b>{item.evidence[0].source}:</b> “{item.evidence[0].text}”</small> : null}
-                {reasons.length > 1 && <details className="opportunity-more-reasons">
-                  <summary>Ver {reasons.length - 1} señales adicionales</summary>
-                  <ul>{reasons.slice(1, 4).map((reason, index) => <li key={item.codigo_externo + '-reason-' + index}>{reason}</li>)}</ul>
-                </details>}
+                <div className="opportunity-card-section-label">Relevancia y evidencia</div>
+                <p>{item.evidence?.[0] ? <><b>{item.evidence[0].source}:</b> “{item.evidence[0].text}”</> : reasons[0] || item.explanation || 'La evidencia de coincidencia no está disponible.'}</p>
               </section>}
 
               {filter !== 'discarded' && <details className="opportunity-card-analysis">
@@ -382,13 +369,10 @@ export function OpportunityInbox({
                   {item.preferredRegion ? <p><b>Región preferida:</b> {item.preferredRegion} <span>(contexto, no suma puntaje)</span></p> : null}
                   {item.evidence?.length ? <ul className="opportunity-evidence" aria-label="Evidencia textual de la coincidencia">{item.evidence.map((entry, index) => <li key={item.codigo_externo + '-' + entry.source + '-' + index}><b>{entry.source}:</b> “{entry.text}”{entry.matchedTerms?.length ? <small>Término literal: {entry.matchedTerms.join(', ')}</small> : null}</li>)}</ul> : null}
                   {item.exclusionsChecked ? <small className="opportunity-exclusion-check">{item.exclusionTermsChecked ? 'Se revisaron ' + item.exclusionTermsChecked + ' términos de exclusión; ninguno coincide con esta ficha.' : 'No hay términos de exclusión configurados para este match.'}</small> : null}
+                  <p><b>Región:</b> {item.region || 'No informada'}</p>
+                  <div className="opportunity-entry-meta"><span><b>Recomendada:</b> {dateTime(item.firstRecommendedAt)}</span>{item.trackingCreatedAt ? <span><b>Seguimiento:</b> guardada manualmente · {dateTime(item.trackingCreatedAt)}</span> : <span><b>Seguimiento:</b> todavía no guardada</span>}</div>
                 </div>
               </details>}
-
-              <div className="opportunity-entry-meta">
-                <span><b>Recomendada:</b> {dateTime(item.firstRecommendedAt)}</span>
-                {item.trackingCreatedAt ? <span><b>Seguimiento:</b> guardada manualmente · {dateTime(item.trackingCreatedAt)}</span> : <span><b>Seguimiento:</b> todavía no guardada</span>}
-              </div>
 
               <div className="opportunity-card-actions">
                 {filter === 'discarded' ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, true)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />} Recuperar</button> : isUnread ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void markRead(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Marcar leída</button> : <button type="button" className="opportunity-read-action" disabled title="Esta oportunidad ya está marcada como leída"><Check size={14} /> Leída</button>}
@@ -403,7 +387,7 @@ export function OpportunityInbox({
             {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
             <div className="opportunity-list-main"><b>{item.nombre || 'Nombre no informado'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small>{item.evidence?.[0] ? <small><b>{item.evidence[0].source}:</b> “{item.evidence[0].text}”</small> : null}</div>
             <span className="opportunity-match-badge">{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
-            <span className="opportunity-list-close">{chileDate(item.fecha_cierre)}</span>
+            <span className="opportunity-list-close">{item.fecha_cierre ? chileDate(item.fecha_cierre) : 'Cierre no informado'}{item.monto_estado || item.monto_estimado != null ? <small>{opportunityAmountLabel(item)}</small> : null}</span>
             <div className="opportunity-list-actions"><button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt)}>{item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar'}</button><button type="button" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14}/></button></div>
           </article>)}
         </div>}

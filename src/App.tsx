@@ -52,6 +52,8 @@ import { AIAgentsWorkspace } from './AIAgentsWorkspace';
 import { BrandLogo } from './BrandLogo';
 import { useLocation, useNavigate } from 'react-router';
 import { appLoginPath, appRouteFromReturnTo } from './appRoutes';
+import { officialBuyerFacts, officialMilestones, missingOfficialSections } from './tenderDetailFields';
+import { SEARCH_FILTER_OPTIONS } from './opportunityPresentation';
 
 type Listing = {
   codigo_externo: string;
@@ -298,6 +300,9 @@ function ListingDetailModal({
   const documents = documentKeys.flatMap((key) =>
     Array.isArray(listing[key]) ? listing[key].map((item: any) => ({ item, source: key })) : []
   );
+  const buyerFacts = officialBuyerFacts(buyer);
+  const milestones = officialMilestones(dates, listing.FechaCierre);
+  const unavailableOfficialSections = missingOfficialSections(listing);
   const relevanceLevel = String(analysis?.commercialRelevance?.level ?? '');
   const relevanceLabels: Record<string, string> = {
     high: 'Alta', medium: 'Media', exploratory: 'Exploratoria', none: 'Sin coincidencia',
@@ -412,6 +417,11 @@ function ListingDetailModal({
                   {listing._detailError ? <span className="block mt-1 text-amber-800">{listing._detailError}</span> : null}
                 </div>
               )}
+              {(listing._sourceRetrievedAt || listing._storageUpdatedAt) && (
+                <div className="rounded-lg border border-[#E1E4EA] bg-[#F8F9FC] px-4 py-2 text-xs text-[#5D6472]">
+                  Fuente: {listing._source === 'mercadopublico' ? 'Mercado Público, API v1' : 'copia local'} · {listing._sourceRetrievedAt ? `consultada ${dateTimeFmt(listing._sourceRetrievedAt)}` : `copia actualizada ${listing._storageUpdatedAt ? dateTimeFmt(listing._storageUpdatedAt) : 'sin fecha disponible'}`}
+                </div>
+              )}
           {tab === 'items' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-xl font-bold text-[#171A24]">Partidas solicitadas</h3><p className="mt-1 text-sm text-[#667085]">Abre cada partida para revisar su detalle o cotizarla con tus precios base.</p></div><span className="rounded-full bg-[#F2F0FF] px-3 py-1.5 text-sm font-semibold text-[#5636D9]">{listedItems.length} {listedItems.length === 1 ? 'partida' : 'partidas'}</span></div>
@@ -439,16 +449,16 @@ function ListingDetailModal({
               <div className="p-4 rounded-xl border border-[#E1E4EA] space-y-2">
                 <h4 className="font-bold text-[#171A24]">Requisitos Administrativos Estructurados</h4>
                 {knownRequirements.length ? (
-                  <div className="space-y-1.5 divide-y divide-[#E1E4EA]">
+                  <><div className="space-y-1.5 divide-y divide-[#E1E4EA]">
                     {knownRequirements.map(([label, val]) => (
                       <div key={label} className="pt-1.5 flex justify-between">
                         <span className="text-[#5D6472]">{label}</span>
                         <b className="text-[#171A24]">{String(val)}</b>
                       </div>
                     ))}
-                  </div>
+                  </div><p className="text-[#667085]">Estos son valores estructurados de la ficha; no reemplazan los requisitos completos de las bases.</p></>
                 ) : (
-                  <p className="text-[#8A92A6]">No se detectaron requisitos administrativos estructurados.</p>
+                  <p className="text-[#5D6472]">La API v1 no entregó requisitos administrativos completos. Revisa las bases de esta licitación en la fuente oficial antes de ofertar.</p>
                 )}
               </div>
 
@@ -472,8 +482,20 @@ function ListingDetailModal({
                     })}
                   </div>
                 ) : (
-                  <p className="text-[#8A92A6]">Las bases y anexos deben consultarse directamente en Mercado Público.</p>
+                  <div className="space-y-3">
+                    <p className="text-[#5D6472]">La API v1 no entrega las bases ni sus enlaces. Para esta licitación, abre la ficha oficial y descarga allí los documentos publicados. Esta acción abre solo el código actual; no inicia una carga masiva.</p>
+                    <a href={`https://www.mercadopublico.cl/fichaLicitacion.html?idLicitacion=${encodeURIComponent(listing.CodigoExterno || '')}`} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5636D9] px-3 py-2 font-semibold text-white">Abrir bases y anexos en Mercado Público <ExternalLink size={14}/></a>
+                  </div>
                 )}
+                {unavailableOfficialSections.length > 1 && <div className="mt-3 rounded-lg bg-amber-50 p-3 text-[#7A4B00]"><strong>La API v1 no incluye estos apartados</strong><ul className="mt-1 list-disc space-y-1 pl-4">{unavailableOfficialSections.slice(1).map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                <div className="mt-4 border-t border-[#E1E4EA] pt-3"><h4 className="font-bold text-[#171A24]">Comprador y responsable publicados</h4><dl className="mt-2 grid gap-2 sm:grid-cols-2">{buyerFacts.map(({label,value})=><div key={label} className="rounded-lg bg-[#F8F9FC] p-3"><dt className="text-[#667085]">{label}</dt><dd className="mt-1 font-semibold text-[#171A24]">{value ? String(value) : 'No informado por la API'}</dd></div>)}</dl></div>
+                <div className="mt-4 border-t border-[#E1E4EA] pt-3"><h4 className="font-bold text-[#171A24]">Condiciones estructuradas del proceso</h4><dl className="mt-2 grid gap-2 sm:grid-cols-2">{[
+                  ['Tipo de licitación', listing.Tipo], ['Tipo de convocatoria (código oficial)', listing.TipoConvocatoria], ['Etapas', listing.Etapas], ['Estado de etapas', listing.EstadoEtapas],
+                  ['Contrato (código oficial)', listing.Contrato], ['Duración del contrato', listing.TiempoDuracionContrato != null ? `${listing.TiempoDuracionContrato} ${listing.TipoDuracionContrato || ''}` : null],
+                  ['Moneda', listing.Moneda], ['Modalidad de pago (código oficial)', listing.Modalidad], ['Tipo de pago (código oficial)', listing.TipoPago], ['Financiamiento (código oficial)', listing.FuenteFinanciamiento],
+                  ['Publicidad de ofertas técnicas (código oficial)', listing.EstadoPublicidadOfertas], ['Justificación de publicidad', listing.JustificacionPublicidad], ['Subcontratación (código oficial)', listing.SubContratacion],
+                  ['Toma de razón (código oficial)', listing.TomaRazon], ['Renovable (código oficial)', listing.EsRenovable],
+                ].map(([label,value])=><div key={String(label)} className="rounded-lg bg-[#F8F9FC] p-3"><dt className="text-[#667085]">{label}</dt><dd className="mt-1 font-semibold text-[#171A24]">{value == null || value === '' ? 'No informado por la API' : String(value)}</dd></div>)}</dl><p className="mt-2 text-[#667085]">Los códigos se muestran tal como los entrega Mercado Público; la API no aporta aquí el texto de requisitos, criterios de evaluación ni garantías.</p></div>
               </div>
             </div>
           )}
@@ -482,16 +504,11 @@ function ListingDetailModal({
             <div className="space-y-4 text-xs">
               <h4 className="font-bold text-[#171A24]">Hitos Críticos del Proceso</h4>
               <div className="space-y-3 relative pl-4 border-l-2 border-[#5636D9]/30">
-                {[
-                  { label: 'Fecha de Publicación', val: dates.FechaPublicacion },
-                  { label: 'Fecha de Inicio', val: dates.FechaInicio },
-                  { label: 'Fecha de Cierre (Límite de Ofertas)', val: dates.FechaCierre ?? listing.FechaCierre, urgent: true },
-                  { label: 'Fecha Estimada de Adjudicación', val: dates.FechaEstimadaAdjudicacion },
-                ].map((item, idx) => (
+                {milestones.map((item, idx) => (
                   <div key={idx} className="relative space-y-0.5">
-                    <span className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-1 ${item.urgent ? 'bg-[#5636D9]' : 'bg-gray-300'}`} />
+                    <span className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-1 ${item.key === 'FechaCierre' ? 'bg-[#5636D9]' : 'bg-gray-300'}`} />
                     <span className="font-semibold text-[#171A24]">{item.label}</span>
-                    <p className="text-[#5D6472]">{item.val ? dateTimeFmt(item.val) : 'No informada'}</p>
+                    <p className="text-[#5D6472]">{item.value ? dateTimeFmt(String(item.value)) : 'No informada en la respuesta oficial'}</p>
                   </div>
                 ))}
               </div>
@@ -663,7 +680,8 @@ function ListingDetailModal({
 
                   {(analysis.interpretation?.technicalNotes?.length > 0 || analysis.interpretation?.administrativeNotes?.length > 0) && (
                     <details className="rounded-xl border border-[#E1E4EA] bg-white p-4">
-                      <summary className="cursor-pointer font-semibold text-[#344054]">Detalle técnico y administrativo</summary>
+                      <summary className="cursor-pointer font-semibold text-[#344054]">Notas técnicas y administrativas · lectura secundaria</summary>
+                      <p className="mt-2 text-sm leading-relaxed text-[#667085]">Estas notas se basan en los campos estructurados de la ficha y no verifican el cumplimiento de requisitos. Los códigos 0/1 no sustituyen la lectura de las bases administrativas y técnicas.</p>
                       {analysis.interpretation?.technicalNotes?.length > 0 && <div className="mt-3"><strong>Aspectos técnicos</strong><ul className="mt-1 list-disc space-y-1 pl-4 text-[#5D6472]">{analysis.interpretation.technicalNotes.map((note: string, idx: number) => <li key={`t-${idx}`}>{note}</li>)}</ul></div>}
                       {analysis.interpretation?.administrativeNotes?.length > 0 && <div className="mt-3"><strong>Aspectos administrativos</strong><ul className="mt-1 list-disc space-y-1 pl-4 text-[#5D6472]">{analysis.interpretation.administrativeNotes.map((note: string, idx: number) => <li key={`a-${idx}`}>{note}</li>)}</ul></div>}
                     </details>
@@ -1092,16 +1110,18 @@ function App() {
       const [data, tracking] = await Promise.all([
         (async () => {
           const [officialResult, localResult] = await Promise.all([
-            api<{ listing: any; source: string }>(`/api/licitaciones/${encodeURIComponent(code)}/oficial`)
+            api<{ listing: any; source: string; sourceRetrievedAt?: string }>(`/api/licitaciones/${encodeURIComponent(code)}/oficial`)
               .then((value) => ({ value, error: null as unknown }))
               .catch((error: unknown) => ({ value: null, error })),
-            api<{ listing: any; detailAvailable: boolean }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
+            api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
               .catch(() => null),
           ]);
           if (officialResult.value) {
             return {
               listing: mergeListingDetails(officialResult.value.listing, localResult?.listing),
               source: officialResult.value.source,
+              sourceRetrievedAt: officialResult.value.sourceRetrievedAt,
+              storageUpdatedAt: localResult?.storageUpdatedAt,
             };
           }
           if (localResult) return {
@@ -1115,7 +1135,7 @@ function App() {
           saved: false,
         })),
       ]);
-      setSelected({ ...data.listing, _source: data.source, _detailError: (data as any).detailError });
+      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: (data as any).sourceRetrievedAt, _storageUpdatedAt: (data as any).storageUpdatedAt, _detailError: (data as any).detailError });
       setSelectedSaved(tracking.saved);
       void api(`/api/company/opportunities/${encodeURIComponent(code)}/read`, { method: 'POST' })
         .then(() => window.dispatchEvent(new Event('oportuna:refresh-opportunities')))
@@ -1984,10 +2004,7 @@ function App() {
                       value={matchLevelFilter}
                       onChange={(e) => setMatchLevelFilter(e.target.value)}
                     >
-                      <option value="">Todos los niveles</option>
-                      <option value="high">Alta</option>
-                      <option value="medium">Media</option>
-                      <option value="exploratory">Exploratoria</option>
+                      {SEARCH_FILTER_OPTIONS.matchLevels.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                   </div>
                   <div className="opportunity-filter-field">
@@ -1997,11 +2014,7 @@ function App() {
                       value={stateFilter}
                       onChange={(e) => setStateFilter(e.target.value)}
                     >
-                      <option value="">Todos los estados</option>
-                      <option value="5">Publicada</option>
-                      <option value="6">Cerrada</option>
-                      <option value="8">Adjudicada</option>
-                      <option value="7">Desierta</option>
+                      {SEARCH_FILTER_OPTIONS.states.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                   </div>
                   <div className="opportunity-filter-field">
@@ -2016,10 +2029,7 @@ function App() {
                   <div className="opportunity-filter-field">
                     <label htmlFor="opportunity-modality">Tipo de proceso</label>
                     <select id="opportunity-modality" value={modalityFilter} onChange={(e) => setModalityFilter(e.target.value)}>
-                      <option value="">Todos los tipos</option>
-                      <option value="public">Licitación pública</option>
-                      <option value="private">Licitación privada</option>
-                      <option value="agile">Compra Ágil</option>
+                      {SEARCH_FILTER_OPTIONS.modalities.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                   </div>
                   <div className="opportunity-filter-field">
