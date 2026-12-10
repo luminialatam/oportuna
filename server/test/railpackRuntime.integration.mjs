@@ -91,8 +91,20 @@ try {
   const page = await fetchReady(`${base}/`, { headers: secureHeaders });
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /<div id="root">/);
-  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+\.(?:js|css))"/g)].map((match) => match[1]);
+  assert.match(html, /Leasy/i, 'root URL must serve public Leasy.');
+  assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i);
+  const plansResponse = await fetchReady(`${base}/planes`, { headers: secureHeaders });
+  assert.equal(plansResponse.status, 200);
+  assert.match(await plansResponse.text(), /Planes/i);
+  let appHtml = '';
+  for (const route of ['/app', '/app/planes', '/app/login']) {
+    const appPage = await fetchReady(`${base}${route}`, { headers: secureHeaders });
+    assert.equal(appPage.status, 200, `${route} must load directly and after refresh.`);
+    const routeHtml = await appPage.text();
+    assert.match(routeHtml, /<div[^>]+id=["']root["']/i);
+    if (route === '/app') appHtml = routeHtml;
+  }
+  const assets = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
   assert.ok(assets.some((asset) => asset.endsWith('.js')), 'built HTML must reference a JavaScript bundle');
   assert.ok(assets.some((asset) => asset.endsWith('.css')), 'built HTML must reference a CSS bundle');
   for (const asset of assets) {

@@ -70,6 +70,10 @@ const frontendDirectory = [
   join(backendDirectory, '../../../dist'),
 ].find((candidate) => existsSync(join(candidate, 'index.html'))) ?? join(process.cwd(), 'dist');
 if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processRole)) {
+  const appIndex = join(frontendDirectory, 'app', 'index.html');
+  app.get('/app', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
+  app.get(['/planes','/planes/'], (_req,res,next)=>res.sendFile(join(frontendDirectory,'planes','index.html'),error=>error?next(error):undefined));
+  app.get('/', (_req,res,next)=>res.sendFile(join(frontendDirectory,'index.html'),error=>error?next(error):undefined));
   if (!existsSync(join(frontendDirectory, 'index.html'))) {
     throw new Error('No existe el frontend compilado en dist/index.html; ejecuta el build antes de iniciar el rol web.');
   }
@@ -610,10 +614,13 @@ app.get('/api/configuracion', requireDb, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processRole)) {
-  app.get('/centro-de-pruebas',requireAuth,requirePlatformAdmin,(_req,res,next)=>res.sendFile(join(frontendDirectory,'index.html'),error=>error?next(error):undefined));
+  const appIndex = join(frontendDirectory, 'app', 'index.html');
+  app.get('/app/centro-de-pruebas',requireAuth,requirePlatformAdmin,(_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
+  app.get('/app/*', (_req,res,next)=>res.sendFile(appIndex,error=>error?next(error):undefined));
   app.get('*', (req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return next();
-    res.sendFile(join(frontendDirectory, 'index.html'));
+    if (req.path === '/app' || req.path.startsWith('/app/')) return res.sendFile(appIndex,error=>error?next(error):undefined);
+    return res.sendFile(join(frontendDirectory, 'index.html'),error=>error?next(error):undefined);
   });
 }
 app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {

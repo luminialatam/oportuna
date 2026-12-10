@@ -13,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { appRouteFromReturnTo } from './appRoutes';
 import { BrandLogo } from './BrandLogo';
 
 export type AuthResult = {
@@ -36,6 +37,7 @@ export type AuthResult = {
 
 export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticated: (session: AuthResult) => void; initialError?: string }) {
   const params = new URLSearchParams(window.location.search);
+  const returnTo = appRouteFromReturnTo(params.get('returnTo'));
   const [mode, setMode] = useState<'login' | 'register' | 'invite' | 'reset'>(
     params.has('resetPassword') ? 'reset' : params.has('invitation') ? 'invite' : 'login'
   );
@@ -136,11 +138,11 @@ export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticat
         if (!accepted.ok) throw new Error(acceptedResult.error || 'No se pudo aceptar la invitación.');
         history.replaceState({}, '', window.location.pathname);
         onAuthenticated(acceptedResult);
-        navigate(acceptedResult.emailVerified && !acceptedResult.activeCompanyId ? '/onboarding' : '/');
+        navigate(acceptedResult.emailVerified && !acceptedResult.activeCompanyId ? '/onboarding' : returnTo ?? '/');
         return;
       }
       onAuthenticated(result);
-      navigate(result.emailVerified && !result.activeCompanyId ? '/onboarding' : '/');
+      navigate(result.emailVerified && !result.activeCompanyId ? '/onboarding' : returnTo ?? '/');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No fue posible completar la solicitud.');
     } finally {

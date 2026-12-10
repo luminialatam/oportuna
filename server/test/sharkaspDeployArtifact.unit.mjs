@@ -26,14 +26,19 @@ try {
 
   const html = await readFile(join(site, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /\/src\/main\.tsx|@vite\/client/);
-  assert.match(html, /\/assets\/index-[A-Za-z0-9_-]+\.js/);
-  assert.match(html, /\/assets\/index-[A-Za-z0-9_-]+\.css/);
+  assert.match(html, /Leasy/i);
+  assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i);
+  assert.equal(await readFile(join(site, 'planes', 'index.html'), 'utf8').then((value) => /Planes/i.test(value)), true);
+  const appHtml = await readFile(join(site, 'dist', 'app', 'index.html'), 'utf8');
+  assert.match(appHtml, /<div[^>]+id=["']root["']/i);
+  assert.match(appHtml, /\/app\/assets\/index-[A-Za-z0-9_-]+\.js/);
+  assert.match(appHtml, /\/app\/assets\/index-[A-Za-z0-9_-]+\.css/);
   const config = await readFile(join(site, 'web.config'), 'utf8');
   assert.match(config, /arguments="sharkasp-bootstrap\.mjs"/);
   assert.match(config, /value="%HTTP_PLATFORM_PORT%"/);
   assert.doesNotMatch(config, /<rewrite\b/i);
   assert.match(await readFile(join(site, 'sharkasp-runtime-config.mjs'), 'utf8'), /PROCESS_ROLE:\s*'all'/);
-  console.log('PASS SharkASP deploy artifact: root index is the hashed dist build; referenced assets exist; IIS routes all requests to the dynamic-port Node bootstrap.');
+  console.log('PASS SharkASP deploy artifact: root is public Leasy, plans exist, /app has hashed bundles, and IIS routes to the dynamic-port Node bootstrap.');
 } finally {
   await rm(site, { recursive: true, force: true });
 }

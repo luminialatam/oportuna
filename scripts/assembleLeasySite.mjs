@@ -1,0 +1,22 @@
+import { cp, mkdir, readdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const root = process.cwd();
+const publicDirectory = resolve(root, 'Leasy.cl/dist');
+const outputDirectory = resolve(root, 'dist');
+
+await mkdir(outputDirectory, { recursive: true });
+const publicEntries = await readdir(publicDirectory, { withFileTypes: true });
+for (const entry of publicEntries) {
+  if (entry.name === 'app') continue;
+  await cp(resolve(publicDirectory, entry.name), resolve(outputDirectory, entry.name), { recursive: true, force: true });
+}
+
+const appIndex = resolve(outputDirectory, 'app/index.html');
+try {
+  await (await import('node:fs/promises')).access(appIndex);
+} catch {
+  throw new Error('Falta dist/app/index.html después de compilar Vite con base /app/.');
+}
+
+console.log('Sitio Leasy ensamblado en dist/ y aplicación en dist/app/.');
