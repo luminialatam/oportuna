@@ -46,6 +46,7 @@ import { safeProactiveSearchStage } from './proactiveSearchDiagnostics.js';
 import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocument, MAX_OFFER_DOCUMENT_BYTES, MAX_OFFER_DOCUMENTS_PER_DRAFT, OfferDocumentAnalysisError } from './offerDocumentAnalysis.js';
 import { getPlatformBrandImage, getPlatformBrandSettings, inspectBrandImage, MAX_BRAND_FILE_BYTES, restoreDefaultPlatformBrand, savePlatformBrandImage, validateBrandBounds } from './platformBrandService.js';
 import { uniquePriorityCodes } from './enrichmentPreview.js';
+import { officialDetailEnvelope } from './tenderDetailResponse.js';
 
 const app = express();
 const runtimeRequire = createRequire(import.meta.url);
@@ -229,7 +230,7 @@ app.get('/api/licitaciones', requireDb, async (req, res, next) => {
 app.get('/api/licitaciones/:codigo/local',requireDb,requestLimit(120,60_000),async(req,res,next)=>{
   try{
     const codigo=z.string().trim().min(1).max(100).parse(req.params.codigo);
-    const [rows]=await pool.query<any[]>('SELECT codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,organismo,monto_estimado,moneda,payload_json FROM licitaciones WHERE codigo_externo=? LIMIT 1',[codigo]);
+    const [rows]=await pool.query<any[]>('SELECT codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,organismo,monto_estimado,moneda,payload_json,last_synced_at FROM licitaciones WHERE codigo_externo=? LIMIT 1',[codigo]);
     if(!rows[0])return res.status(404).json({error:'La licitación no está disponible en la copia local.'});
     const row=rows[0];let detail:any=row.payload_json;
     if(typeof detail==='string'){try{detail=JSON.parse(detail)}catch{detail={}}}
@@ -251,7 +252,7 @@ app.get('/api/licitaciones/:codigo/local',requireDb,requestLimit(120,60_000),asy
       items.length||
       ['Documentos','Archivos','Anexos','Adjuntos'].some(key=>Array.isArray(detail[key])&&detail[key].length)
     );
-    res.json({source:'local',detailAvailable,listing});
+    res.json({source:'local',detailAvailable,storageUpdatedAt:row.last_synced_at??null,listing});
   }catch(error){next(error);}
 });
 // Las búsquedas y sincronizaciones guardan un resumen; la ficha debe obtener el registro completo directamente de MP.
@@ -259,7 +260,7 @@ app.get('/api/licitaciones/:codigo/oficial',requireDb,requestLimit(30,60_000,'te
   try{
     const codigo=z.string().trim().min(1).max(100).parse(req.params.codigo);
     const listing=await getByCode(codigo);
-    res.set('Cache-Control','private, max-age=60').json({source:'mercadopublico',listing});
+    res.set('Cache-Control','private, max-age=60').json(officialDetailEnvelope(listing));
   }catch(error){next(error);}
 });
 app.post('/api/licitaciones/:codigo/refresh',requireDb,requireAuth,requireCsrf,requireActiveCompany,requireCompanyRole('admin'),requestLimit(12,60_000),async (req, res, next) => {

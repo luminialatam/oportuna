@@ -3,6 +3,7 @@ import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { formatChileanRut, normalizeChileanRut } from './chileanRut.js';
 import { classifyCommercialIntent, commercialIntentMatchesOffer, commercialOfferTypeList, commercialOfferTypeLabels, commercialTerms, commercialTermVariants, extractCommercialEvidence, hasCatalogDomainConflict, hasProfileKeywordEvidence, isKnownProductPlaceName, matchesCommercialExclusion, normalizeCommercialText, scoreCatalogMatch } from './commercialMatching.js';
+import { tenderAmountStatus } from './tenderAmount.js';
 
 type ProfileInput = {
   nombreComercial: string | null; razonSocial: string | null; rut: string | null;
@@ -372,7 +373,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       if (daysToClose != null && daysToClose >= 0 && daysToClose <= 14) closingSoon++;
       if (items.trim()) indexed++; else limited++;
       const evidenceStrength = best.exactPhrase ? 2 : best.nameTerms.length ? 1 : 0;
-      topResults.push({ codigo_externo: row.codigo_externo, nombre: title, codigo_estado: row.codigo_estado, fecha_cierre: row.fecha_cierre, fecha_publicacion: row.fecha_publicacion, organismo: row.organismo, monto_estimado: row.monto_estimado, moneda: row.moneda, region: row.region, score: best.score, level: best.level, matchKind, explanation, matchedTerms: literalTerms, matchedCategories: best.categoryHits, matchedProfileTerms: best.profileHits, preferredRegion, exclusionsChecked: true, exclusionTermsChecked: best.exclusionTermsChecked, evidenceStrength, evidence, productName: best.productName, contractingTypes: [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))], coverageStatus: items.trim() ? 'indexed' : 'limited', evidenceSources: best.matchedSources, matchReasons, daysToClose });
+      topResults.push({ codigo_externo: row.codigo_externo, nombre: title, codigo_estado: row.codigo_estado, fecha_cierre: row.fecha_cierre, fecha_publicacion: row.fecha_publicacion, organismo: row.organismo, monto_estimado: row.monto_estimado, monto_estado: tenderAmountStatus(row.monto_estimado,row.amount_visibility), moneda: row.moneda, region: row.region, score: best.score, level: best.level, matchKind, explanation, matchedTerms: literalTerms, matchedCategories: best.categoryHits, matchedProfileTerms: best.profileHits, preferredRegion, exclusionsChecked: true, exclusionTermsChecked: best.exclusionTermsChecked, evidenceStrength, evidence, productName: best.productName, contractingTypes: [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))], coverageStatus: items.trim() ? 'indexed' : 'limited', evidenceSources: best.matchedSources, matchReasons, daysToClose });
       // Agrupa primero relevancia alta, media y exploratoria, manteniendo la evidencia más directa arriba dentro de cada grupo.
       const levelRank = (level: string) => level === 'high' ? 0 : level === 'medium' ? 1 : 2;
       topResults.sort((a, b) => levelRank(a.level) - levelRank(b.level) || b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
@@ -386,6 +387,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
     const itemClause = `EXISTS (SELECT 1 FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo AND (${keywords.map(() => "LOWER(COALESCE(li.search_text,'')) COLLATE utf8mb4_0900_ai_ci LIKE ?").join(' OR ')}))`;
     const [candidateRows] = await query(`SELECT l.id,l.codigo_externo,l.nombre,l.codigo_estado,l.fecha_cierre,l.fecha_publicacion,
       COALESCE(l.organismo,JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.NombreOrganismo')),JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.NombreOrganismo'))) organismo,
+      JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.VisibilidadMonto')) amount_visibility,
       CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.VisibilidadMonto')) IN ('0','false') THEN NULL
         ELSE COALESCE(l.monto_estimado,CAST(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.MontoEstimado')) AS DECIMAL(20,4))) END monto_estimado,l.moneda,
       COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.RegionUnidad')),JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.Region'))) region,
@@ -400,6 +402,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       if (Date.now() - startedAt > MATCH_MAX_DURATION_MS) throw new Error('El Match completo superó el límite de 30 segundos. Vuelve a intentarlo cuando haya menos carga.');
       const [batchRows] = await query(`SELECT l.id,l.codigo_externo,l.nombre,l.codigo_estado,l.fecha_cierre,l.fecha_publicacion,
       COALESCE(l.organismo,JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.NombreOrganismo')),JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.NombreOrganismo'))) organismo,
+      JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.VisibilidadMonto')) amount_visibility,
       CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.VisibilidadMonto')) IN ('0','false') THEN NULL
         ELSE COALESCE(l.monto_estimado,CAST(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.MontoEstimado')) AS DECIMAL(20,4))) END monto_estimado,l.moneda,
         COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.RegionUnidad')),JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.Region'))) region,

@@ -44,6 +44,8 @@
     "test:tracking-outcome": "node --import tsx server/test/trackingOutcome.unit.ts",
     "test:platform-brand": "node --import tsx server/test/platformBrandService.unit.ts",
     "test:listing-status": "tsx server/test/listingStatus.unit.ts",
+    "test:tender-detail": "node --import tsx server/test/tenderDetailFields.unit.ts",
+    "test:opportunity-interface": "TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx server/test/opportunityInterface.unit.tsx",
     "test:listing-analysis": "tsx server/test/listingAnalysis.local.ts",
     "test:company-catalog": "tsx server/test/companyCatalog.integration.ts",
     "test:search-relevance": "tsx server/test/searchRelevance.unit.ts",
