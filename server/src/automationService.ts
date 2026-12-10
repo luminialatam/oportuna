@@ -78,6 +78,7 @@ async function candidatesFor(rule: any): Promise<AutomationCandidate[]> {
     [rows] = await pool.query<any[]>(`SELECT m.listing_code code,m.listing_name title,m.match_score score,m.created_at eventAt,l.payload_json,l.nombre,l.organismo,l.fecha_cierre
       FROM company_proactive_matches m JOIN licitaciones l ON l.codigo_externo=m.listing_code
       WHERE m.company_id=? AND m.dismissed_at IS NULL AND m.created_at>=?
+        AND NOT EXISTS (SELECT 1 FROM company_opportunity_exclusions e WHERE e.company_id=m.company_id AND e.listing_code=m.listing_code)
         AND NOT EXISTS (SELECT 1 FROM company_automation_runs r WHERE r.company_id=m.company_id AND r.rule_id=? AND r.event_key=CONCAT('match:',m.listing_code))
       ORDER BY m.created_at,m.id LIMIT 250`, [rule.company_id, rule.created_at, rule.id]);
   } else {

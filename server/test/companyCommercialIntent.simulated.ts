@@ -26,6 +26,7 @@ const rows = [
   if (sql.includes('FROM company_products')) return [Number(values[0]) === 1 ? [] : products, undefined];
   if (sql.includes('MAX(last_synced_at)')) return [[{ version: '2026-11-02' }], undefined];
   if (sql.includes('MAX(updated_at) version FROM company_opportunity_tracking')) return [[{ version: '2026-11-02' }], undefined];
+  if (sql.includes('SELECT COUNT(*) total,MAX(created_at) version FROM company_opportunity_exclusions')) return [[{ total: 0, version: null }], undefined];
   if (sql.includes('SELECT COUNT(*) total FROM licitaciones')) return [[{ total: rows.length }], undefined];
   if (sql.includes('SELECT COUNT(*) total FROM company_opportunity_tracking')) return [[{ total: 0 }], undefined];
   if (sql.includes('FROM sync_runs WHERE estado=\'completada\'')) return [[{ finishedAt: '2026-11-02T08:00:00.000Z', checkedDate: '2026-11-02' }], undefined];

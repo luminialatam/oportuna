@@ -54,6 +54,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { appLoginPath, appRouteFromReturnTo } from './appRoutes';
 import { officialBuyerFacts, officialMilestones, missingOfficialSections } from './tenderDetailFields';
 import { SEARCH_FILTER_OPTIONS } from './opportunityPresentation';
+import { SummaryV2 } from './SummaryV2';
 
 type Listing = {
   codigo_externo: string;
@@ -88,6 +89,7 @@ const ALERT_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const SESSION_SEEN_KEY = 'oportuna.sessionSeen';
 const SECTION_PATHS: Record<string, string> = {
   Resumen: '/',
+  'Resumen V2 · vista previa': '/resumen-v2',
   'Buscar oportunidades': '/buscar',
   Oportunidades: '/oportunidades',
   'Plan y suscripción': '/planes',
@@ -1321,6 +1323,7 @@ function App() {
       label: 'Explorar',
       items: [
         { name: 'Resumen', icon: LayoutDashboard },
+        { name: 'Resumen V2 · vista previa', icon: BarChart3 },
         { name: 'Buscar oportunidades', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
         { name: 'Agentes IA', icon: FileSearch },
@@ -1836,6 +1839,23 @@ function App() {
                 summaryCards
               />
             </div>
+          )}
+
+          {section === 'Resumen V2 · vista previa' && (
+            <SummaryV2
+              summary={summary}
+              companyName={auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Empresa activa'}
+              userName={auth.firstName?.trim() || auth.email}
+              isAdmin={isAdmin}
+              onNavigate={goToSection}
+              onSearch={(query) => {
+                if (query.length < 2) { setToast('Escribe al menos 2 caracteres para buscar oportunidades.'); return; }
+                setSearch(query);
+                setSearchResults(null);
+                setPage(1);
+                goToSection('Buscar oportunidades');
+              }}
+            />
           )}
 
           {/* SECTION: BUSCAR OPORTUNIDADES (Stitch 2 screen) */}

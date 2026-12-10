@@ -29,8 +29,15 @@ async function main() {
   const runtimeConfigTarget = join(siteRoot, 'sharkasp-runtime-config.mjs');
 
   await requireFile(distIndex, 'dist/index.html compilado');
+  await requireFile(join(dist, 'version.json'), 'identidad de versión de dist');
   const appIndex = join(dist, 'app', 'index.html');
   await requireFile(appIndex, 'dist/app/index.html compilado');
+  await requireFile(join(dist, 'app', 'version.json'), 'identidad de versión de dist/app');
+  const buildIdentity = JSON.parse(await readFile(join(dist, 'version.json'), 'utf8'));
+  assert.match(buildIdentity.commit, /^[a-f0-9]{40}$/, 'la identidad debe contener un SHA Git completo.');
+  assert.equal(typeof buildIdentity.dirty, 'boolean', 'la identidad debe indicar si el checkout estaba modificado.');
+  const appBuildIdentity = JSON.parse(await readFile(join(dist, 'app', 'version.json'), 'utf8'));
+  assert.deepEqual(appBuildIdentity, buildIdentity, 'la app y el sitio público deben pertenecer al mismo build.');
   await requireFile(join(siteRoot, 'dist-server', 'server', 'src', 'index.js'), 'servidor Node compilado');
   await requireFile(join(siteRoot, 'package.json'), 'package.json');
   await requireFile(bootstrapPath, 'sharkasp-bootstrap.mjs en la raíz');
@@ -59,6 +66,7 @@ async function main() {
   }
 
   const html = repositoryBuild ? publicHtml : await readFile(rootIndex, 'utf8');
+  assert.ok(html.includes(`<meta name="leasy-build-commit" content="${buildIdentity.commit}">`), 'el HTML público debe identificar su commit.');
   assert.doesNotMatch(html, /\/src\/main\.tsx|@vite\/client/i,
     'la raíz no puede conservar el index.html de desarrollo de Vite.');
   const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)].map((match) => match[1]);
@@ -66,6 +74,7 @@ async function main() {
     await requireFile(join(siteRoot, asset.replace(/^\//, '')), `recurso público ${asset}`);
   }
   const appHtml = await readFile(appIndex, 'utf8');
+  assert.ok(appHtml.includes(`<meta name="leasy-build-commit" content="${buildIdentity.commit}">`), 'el HTML de /app debe identificar su commit.');
   assert.match(appHtml, /<div[^>]+id=["']root["']/i, 'la ruta /app debe tener la raíz React.');
   const appAssets = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+)['"]/g)].map((match) => match[1]);
   assert.ok(appAssets.some((asset) => /\/app\/assets\/index-[A-Za-z0-9_-]+\.js(?:\?.*)?$/.test(asset)),

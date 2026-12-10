@@ -3,7 +3,7 @@ import pool from '../src/db.js';
 import { runWithCompanyContext } from '../src/companyRequestContext.js';
 import { clearCompanyMatchCache, getCompanyMatches } from '../src/companyService.js';
 import { hasProfileKeywordEvidence, profileKeywordEvidence } from '../src/commercialMatching.js';
-import { preserveMatchOrder } from '../src/opportunityFeedService.js';
+import { preserveMatchOrder } from '../src/opportunityMatchingLimits.js';
 
 const originalQuery = pool.query;
 const originalFetch = globalThis.fetch;
@@ -26,6 +26,7 @@ const rows = [
   if (sql.includes('FROM company_products')) return [[], undefined];
   if (sql.includes('MAX(last_synced_at)')) return [[{ version: '2026-11-27' }], undefined];
   if (sql.includes('MAX(updated_at) version FROM company_opportunity_tracking')) return [[{ version: null }], undefined];
+  if (sql.includes('SELECT COUNT(*) total,MAX(created_at) version FROM company_opportunity_exclusions')) return [[{ total: 0, version: null }], undefined];
   if (sql.includes('SELECT COUNT(*) total FROM licitaciones')) return [[{ total: rows.length }], undefined];
   if (sql.includes('SELECT COUNT(*) total FROM company_opportunity_tracking')) return [[{ total: 0 }], undefined];
   if (sql.includes('FROM sync_runs WHERE estado=\'completada\'')) return [[{ finishedAt: null, checkedDate: null }], undefined];

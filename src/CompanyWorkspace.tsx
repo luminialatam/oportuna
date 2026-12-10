@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { companyWebsiteSeedFamilies, countUniqueCompanyTerms, getCompanySeedBulkActionLabel, getCompanySeedGroupSelection, getCompanySeedGroupSummary, mergeCompanyTerms, normalizeCompanyTerm, toggleCompanySeedGroupSelection } from './companyWebsiteSeeds';
+import { loadCompanyWorkspaceParts } from './companyWorkspaceLoad';
 import {
   ArrowRight,
   Building2,
@@ -204,6 +205,10 @@ export function CompanyWorkspace({
   });
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState('');
+  const [catalogLoadError, setCatalogLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [keywordsBusy, setKeywordsBusy] = useState(false);
   const [coverageBusy, setCoverageBusy] = useState(false);
@@ -242,11 +247,17 @@ export function CompanyWorkspace({
 
   const load = async (search = '') => {
     setLoading(true);
-    try {
-      const [workspace, catalog] = await Promise.all([
+    setProfileLoaded(false);
+    setCatalogLoaded(false);
+    setProfileLoadError('');
+    setCatalogLoadError('');
+    const { profile: profilePart, catalog: catalogPart } = await loadCompanyWorkspaceParts(
+      () =>
         request<{ profile: Profile; products: Product[] }>('/api/company/profile'),
-        request<{ items: Product[] }>(`/api/company/catalog?q=${encodeURIComponent(search)}`),
-      ]);
+      () => request<{ items: Product[] }>(`/api/company/catalog?q=${encodeURIComponent(search)}`),
+    );
+    if (profilePart.value) {
+      const workspace = profilePart.value;
       const loadedProfile = { ...blankProfile, ...workspace.profile };
       setProfile(loadedProfile);
       const cachedSuggestions = readCachedWebsiteSuggestions(loadedProfile);
@@ -264,12 +275,17 @@ export function CompanyWorkspace({
         palabrasClave: profileListText(loadedProfile.palabrasClave),
         terminosExcluidos: profileListText(loadedProfile.terminosExcluidos),
       });
-      setProducts(catalog.items);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo cargar el perfil de empresa.');
-    } finally {
-      setLoading(false);
+      setProfileLoaded(true);
+    } else {
+      setProfileLoadError(profilePart.error instanceof Error ? profilePart.error.message : 'No se pudo cargar el perfil de empresa.');
     }
+    if (catalogPart.value) {
+      setProducts(Array.isArray(catalogPart.value.items) ? catalogPart.value.items : []);
+      setCatalogLoaded(true);
+    } else {
+      setCatalogLoadError(catalogPart.error instanceof Error ? catalogPart.error.message : 'No se pudo cargar el catálogo de productos.');
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -290,7 +306,7 @@ export function CompanyWorkspace({
 
   const saveProfile = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || !profileLoaded) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -332,7 +348,7 @@ export function CompanyWorkspace({
 
   const saveCoverage = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canEditCoverage) return;
+    if (!canEditCoverage || !profileLoaded) return;
     if (canEdit) {
       await saveProfile(event);
       return;
@@ -367,7 +383,7 @@ export function CompanyWorkspace({
   };
 
   const saveKeywords = async (keywords = profileListValue(profileListDraft.palabrasClave)): Promise<boolean> => {
-    if (!canEditKeywords) return false;
+    if (!canEditKeywords || !profileLoaded) return false;
     setKeywordsBusy(true);
     setError('');
     setNotice('');
@@ -421,6 +437,7 @@ export function CompanyWorkspace({
 
   const saveProduct = async (event: FormEvent) => {
     event.preventDefault();
+    if (!catalogLoaded) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -448,6 +465,7 @@ export function CompanyWorkspace({
   };
 
   const deleteProduct = async (id: number) => {
+    if (!catalogLoaded) return;
     if (!window.confirm('¿Eliminar este producto o servicio del catálogo?')) return;
     setBusy(true);
     try {
@@ -463,7 +481,7 @@ export function CompanyWorkspace({
   };
 
   const toggleActive = async (item: Product) => {
-    if (!item.id) return;
+    if (!item.id || !catalogLoaded) return;
     setBusy(true);
     setError('');
     try {
@@ -747,11 +765,26 @@ export function CompanyWorkspace({
         </div>
       )}
 
+      {profileLoadError && (
+        <div role="alert" className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span>No se pudo cargar el perfil de empresa. No guardes cambios hasta volver a cargarlo. {profileLoadError}</span>
+          <button type="button" className="company-secondary-button shrink-0" onClick={() => void load(query)}>Reintentar carga</button>
+        </div>
+      )}
+      {catalogLoadError && activeTab === 'catalog' && (
+        <div role="alert" className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span>No se pudo cargar el catálogo. No se considera vacío y no se pueden guardar cambios todavía. {catalogLoadError}</span>
+          <button type="button" className="company-secondary-button shrink-0" onClick={() => void load(query)}>Reintentar carga</button>
+        </div>
+      )}
+
       <div className="company-workspace-layout">
       <main className="company-workspace-main">
       {/* Datos base de la empresa */}
       {activeTab === 'company' && (
-        <form onSubmit={saveProfile} className="space-y-6" role="tabpanel">
+        <form onSubmit={saveProfile} className="space-y-6" role="tabpanel" aria-busy={loading}>
+          {!profileLoaded && !loading && <p role="status" className="p-3 rounded-lg bg-amber-50 text-sm text-amber-900">Los datos del perfil no están disponibles. Recarga antes de editar.</p>}
+          <fieldset disabled={!profileLoaded} className="contents">
           {websiteAssistant}
       <details id="company-basic-details" className="company-basic-details" open={companyFieldsOpen} onToggle={(event) => setCompanyFieldsOpen(event.currentTarget.open)}>
           <summary><span><strong>Datos de empresa</strong><small>RUT, razón social, contacto y dirección</small></span><ChevronDown size={18} /></summary>
@@ -914,6 +947,7 @@ export function CompanyWorkspace({
             )}
           </div>
           </details>
+          </fieldset>
         </form>
       )}
 
@@ -922,14 +956,14 @@ export function CompanyWorkspace({
         <div className="space-y-6">
           <div className="company-card company-keyword-management" role="tabpanel">
             <div className="company-card-heading"><div className="company-icon-box"><Tag size={18} /></div><div><h2>Catálogo y palabras clave</h2><p>Administra la lista exacta que Oportuna usará para buscar oportunidades. Las sugerencias son propuestas hasta que las guardes aquí.</p></div></div>
-            {canEdit && <div className="company-field company-industries-editor"><label htmlFor="company-industries">Rubros comerciales <span>Uno por línea. Se guardan con el perfil comercial.</span></label><textarea id="company-industries" name="rubros" rows={4} value={profileListDraft.rubros} onChange={(e) => updateProfileListDraft('rubros', e.target.value)} aria-describedby={fieldErrors.rubros ? 'rubros-error' : undefined} />{fieldError('rubros')}</div>}
-            {canEditKeywords && <section id="company-keyword-editor" className="company-keyword-editor" aria-labelledby="company-keyword-editor-title">
+            {canEdit && <div className="company-field company-industries-editor"><label htmlFor="company-industries">Rubros comerciales <span>Uno por línea. Se guardan con el perfil comercial.</span></label><textarea id="company-industries" name="rubros" rows={4} value={profileListDraft.rubros} disabled={!profileLoaded} onChange={(e) => updateProfileListDraft('rubros', e.target.value)} aria-describedby={fieldErrors.rubros ? 'rubros-error' : undefined} />{fieldError('rubros')}</div>}
+              {canEditKeywords && <section id="company-keyword-editor" className="company-keyword-editor" aria-labelledby="company-keyword-editor-title" aria-disabled={!profileLoaded}>
               <div className="company-keyword-editor-heading"><div><h3 id="company-keyword-editor-title">Palabras clave de búsqueda <span>{savedKeywordDraft.length}</span></h3><p>Agrega o quita términos. Se guardan en el perfil de esta empresa y seguirán marcados tras recargar.</p></div><span className={keywordDraftChanged ? 'company-keyword-draft-status is-pending' : 'company-keyword-draft-status'}>{keywordDraftChanged ? 'Cambios sin guardar' : 'Lista guardada'}</span></div>
               {savedKeywordDraft.length ? <div className="company-keyword-edit-list">{savedKeywordDraft.map((term) => <span className="company-keyword-edit-chip" key={normalizeCompanyTerm(term)}>{term}<button type="button" aria-label={`Quitar ${term}`} disabled={keywordsBusy} onClick={() => updateProfileListDraft('palabrasClave', profileListText(savedKeywordDraft.filter((item) => normalizeCompanyTerm(item) !== normalizeCompanyTerm(term))))}><X size={14} /></button></span>)}</div> : <p className="company-saved-keywords-empty">La lista está vacía. Agrega palabras para empezar a orientar la búsqueda.</p>}
               <form className="company-keyword-add-row" onSubmit={(event) => { event.preventDefault(); const term = newKeyword.trim(); if (!term || term.length > 100 || currentKeywords.has(normalizeCompanyTerm(term))) return; updateProfileListDraft('palabrasClave', profileListText([...savedKeywordDraft, term])); setNewKeyword(''); }}><input ref={keywordEditorRef} value={newKeyword} maxLength={100} onChange={(event) => setNewKeyword(event.target.value)} placeholder="Escribe un producto, servicio o especialidad" aria-label="Nueva palabra clave" /><button type="submit" className="company-secondary-button" disabled={!newKeyword.trim() || currentKeywords.has(normalizeCompanyTerm(newKeyword))}><Plus size={16} />Agregar</button></form>
               <p className="company-keyword-origin-note">Los términos que agregues aquí manualmente y los que selecciones de las sugerencias quedan en la misma lista de búsqueda. No se crean productos del catálogo.</p>
               {fieldError('palabrasClave')}
-              <div className="company-form-footer"><span>{keywordDraftChanged ? 'Guarda para aplicar estos cambios a la empresa.' : 'Tus palabras están guardadas en el perfil de la empresa.'}</span><button type="button" className="company-primary-button" disabled={keywordsBusy || !keywordDraftChanged} onClick={() => void saveKeywords()}>{keywordsBusy ? <LoaderCircle size={16} className="spin" /> : keywordDraftChanged ? <Save size={16} /> : <CheckCircle2 size={16} />}{keywordsBusy ? 'Guardando…' : keywordDraftChanged ? 'Guardar cambios' : 'Todo guardado'}</button></div>
+              <div className="company-form-footer"><span>{!profileLoaded ? 'El perfil no se cargó; vuelve a intentarlo antes de editar.' : keywordDraftChanged ? 'Guarda para aplicar estos cambios a la empresa.' : 'Tus palabras están guardadas en el perfil de la empresa.'}</span><button type="button" className="company-primary-button" disabled={!profileLoaded || keywordsBusy || !keywordDraftChanged} onClick={() => void saveKeywords()}>{keywordsBusy ? <LoaderCircle size={16} className="spin" /> : keywordDraftChanged ? <Save size={16} /> : <CheckCircle2 size={16} />}{keywordsBusy ? 'Guardando…' : keywordDraftChanged ? 'Guardar cambios' : 'Todo guardado'}</button></div>
             </section>}
           </div>
 
@@ -948,6 +982,7 @@ export function CompanyWorkspace({
 
             {canEdit && (
               <button
+                disabled={!catalogLoaded}
                 onClick={() => {
                   resetProduct();
                   setError('');
@@ -1095,6 +1130,12 @@ export function CompanyWorkspace({
             <div className="p-12 text-center text-sm text-[#5D6472] bg-white rounded-xl border border-[#E1E4EA]">
               <LoaderCircle size={24} className="spin mx-auto text-[#5636D9] mb-2" />
               Cargando catálogo de productos…
+            </div>
+          ) : !catalogLoaded ? (
+            <div role="status" className="p-8 text-center bg-amber-50 rounded-xl border border-amber-200 space-y-3">
+              <h3 className="font-bold text-base text-amber-950">No se pudo cargar el catálogo</h3>
+              <p className="text-sm text-amber-900">El contenido no está disponible ahora; no se puede confirmar que esté vacío.</p>
+              <button type="button" className="company-secondary-button" onClick={() => void load(query)}>Reintentar</button>
             </div>
           ) : products.length === 0 ? (
             <div className="p-12 text-center bg-white rounded-xl border border-[#E1E4EA] space-y-3">

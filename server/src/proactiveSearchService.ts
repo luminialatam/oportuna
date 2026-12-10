@@ -123,12 +123,14 @@ export async function runProactiveSearchPass(now=new Date()){
 export async function listProactiveMatches(options:{filter?:'all'|'unread'|'matches'|'pending';limit:number}){
   const companyId=await resolveCurrentCompanyId();const clauses=['company_id=?','dismissed_at IS NULL'];
   if(options.filter==='unread'||options.filter==='pending')clauses.push('read_at IS NULL');
+  clauses.push('NOT EXISTS (SELECT 1 FROM company_opportunity_exclusions e WHERE e.company_id=company_proactive_matches.company_id AND e.listing_code=company_proactive_matches.listing_code)');
   const [rows]=await pool.query<any[]>(`SELECT id,listing_code code,listing_name listingName,match_level matchLevel,match_score matchScore,match_reasons matchReasons,read_at readAt,created_at createdAt FROM company_proactive_matches WHERE ${clauses.join(' AND ')} ORDER BY read_at IS NULL DESC,created_at DESC LIMIT ?`,[companyId,Math.max(1,Math.min(200,options.limit))]);
   return rows.map(row=>({id:-Number(row.id),opportunityId:0,type:'new_match',title:`Nueva coincidencia: ${row.listingName??row.code}`,message:jsonList(row.matchReasons).join(' '),dueAt:row.createdAt,readAt:row.readAt,createdAt:row.createdAt,code:row.code,listingName:row.listingName,matchLevel:row.matchLevel,matchScore:row.matchScore==null?null:Number(row.matchScore)}));
 }
 
 export async function proactiveMatchCounts(){
-  const companyId=await resolveCurrentCompanyId();const [[row]]=await pool.query<any[]>('SELECT COUNT(*) total,SUM(read_at IS NULL) unread FROM company_proactive_matches WHERE company_id=? AND dismissed_at IS NULL',[companyId]);
+  const companyId=await resolveCurrentCompanyId();const [[row]]=await pool.query<any[]>(`SELECT COUNT(*) total,SUM(read_at IS NULL) unread FROM company_proactive_matches m WHERE m.company_id=? AND m.dismissed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM company_opportunity_exclusions e WHERE e.company_id=m.company_id AND e.listing_code=m.listing_code)`,[companyId]);
   return {total:Number(row?.total??0),unread:Number(row?.unread??0)};
 }
 export async function setProactiveMatchRead(id:number){const companyId=await resolveCurrentCompanyId();const [result]=await pool.execute<any>('UPDATE company_proactive_matches SET read_at=COALESCE(read_at,UTC_TIMESTAMP()) WHERE id=? AND company_id=? AND dismissed_at IS NULL',[id,companyId]);return Number(result.affectedRows)>0;}

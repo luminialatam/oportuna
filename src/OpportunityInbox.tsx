@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
+import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star, Trash2, Undo2 } from 'lucide-react';
 import { matchesOpportunitySearch } from './opportunitySearch.js';
 import { OPPORTUNITY_FEED_FILTERS, opportunityAmountLabel, opportunityPrimaryFacts } from './opportunityPresentation';
 
@@ -34,6 +34,7 @@ type Item = {
   trackingState?: string | null;
 };
 type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; recommendationsLimited?: boolean; items: Item[] };
+type Exclusion = { code: string; title: string | null; reason: string | null; createdAt: string };
 type Counts = Record<Filter, number | null>;
 
 const chileDate = (value: string | null) => {
@@ -84,6 +85,9 @@ export function OpportunityInbox({
   const [teamMembers, setTeamMembers] = useState<Array<{ id: number; name: string }>>([]);
   const [assignmentUserId, setAssignmentUserId] = useState('');
   const [bulkError, setBulkError] = useState('');
+  const [exclusions, setExclusions] = useState<Exclusion[]>([]);
+  const [showExclusions, setShowExclusions] = useState(false);
+  const [exclusionsError, setExclusionsError] = useState('');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const requestId = useRef(0);
@@ -227,6 +231,47 @@ export function OpportunityInbox({
     }
   };
 
+  const loadExclusions = async () => {
+    setExclusionsError('');
+    try {
+      const response = await fetch('/api/company/opportunity-exclusions', { credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudieron cargar las exclusiones.');
+      setExclusions(Array.isArray(data.items) ? data.items : []);
+    } catch (cause) { setExclusionsError(cause instanceof Error ? cause.message : 'No se pudieron cargar las exclusiones.'); }
+  };
+
+  const permanentlyExclude = async (item: Item) => {
+    const confirmed = window.confirm(`Eliminar de las oportunidades de esta empresa\n\n${item.codigo_externo}\n${item.nombre || 'Título no informado'}\n\nNo se borrarán datos oficiales ni registros de Seguimiento u ofertas.`);
+    if (!confirmed) return;
+    const reason = window.prompt('Explicación opcional (puedes dejarla vacía):', 'No corresponde al rubro');
+    if (reason === null) return;
+    setBusyCode(item.codigo_externo); setError('');
+    try {
+      const response = await fetch(`/api/company/opportunity-exclusions/${encodeURIComponent(item.codigo_externo)}`, { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken}, body:JSON.stringify({reason:reason.trim()||null}) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo excluir esta licitación.');
+      setItems(current => current.filter(entry => entry.codigo_externo !== item.codigo_externo));
+      setIndexedItems(current => current?.filter(entry => entry.codigo_externo !== item.codigo_externo) ?? null);
+      await load();
+      if (showExclusions) await loadExclusions();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo excluir esta licitación.'); }
+    finally { setBusyCode(''); }
+  };
+
+  const restoreExclusion = async (exclusion: Exclusion) => {
+    if (!window.confirm(`Restaurar esta licitación a las oportunidades de la empresa?\n\n${exclusion.code}\n${exclusion.title || 'Título no informado'}\n\nLa exclusión se quitará; si coincide con el perfil, podrá recomendarse nuevamente.`)) return;
+    setBusyCode(exclusion.code); setExclusionsError('');
+    try {
+      const response = await fetch(`/api/company/opportunity-exclusions/${encodeURIComponent(exclusion.code)}`, {method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrfToken}});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo restaurar esta licitación.');
+      setExclusions(current => current.filter(entry => entry.code !== exclusion.code));
+      await load();
+    } catch (cause) { setExclusionsError(cause instanceof Error ? cause.message : 'No se pudo restaurar esta licitación.'); }
+    finally { setBusyCode(''); }
+  };
+
   const markRead = async (item: Item) => {
     const code = item.codigo_externo;
     setBusyCode(code);
@@ -312,6 +357,9 @@ export function OpportunityInbox({
       </div>
     </div>
 
+    {canManage && <div className="opportunity-exclusion-tools"><button type="button" onClick={() => { const next = !showExclusions; setShowExclusions(next); if (next) void loadExclusions(); }} aria-expanded={showExclusions}><Trash2 size={15}/> Exclusiones de la empresa ({exclusions.length})</button></div>}
+    {showExclusions && canManage && <section className="opportunity-exclusion-panel" aria-label="Exclusiones de la empresa">{exclusionsError && <p role="alert">{exclusionsError}</p>}{exclusions.length ? exclusions.map(exclusion => <article key={exclusion.code}><div><b>{exclusion.title || 'Título no informado'}</b><small>{exclusion.code}{exclusion.reason ? ` · ${exclusion.reason}` : ''}</small></div><button type="button" disabled={busyCode === exclusion.code} onClick={() => void restoreExclusion(exclusion)}><Undo2 size={14}/> Restaurar</button></article>) : <p>No hay exclusiones guardadas para esta empresa.</p>}</section>}
+
     {(indexedMode ? indexedLoading : loading) ? loadingSkeleton
       : (indexedMode ? indexedError : error) ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>{indexedMode ? 'No pudimos buscar en el índice' : 'No pudimos cargar las oportunidades'}</b><span>{indexedMode ? indexedError : error}</span><button type="button" onClick={() => indexedMode ? setQuery(current => `${current} `) : void load()}>Reintentar</button></div>
       : !indexedMode && !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Leasy podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
@@ -380,6 +428,7 @@ export function OpportunityInbox({
               <div className="opportunity-card-actions">
                 {filter === 'discarded' ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, true)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />} Recuperar</button> : isUnread ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void markRead(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Marcar leída</button> : <button type="button" className="opportunity-read-action" disabled title="Esta oportunidad ya está marcada como leída"><Check size={14} /> Leída</button>}
                 {filter !== 'discarded' && <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, false)}><Archive size={14} /> Descartar</button>}
+                {filter !== 'discarded' && canManage && <button type="button" className="opportunity-secondary-action opportunity-exclude-action" disabled={busyCode === item.codigo_externo} onClick={() => void permanentlyExclude(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Trash2 size={14} />} Eliminar de mis oportunidades</button>}
                 <button type="button" className="opportunity-secondary-action" disabled={savingCode === item.codigo_externo || Boolean(item.trackingCreatedAt)} onClick={() => void save(item.codigo_externo)}>{savingCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <ArrowRight size={14} />} {item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar en Seguimiento'}</button>
                 <button type="button" className="opportunity-primary-action" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14} /></button>
               </div>
@@ -398,13 +447,14 @@ export function OpportunityInbox({
                 <p className="opportunity-list-code">{item.codigo_externo || 'Código no informado'}</p>
                 <p className="opportunity-list-buyer">{item.organismo || 'Organismo comprador no informado'}</p>
                 <div className="opportunity-list-facts"><span><small>Cierre</small><b>{chileDate(item.fecha_cierre)}</b></span>{publishedAmount && <span><small>Monto publicado</small><b>{publishedAmount}</b></span>}</div>
-                {!isDiscarded && <p className="opportunity-list-evidence">{evidence ? <><b>{evidence.source}:</b> “{evidence.text}”</> : item.explanation || 'Evidencia breve no disponible; abre la ficha para revisar los datos.'}</p>}
+                {!isDiscarded && <p className="opportunity-list-evidence">{item.matchReasons?.find(reason => reason.startsWith('Evidencia directa ')) || (evidence ? <><b>{evidence.source}:</b> “{evidence.text}”</> : item.explanation || 'Evidencia breve no disponible; abre la ficha para revisar los datos.')}</p>}
                 {!isDiscarded && (item.explanation || item.evidence?.length) && <details className="opportunity-list-details"><summary>Ver evidencia y análisis</summary><p>{item.explanation}</p>{item.evidence?.length ? <ul>{item.evidence.map((entry, index) => <li key={`${item.codigo_externo}-${index}`}><b>{entry.source}:</b> “{entry.text}”</li>)}</ul> : null}</details>}
               </div>
               <div className="opportunity-list-actions">
                 {isDiscarded ? <button type="button" onClick={() => void setDiscarded(item, true)} disabled={busyCode === item.codigo_externo}>{busyCode === item.codigo_externo ? 'Recuperando…' : 'Recuperar'}</button> : <>
                   <button type="button" onClick={() => void markRead(item)} disabled={!isUnread || busyCode === item.codigo_externo}>{busyCode === item.codigo_externo ? 'Guardando…' : isUnread ? 'Marcar leída' : 'Leída'}</button>
-                  <button type="button" onClick={() => void setDiscarded(item, false)} disabled={busyCode === item.codigo_externo}>Descartar</button>
+                  {canManage && <button type="button" onClick={() => void setDiscarded(item, false)} disabled={busyCode === item.codigo_externo}>Descartar</button>}
+                  {canManage && <button type="button" onClick={() => void permanentlyExclude(item)} disabled={busyCode === item.codigo_externo}>{busyCode === item.codigo_externo ? 'Eliminando…' : 'Eliminar de mis oportunidades'}</button>}
                   <button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt) || savingCode === item.codigo_externo}>{savingCode === item.codigo_externo ? 'Guardando…' : item.trackingCreatedAt ? 'En seguimiento' : 'Guardar'}</button>
                 </>}
                 <button type="button" className="opportunity-list-primary" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={15}/></button>

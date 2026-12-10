@@ -3,21 +3,10 @@ import { currentCompanyContext } from './companyRequestContext.js';
 import { COMPANY_MATCH_EVALUATION_LIMIT, getCompanyMatches } from './companyService.js';
 import { planCatalog, isPlanId, type PlanId } from './subscriptionService.js';
 import { getOpportunityTeam, recordCompanyActivity, saveOpportunityTeam } from './collaborationService.js';
+import { preserveMatchOrder } from './opportunityMatchingLimits.js';
 
 export type OpportunityFeedFilter = 'recommended' | 'unread' | 'discarded';
 export const OPPORTUNITY_FEED_EVALUATION_LIMIT = COMPANY_MATCH_EVALUATION_LIMIT;
-type ListingCode = { codigo_externo: string };
-
-export function preserveMatchOrder<T extends ListingCode>(orderedMatches: T[], visibleCodes: ReadonlySet<string>): T[] {
-  const seen = new Set<string>();
-  return orderedMatches.filter(item => {
-    const code = String(item.codigo_externo);
-    if (!visibleCodes.has(code) || seen.has(code)) return false;
-    seen.add(code);
-    return true;
-  });
-}
-
 function currentContext() {
   const context = currentCompanyContext();
   if (!context?.userId || !context.companyId) throw new Error('Selecciona una empresa activa.');
