@@ -1,30 +1,67 @@
 {
-  "currency": "CLP",
+  "currency": "UF",
+  "billingPeriod": "monthly",
   "vatRate": 0.19,
   "plans": [
     {
       "id": "crece",
       "name": "Crece",
-      "priceClp": 0,
-      "audience": "Para empezar",
-      "description": "Ordena la búsqueda y evalúa tus primeras oportunidades públicas.",
-      "benefits": ["1 usuario activo", "3 análisis de fichas al mes", "Hasta 5 recomendaciones semanales", "Hasta 10 oportunidades activas en seguimiento", "Resumen y buscador"]
+      "priceUf": 0,
+      "description": "Para comenzar a ordenar el trabajo de oportunidades de tu empresa.",
+      "benefits": [
+        "1 usuario activo",
+        "3 análisis de fichas al mes",
+        "Hasta 5 recomendaciones semanales",
+        "Hasta 10 oportunidades activas en seguimiento",
+        "Resumen y buscador"
+      ],
+      "limits": {
+        "users": 1,
+        "analysesMonthly": 3,
+        "recommendationsWeekly": 5,
+        "trackedOpportunities": 10,
+        "marketAnalytics": false
+      }
     },
     {
-      "id": "vuela",
-      "name": "Vuela",
-      "priceClp": 49900,
-      "audience": "Para equipos pequeños",
-      "description": "Trabaja oportunidades cada semana con un equipo de hasta 3 personas.",
-      "benefits": ["3 usuarios activos", "30 análisis de fichas al mes", "Recomendaciones sin tope del plan", "Seguimiento sin tope del plan", "Inteligencia de mercado"]
+      "id": "escala",
+      "name": "Escala",
+      "priceUf": 1.2,
+      "description": "Más capacidad para equipos que trabajan oportunidades cada semana.",
+      "benefits": [
+        "3 usuarios activos",
+        "30 análisis de fichas al mes",
+        "Recomendaciones completas según el catálogo",
+        "Seguimiento sin tope del plan",
+        "Inteligencia de mercado"
+      ],
+      "limits": {
+        "users": 3,
+        "analysesMonthly": 30,
+        "recommendationsWeekly": null,
+        "trackedOpportunities": null,
+        "marketAnalytics": true
+      }
     },
     {
-      "id": "brilla",
-      "name": "Brilla",
-      "priceClp": 79900,
-      "audience": "Para operaciones con más actividad",
-      "description": "Aumenta la capacidad de análisis para equipos con mayor volumen de trabajo.",
-      "benefits": ["5 usuarios activos", "100 análisis de fichas al mes", "Recomendaciones sin tope del plan", "Seguimiento sin tope del plan", "Inteligencia de mercado"]
+      "id": "pro",
+      "name": "Pro",
+      "priceUf": 1.9,
+      "description": "Mayor capacidad y herramientas para equipos con más actividad.",
+      "benefits": [
+        "5 usuarios activos",
+        "100 análisis de fichas al mes",
+        "Recomendaciones completas según el catálogo",
+        "Seguimiento sin tope del plan",
+        "Inteligencia de mercado"
+      ],
+      "limits": {
+        "users": 5,
+        "analysesMonthly": 100,
+        "recommendationsWeekly": null,
+        "trackedOpportunities": null,
+        "marketAnalytics": true
+      }
     }
   ]
 }

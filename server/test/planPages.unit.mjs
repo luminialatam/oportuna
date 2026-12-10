@@ -1,29 +1,35 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const catalog = JSON.parse(readFileSync('Leasy.cl/dist/plan-catalog.json', 'utf8'));
-const service = readFileSync('server/src/subscriptionService.ts', 'utf8');
-const normalizedService = service.replaceAll('_', '');
+const catalog = JSON.parse(readFileSync('shared/planCatalog.json', 'utf8'));
+const publicCatalog = JSON.parse(readFileSync('Leasy.cl/dist/plan-catalog.json', 'utf8'));
 const publicPage = readFileSync('Leasy.cl/dist/planes/index.html', 'utf8');
-const publicRenderer = readFileSync('Leasy.cl/dist/leasy-global.js', 'utf8');
+const renderer = readFileSync('scripts/buildLeasyPublicSite.mjs', 'utf8');
 const subscriptionPage = readFileSync('src/SubscriptionPage.tsx', 'utf8');
-const authGate = readFileSync('src/AuthGate.tsx', 'utf8');
 
-assert.deepEqual(catalog.plans.map(({ id, name, priceClp }) => [id, name, priceClp]), [
-  ['crece', 'Crece', 0], ['vuela', 'Vuela', 49_900], ['brilla', 'Brilla', 79_900],
+assert.deepEqual(catalog.plans.map(({ id, name, priceUf, limits }) => [id, name, priceUf, limits.users, limits.analysesMonthly]), [
+  ['crece', 'Crece', 0, 1, 3], ['escala', 'Escala', 1.2, 3, 30], ['pro', 'Pro', 1.9, 5, 100],
 ]);
-for (const [id, price, annual, users, analyses] of [
-  ['crece', 0, 0, 1, 3], ['vuela', 49_900, 508_980, 3, 30], ['brilla', 79_900, 814_980, 5, 100],
-]) {
-  assert.match(normalizedService, new RegExp(`${id}: \\{ id: '${id}', name: '[^']+', priceClp: ${price}, annualPriceClp: ${annual}, users: ${users}, analysesMonthly: ${analyses}`));
+assert.deepEqual(publicCatalog.plans.map(({ id, name, priceUf }) => [id, name, priceUf]), [
+  ['crece', 'Crece', 0], ['escala', 'Escala', 1.2], ['pro', 'Pro', 1.9],
+]);
+assert.equal(publicCatalog.currency, catalog.currency);
+assert.equal(publicCatalog.billingPeriod, catalog.billingPeriod);
+assert.equal(publicCatalog.vatRate, catalog.vatRate);
+assert.equal('legacyMapping' in publicCatalog, false);
+for (const plan of catalog.plans) {
+  assert.match(publicPage, new RegExp(`<h3>${plan.name}</h3>`));
+  for (const benefit of plan.benefits) assert.ok(publicPage.includes(benefit), `public page omits ${benefit}`);
+  assert.ok(publicPage.includes(`returnTo=%2Fapp%2Fplanes%3Fplan%3D${plan.id}`), `public CTA omits selected plan ${plan.id}`);
 }
-assert.match(publicRenderer, /plan\.priceClp/);
-assert.match(publicRenderer, /\/app\/planes\?plan=\$\{plan\.id\}/);
-assert.match(publicRenderer, /Recomendado para equipos pequeños/);
-assert.match(publicPage, /solicitud no realiza cobros/);
-assert.doesNotMatch(publicPage, /30 días de prueba|Prueba 100% gratuita|Valores en UF/i);
-assert.match(subscriptionPage, /Recomendado/);
-assert.match(subscriptionPage, /Plan vigente de tu empresa/);
-assert.match(subscriptionPage, /modalidad \{summary\.billingPeriod/);
-assert.match(authGate, /params\.get\('intent'\) === 'register'/);
-console.log('Planes públicos y privados coinciden con precios, límites y planes admitidos por la suscripción.');
+assert.match(publicPage, /1,2 UF<small>al mes \+ IVA/);
+assert.match(publicPage, /1,9 UF<small>al mes \+ IVA/);
+assert.match(publicPage, /Precios mensuales en UF más IVA para Escala y Pro/);
+assert.doesNotMatch(publicPage, /Vuela|Brilla|49\.900|79\.900|CLP/);
+assert.match(renderer, /shared\/planCatalog\.json/);
+assert.match(subscriptionPage, /canonicalPlans/);
+assert.match(subscriptionPage, /legacyPlanMap/);
+assert.match(subscriptionPage, /Condición vigente conservada/);
+assert.match(subscriptionPage, /UF al mes \+ IVA/);
+assert.doesNotMatch(subscriptionPage, /Vuela|Brilla|49_900|79_900|Ahorra 15%/);
+console.log('Planes públicos y de la app usan el catálogo canónico vigente y conservan condiciones legadas.');

@@ -23,7 +23,7 @@ for (const path of ['/faq', '/ayuda']) {
   assert.doesNotMatch(html, /undefined/, `${path} has no misaligned card content`);
 }
 const plans = readFileSync(join(root, 'planes', 'index.html'), 'utf8');
-for (const plan of ['crece', 'vuela', 'brilla']) {
+for (const plan of ['crece', 'escala', 'pro']) {
   assert.match(plans, new RegExp(`returnTo=%2Fapp%2Fplanes%3Fplan%3D${plan}`), `public plan ${plan} survives registration`);
 }
 console.log('Public page routes resolve to their own static index; API/app paths and traversal are excluded.');
