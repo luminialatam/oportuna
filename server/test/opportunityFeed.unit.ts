@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const feed = readFileSync('server/src/opportunityFeedService.ts', 'utf8');
+const matching = readFileSync('server/src/companyService.ts', 'utf8');
+const route = readFileSync('server/src/index.ts', 'utf8');
+
+assert.match(feed, /OPPORTUNITY_FEED_EVALUATION_LIMIT\s*=\s*COMPANY_MATCH_EVALUATION_LIMIT/);
+assert.match(matching, /COMPANY_MATCH_EVALUATION_LIMIT\s*=\s*800/);
+assert.match(feed, /getCompanyMatches\(\{\s*includeAllItems:\s*true,\s*evaluationLimit:\s*OPPORTUNITY_FEED_EVALUATION_LIMIT\s*\}\)/);
+assert.match(feed, /recommendationsLimited:\s*matches\.evaluation\?\.limited\s*===\s*true/);
+assert.match(matching, /MATCH_CACHE_TTL_MS\s*=\s*5\s*\*\s*60_000/);
+assert.match(matching, /MATCH_CACHE_MAX_ENTRIES\s*=\s*6/);
+assert.match(matching, /while\s*\(matchCache\.size\s*>\s*MATCH_CACHE_MAX_ENTRIES\)/);
+assert.match(matching, /const pageLimit = Math\.min\(MATCH_BATCH_SIZE, remainingCandidates \+ \(evaluationLimit == null \? 0 : 1\)\)/);
+assert.match(matching, /const rowsToScore = batchRows\.slice\(0, remainingCandidates\)/);
+assert.match(matching, /evaluationLimited = batchRows\.length > rowsToScore\.length/);
+assert.match(readFileSync('server/src/proactiveSearchService.ts', 'utf8'), /evaluationLimit:COMPANY_MATCH_EVALUATION_LIMIT/);
+assert.match(route, /\[opportunities-feed\] completed filter=.*candidates=.*queries=.*heap_delta_bytes=.*limited=/);
+assert.match(route, /\[opportunities-feed\] failed filter=.*error_type=/);
+assert.match(route, /getCompanyMatches\(\{\s*board:\s*req\.query\.view === 'board',\s*evaluationLimit:\s*COMPANY_MATCH_EVALUATION_LIMIT\s*\}\)/);
+const proactive = readFileSync('server/src/proactiveSearchService.ts', 'utf8');
+assert.match(proactive, /INSERT IGNORE INTO company_proactive_matches[\s\S]{0,220}VALUES \$\{rows\}/);
+assert.match(proactive, /limited:Boolean\(result\.evaluation\?\.limited\)/);
+process.stdout.write('PASS opportunity feed evaluation cap, partial-results disclosure, bounded cache, and sanitized timing diagnostics.\n');

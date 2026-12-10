@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OpportunityInbox } from '../../src/OpportunityInbox.js';
@@ -21,4 +22,15 @@ assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'not_p
 assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'source_missing' }), 'Visible en la fuente, no cargado');
 assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'unverified' }), 'No cargado');
 assert.equal(opportunityPrimaryFacts({}).amount, null, 'unknown amounts stay out of the primary card facts');
+const inboxSource = readFileSync('src/OpportunityInbox.tsx', 'utf8');
+const inboxStyles = readFileSync('src/styles.css', 'utf8');
+assert.match(inboxSource, /useState<'list' \| 'board'>\('list'\)/, 'the saved default remains the clean list view');
+assert.match(inboxSource, /Se revisaron hasta 800 licitaciones candidatas/, 'bounded matching is disclosed as potentially partial');
+assert.match(inboxSource, /opportunity-list-details/, 'secondary evidence can be expanded from a compact list row');
+assert.match(inboxSource, /Marcar leída/, 'list rows retain the read-state action');
+assert.match(inboxSource, /Descartar/, 'list rows retain the dismiss action');
+assert.match(inboxSource, /Guardar.{0,50}Seguimiento|Guardar en Seguimiento/, 'list rows retain save-to-tracking actions');
+assert.match(inboxSource, /Ver ficha/, 'list rows retain access to the official tender detail view');
+assert.match(inboxStyles, /\.opportunity-list-view\{display:grid;gap:14px/, 'list rows are visibly separated');
+assert.match(inboxStyles, /@media\(max-width:560px\).*opportunity-list-row/s, 'list layout has a mobile breakpoint');
 process.stdout.write('PASS opportunity filters, initial loading skeleton, card facts, and published/missing amount distinctions.\n');

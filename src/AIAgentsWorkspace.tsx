@@ -56,11 +56,12 @@ export function AIAgentsWorkspace({ companyName, companyId, onOpen, onSave, onNa
   const [details, setDetails] = useState<Record<string, ListingDetail>>({});
   const [loading, setLoading] = useState(true);
   const [detailBusy, setDetailBusy] = useState('');
+  const [matchingLimited, setMatchingLimited] = useState(false);
   const [error, setError] = useState('');
   const [active, setActive] = useState<Agent>('match');
 
   const load = useCallback(async () => {
-    if (!companyId || !companyName) { setOpportunities([]); setTracked([]); setRates([]); setLoading(false); return; }
+    if (!companyId || !companyName) { setOpportunities([]); setTracked([]); setRates([]); setMatchingLimited(false); setLoading(false); return; }
     setLoading(true); setError('');
     try {
       const responses = await Promise.all([
@@ -74,6 +75,7 @@ export function AIAgentsWorkspace({ companyName, companyId, onOpen, onSave, onNa
         return body;
       }));
       setOpportunities(Array.isArray(data[0].items) ? data[0].items : []);
+      setMatchingLimited(data[0].evaluation?.limited === true);
       setTracked(Array.isArray(data[1].items) ? data[1].items : []);
       setRates(Array.isArray(data[2].items) ? data[2].items : []);
       setDetails({});
@@ -144,6 +146,7 @@ export function AIAgentsWorkspace({ companyName, companyId, onOpen, onSave, onNa
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{agents.map(agent => <button key={agent.id} type="button" onClick={() => setActive(agent.id)} aria-pressed={active === agent.id} className={`rounded-xl border p-4 text-left transition-colors ${active === agent.id ? 'border-[#8065F5] bg-[#FAF8FF]' : 'border-[#E1E4EA] bg-white hover:border-[#C5B8FF]'}`}><b>{agent.name}</b><p className="mt-2 text-sm leading-5 text-[#737D91]">{agent.description}</p><span className="mt-3 inline-flex text-sm font-semibold text-[#5636D9]">{agent.action} <ArrowRight size={14} className="ml-1"/></span></button>)}</div>
     <section className="space-y-3 rounded-xl border border-[#E1E4EA] bg-white p-4 sm:p-5"><header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{selected.name}</h2><p className="text-sm text-[#737D91]">Fuentes: Oportunidades, Seguimiento y Precios base · {companyName}</p></div><button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold"><RefreshCw size={14}/> Actualizar</button></header>
       {active === 'margin' && <div className="rounded-lg bg-[#FAFAFC] p-3 text-sm text-[#5D6472]">Precios base: {rates.length} tarifas encontradas en la empresa activa; {rates.filter(rate => rate.active).length} activas. El margen es bruto y se calcula con tarifa base y cantidad/unidad compatibles.</div>}
+      {matchingLimited && <p className="opportunity-coverage-note" role="status">Las coincidencias de esta vista se calcularon sobre hasta 800 candidatas. La lista puede no incluir todas las oportunidades del índice.</p>}
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error} <button className="ml-2 underline" onClick={() => void load()}>Reintentar</button></div>}
       {loading ? <div role="status" className="flex justify-center gap-2 p-8 text-sm text-[#737D91]"><LoaderCircle className="animate-spin" size={17}/> Cargando datos de la empresa…</div> : !error && <div className="space-y-3">{content}</div>}
     </section>

@@ -255,6 +255,21 @@ export async function suggestCommercialTerms(input: { nombre: string; categoria:
 const MATCH_BATCH_SIZE = 1000;
 const MATCH_MAX_DURATION_MS = 30_000;
 const MATCH_BOARD_LIMIT = 30;
+export const COMPANY_MATCH_EVALUATION_LIMIT = 800;
+const MATCH_CACHE_TTL_MS = 5 * 60_000;
+const MATCH_CACHE_MAX_ENTRIES = 6;
+
+function rememberCompanyMatch(key: string, value: any, ttlMs: number) {
+  const now = Date.now();
+  for (const [cacheKey, entry] of matchCache) if (entry.expires <= now) matchCache.delete(cacheKey);
+  matchCache.delete(key);
+  matchCache.set(key, { value, expires: now + ttlMs });
+  while (matchCache.size > MATCH_CACHE_MAX_ENTRIES) {
+    const oldest = matchCache.keys().next().value;
+    if (oldest === undefined) break;
+    matchCache.delete(oldest);
+  }
+}
 
 export async function getCompanyMatches(options: { includeAllItems?: boolean; board?: boolean; evaluationLimit?: number; commercialClassification?: boolean } = {}) {
   const startedAt = Date.now();
@@ -280,7 +295,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const matchingBasis = productRows.length ? 'catalog' : 'profile_keywords';
   const profileKeywordCount = jsonList(profile?.palabras_clave).length;
   const indexStatus = { totalListings: Number(indexRows[0]?.total ?? 0), discardedListings: Number(discardedRows[0]?.total ?? 0), lastSuccessfulSyncAt: syncRows[0]?.finishedAt ?? null, lastSuccessfulSyncDate: syncRows[0]?.checkedDate ?? null };
-  const empty = { configured: products.length > 0, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total: 0, high: 0, medium: 0, exploratory: 0, closingSoon: 0, candidatesEvaluated: 0, evaluation: { evaluatedListings: 0, batches: 0, queryCount, durationMs: Date.now() - startedAt, batchSize: MATCH_BATCH_SIZE, peakHeapDeltaBytes: 0 }, coverage: { indexed: 0, limited: 0 }, indexStatus, items: [], disclaimer: 'La relevancia comercial se basa en el catálogo o las palabras clave del perfil y los datos indexados. No confirma elegibilidad; revisa las bases oficiales.' };
+  const empty = { configured: products.length > 0, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total: 0, high: 0, medium: 0, exploratory: 0, closingSoon: 0, candidatesEvaluated: 0, evaluation: { evaluatedListings: 0, batches: 0, queryCount, durationMs: Date.now() - startedAt, batchSize: MATCH_BATCH_SIZE, candidateLimit: options.evaluationLimit ?? null, limited: false, peakHeapDeltaBytes: 0 }, coverage: { indexed: 0, limited: 0 }, indexStatus, items: [], disclaimer: 'La relevancia comercial se basa en el catálogo o las palabras clave del perfil y los datos indexados. No confirma elegibilidad; revisa las bases oficiales.' };
   if (!products.length) return empty;
   const profileTerms = [...new Set([...terms(String(profile?.actividad ?? '')), ...jsonList(profile?.rubros).flatMap(terms), ...jsonList(profile?.palabras_clave).flatMap(terms)])];
   for (const product of products) product.profileTerms = profileTerms;
@@ -317,7 +332,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
     filterValues.push(...regions.map(region => `%${region}%`));
   }
   const globalExclusions = jsonList(profile?.terminos_excluidos);
-  let evaluatedListings = 0, batches = 0, cursorId = 0;
+  let evaluatedListings = 0, batches = 0, cursorId = 0, evaluationLimited = false;
   let total = 0, high = 0, medium = 0, exploratory = 0, closingSoon = 0, indexed = 0, limited = 0;
   const topResults: any[] = [];
   const scoreRows = (candidateRows: any[]) => {
@@ -400,6 +415,11 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   } else {
     while (true) {
       if (Date.now() - startedAt > MATCH_MAX_DURATION_MS) throw new Error('El Match completo superó el límite de 30 segundos. Vuelve a intentarlo cuando haya menos carga.');
+      const remainingCandidates = evaluationLimit == null ? MATCH_BATCH_SIZE : evaluationLimit - evaluatedListings;
+      if (remainingCandidates <= 0) break;
+      // Read one extra candidate only to tell the UI whether this result was
+      // truncated; never score or retain that extra row.
+      const pageLimit = Math.min(MATCH_BATCH_SIZE, remainingCandidates + (evaluationLimit == null ? 0 : 1));
       const [batchRows] = await query(`SELECT l.id,l.codigo_externo,l.nombre,l.codigo_estado,l.fecha_cierre,l.fecha_publicacion,
       COALESCE(l.organismo,JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.NombreOrganismo')),JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.NombreOrganismo'))) organismo,
       JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.VisibilidadMonto')) amount_visibility,
@@ -410,9 +430,12 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
         COALESCE(GROUP_CONCAT(DISTINCT CONCAT_WS(' ',li.nombre,li.descripcion,li.categoria,li.search_text) SEPARATOR ' '),'') item_text
         FROM (SELECT l.id FROM licitaciones l WHERE ${filters.join(' AND ')} AND l.id>? ORDER BY l.id ASC LIMIT ?) page
         JOIN licitaciones l ON l.id=page.id LEFT JOIN licitacion_items li ON li.codigo_externo=l.codigo_externo
-        GROUP BY l.id ORDER BY l.id ASC`, [...filterValues,cursorId,MATCH_BATCH_SIZE]);
+        GROUP BY l.id ORDER BY l.id ASC`, [...filterValues,cursorId,pageLimit]);
       if (!batchRows.length) break;
-      batches++; scoreRows(batchRows);
+      const rowsToScore = batchRows.slice(0, remainingCandidates);
+      evaluationLimited = batchRows.length > rowsToScore.length;
+      batches++; scoreRows(rowsToScore);
+      if (evaluationLimited) break;
       cursorId=Number(batchRows[batchRows.length-1].id);
       peakHeapUsed=Math.max(peakHeapUsed,process.memoryUsage().heapUsed);
       if (Date.now() - startedAt > MATCH_MAX_DURATION_MS) throw new Error('El Match completo superó el límite de 30 segundos. Vuelve a intentarlo cuando haya menos carga.');
@@ -422,9 +445,9 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   }
   const durationMs=Date.now()-startedAt;
   const value = { configured: true, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total, high, medium, exploratory, closingSoon, candidatesEvaluated: evaluatedListings, indexStatus,
-    evaluation: { evaluatedListings, batches, queryCount, durationMs, batchSize: MATCH_BATCH_SIZE, peakHeapDeltaBytes: Math.max(0,peakHeapUsed-initialHeap) },
+    evaluation: { evaluatedListings, batches, queryCount, durationMs, batchSize: MATCH_BATCH_SIZE, candidateLimit: evaluationLimit, limited: evaluationLimited, peakHeapDeltaBytes: Math.max(0,peakHeapUsed-initialHeap) },
     coverage: { indexed, limited }, items: topResults, disclaimer: 'Coincidencia estimada según evidencias del catálogo o las palabras clave del perfil, título, descripción y partidas. No confirma elegibilidad; revisa las bases oficiales.' };
-  matchCache.set(key, { value, expires: Date.now() + 30_000 }); if (matchCache.size > 200) matchCache.clear();
+  rememberCompanyMatch(key, value, evaluationLimit === COMPANY_MATCH_EVALUATION_LIMIT ? MATCH_CACHE_TTL_MS : 30_000);
   resolveMatch(value);
   return visibleMatches(value);
   } catch (error) {

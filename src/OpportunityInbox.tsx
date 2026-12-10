@@ -33,7 +33,7 @@ type Item = {
   trackingCreatedAt?: string | null;
   trackingState?: string | null;
 };
-type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; items: Item[] };
+type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; recommendationsLimited?: boolean; items: Item[] };
 type Counts = Record<Filter, number | null>;
 
 const chileDate = (value: string | null) => {
@@ -74,6 +74,7 @@ export function OpportunityInbox({
   const [items, setItems] = useState<Item[]>([]);
   const [counts, setCounts] = useState<Counts>(initialCounts);
   const [configured, setConfigured] = useState(true);
+  const [recommendationsLimited, setRecommendationsLimited] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyCode, setBusyCode] = useState('');
   const [savingCode, setSavingCode] = useState('');
@@ -106,6 +107,7 @@ export function OpportunityInbox({
       const loadedItems = Array.isArray(data.items) ? data.items : [];
       setItems(loadedItems);
       setConfigured(data.configured !== false);
+      setRecommendationsLimited(data.recommendationsLimited === true);
       const total = Number.isFinite(Number(data.total)) ? Number(data.total) : loadedItems.length;
       setCounts(current => ({
         ...current,
@@ -317,6 +319,7 @@ export function OpportunityInbox({
       : visibleItems.length === 0 ? <div className="opportunity-state opportunity-state-empty"><span className="opportunity-state-icon"><Search size={24} /></span><b>No hay resultados para esta búsqueda</b><span>Prueba con palabras del nombre, código, organismo o partidas.</span><button type="button" onClick={() => setQuery('')}>Limpiar búsqueda</button></div>
       : <>
         {query && <p className="opportunity-results-summary" aria-live="polite">{indexedMode ? 'Búsqueda directa en nombre, descripción oficial y partidas indexadas. Solo se muestran licitaciones vigentes.' : 'Escribe al menos dos caracteres para buscar en todo el índice. La búsqueda por código exacto sigue disponible.'}</p>}
+        {!indexedMode && recommendationsLimited && <p className="opportunity-coverage-note" role="status">Se revisaron hasta 800 licitaciones candidatas para mantener la carga estable. Esta lista puede no incluir todas las coincidencias.</p>}
         {canManage && <div className="opportunity-bulk-toolbar" aria-label="Acciones masivas">
           <label><input type="checkbox" checked={visibleItems.length > 0 && visibleItems.slice(0, 100).every(item => selectedCodes.includes(item.codigo_externo))} onChange={event => setSelectedCodes(event.target.checked ? [...new Set([...selectedCodes, ...visibleItems.slice(0, 100).map(item => item.codigo_externo)])].slice(0, 100) : selectedCodes.filter(code => !visibleItems.slice(0, 100).some(item => item.codigo_externo === code)))}/> Seleccionar visibles, máx. 100 ({selectedCodes.filter(code => visibleItems.some(item => item.codigo_externo === code)).length})</label>
           <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('read')}>Marcar leídas</button>
@@ -383,13 +386,31 @@ export function OpportunityInbox({
             </article>;
           })}
         </div> : <div className="opportunity-list-view">
-          {visibleItems.map(item => <article className="opportunity-list-row" key={item.codigo_externo}>
-            {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
-            <div className="opportunity-list-main"><b>{item.nombre || 'Nombre no informado'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small>{item.evidence?.[0] ? <small><b>{item.evidence[0].source}:</b> “{item.evidence[0].text}”</small> : null}</div>
-            <span className="opportunity-match-badge">{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
-            <span className="opportunity-list-close">{item.fecha_cierre ? chileDate(item.fecha_cierre) : 'Cierre no informado'}{item.monto_estado || item.monto_estimado != null ? <small>{opportunityAmountLabel(item)}</small> : null}</span>
-            <div className="opportunity-list-actions"><button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt)}>{item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar'}</button><button type="button" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14}/></button></div>
-          </article>)}
+          {visibleItems.map(item => {
+            const isDiscarded = filter === 'discarded';
+            const isUnread = !item.readAt;
+            const evidence = item.evidence?.[0];
+            const publishedAmount = (item.monto_estado === 'published' || (!item.monto_estado && item.monto_estimado != null)) ? opportunityAmountLabel(item) : null;
+            return <article className="opportunity-list-row" key={item.codigo_externo}>
+              <div className="opportunity-list-select">{canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}</div>
+              <div className="opportunity-list-content">
+                <div className="opportunity-list-heading"><h2>{item.nombre || 'Nombre no informado'}</h2><span className="opportunity-match-badge">{levelFor(item)}</span></div>
+                <p className="opportunity-list-code">{item.codigo_externo || 'Código no informado'}</p>
+                <p className="opportunity-list-buyer">{item.organismo || 'Organismo comprador no informado'}</p>
+                <div className="opportunity-list-facts"><span><small>Cierre</small><b>{chileDate(item.fecha_cierre)}</b></span>{publishedAmount && <span><small>Monto publicado</small><b>{publishedAmount}</b></span>}</div>
+                {!isDiscarded && <p className="opportunity-list-evidence">{evidence ? <><b>{evidence.source}:</b> “{evidence.text}”</> : item.explanation || 'Evidencia breve no disponible; abre la ficha para revisar los datos.'}</p>}
+                {!isDiscarded && (item.explanation || item.evidence?.length) && <details className="opportunity-list-details"><summary>Ver evidencia y análisis</summary><p>{item.explanation}</p>{item.evidence?.length ? <ul>{item.evidence.map((entry, index) => <li key={`${item.codigo_externo}-${index}`}><b>{entry.source}:</b> “{entry.text}”</li>)}</ul> : null}</details>}
+              </div>
+              <div className="opportunity-list-actions">
+                {isDiscarded ? <button type="button" onClick={() => void setDiscarded(item, true)} disabled={busyCode === item.codigo_externo}>{busyCode === item.codigo_externo ? 'Recuperando…' : 'Recuperar'}</button> : <>
+                  <button type="button" onClick={() => void markRead(item)} disabled={!isUnread || busyCode === item.codigo_externo}>{busyCode === item.codigo_externo ? 'Guardando…' : isUnread ? 'Marcar leída' : 'Leída'}</button>
+                  <button type="button" onClick={() => void setDiscarded(item, false)} disabled={busyCode === item.codigo_externo}>Descartar</button>
+                  <button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt) || savingCode === item.codigo_externo}>{savingCode === item.codigo_externo ? 'Guardando…' : item.trackingCreatedAt ? 'En seguimiento' : 'Guardar'}</button>
+                </>}
+                <button type="button" className="opportunity-list-primary" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={15}/></button>
+              </div>
+            </article>;
+          })}
         </div>}
       </>}
   </section>;
