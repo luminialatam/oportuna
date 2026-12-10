@@ -134,6 +134,21 @@ header.fixed>div:first-child>div:last-of-type>a:first-of-type{background:transpa
 .leasy-pricing-grid{align-items:stretch!important}
 .leasy-plan-card{isolation:isolate;min-height:100%;border-radius:22px!important;box-shadow:0 12px 30px rgba(32,48,86,.09)!important}
 .leasy-plan-card::before{content:none!important}
+.leasy-plan-grid{align-items:stretch;gap:18px}
+.leasy-plan{position:relative;display:flex;flex-direction:column;min-width:0;padding:26px 24px 22px;background:#fff;border:1px solid #e1e5ed;border-radius:20px;box-shadow:0 8px 24px rgba(25,42,75,.07);transition:transform .18s ease,box-shadow .18s ease}
+.leasy-plan:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(25,42,75,.12)}
+.leasy-plan-featured{border:2px solid #5636d9;box-shadow:0 12px 30px rgba(86,54,217,.14)}
+.leasy-plan-label{display:block;color:#5636d9;font-size:12px;font-weight:750;letter-spacing:.045em;text-transform:uppercase}
+.leasy-plan-recommended{align-self:flex-start;margin:9px 0 2px;padding:5px 9px;border-radius:999px;background:#eeeaff;color:#3e0bc2;font-size:11px;font-weight:750}
+.leasy-plan h3{margin:12px 0 4px;color:#171a24;font-size:25px;font-weight:800;letter-spacing:-.035em}
+.leasy-plan>p{margin:6px 0;color:#5d6472;line-height:1.55}
+.leasy-plan .leasy-price{margin:6px 0 10px;color:#171a24;font-size:27px;font-weight:800;letter-spacing:-.03em}
+.leasy-plan .leasy-price small{font-size:13px;font-weight:600;letter-spacing:0;color:#667085}
+.leasy-plan ul{display:grid;gap:11px;margin:14px 0 22px;padding:0;list-style:none;color:#4c5568;font-size:14px;line-height:1.45}
+.leasy-plan li{position:relative;padding-left:23px}
+.leasy-plan li::before{content:'✓';position:absolute;left:0;color:#16845b;font-weight:800}
+.leasy-plan>.leasy-button{margin-top:auto;width:100%;text-align:center}
+@media(max-width:800px){.leasy-plan{padding:22px 20px}}
 .leasy-plan-crece{background:#f1f6ff!important;border:1px solid #d6e4fc!important}
 .leasy-plan-crece>div:first-child>div:last-child{background:#e7efff!important;color:#315dd1!important}
 .leasy-plan-crece .price-val{color:#315dd1!important}

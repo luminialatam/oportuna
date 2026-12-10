@@ -32,6 +32,7 @@
     "test:company-matches": "tsx server/test/companyMatchProfileKeywords.simulated.ts && tsx server/test/companyMatchBatches.simulated.ts && tsx server/test/companyCommercialIntent.simulated.ts",
     "test:page-load-states": "node --import tsx server/test/pageLoadStates.unit.ts",
     "test:subscription-page-load": "TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx src/SubscriptionPage.unit.tsx",
+    "test:plan-pages": "node server/test/planPages.unit.mjs",
     "test:commercial-intent": "tsx server/test/companyCommercialIntent.simulated.ts",
     "test:commercial-decision": "node --import tsx server/test/commercialDecision.unit.ts",
     "test:analytics-filters": "node --import tsx server/test/analyticsFilters.unit.ts",

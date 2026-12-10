@@ -8,9 +8,9 @@ type PlanRequest = { id: number; requestedPlan: PlanId; billingPeriod: BillingPe
 type Summary = { plan: Plan; billingPeriod: BillingPeriod; usage: { activeUsers: number; pendingInvitations: number; analysesMonthly: number; trackedOpportunities: number; recommendationsWeekly: number } };
 
 const features = [
-  { id: 'crece' as const, title: 'Crece', users: '1 usuario activo', analyses: '3 análisis de fichas al mes', recommendations: 'Hasta 5 recomendaciones semanales', tracking: 'Hasta 10 oportunidades activas en seguimiento', analytics: false },
-  { id: 'vuela' as const, title: 'Vuela', users: '3 usuarios activos', analyses: '30 análisis de fichas al mes', recommendations: 'Recomendaciones completas según el catálogo', tracking: 'Seguimiento sin tope del plan', analytics: true },
-  { id: 'brilla' as const, title: 'Brilla', users: '5 usuarios activos', analyses: '100 análisis de fichas al mes', recommendations: 'Recomendaciones completas según el catálogo', tracking: 'Seguimiento sin tope del plan', analytics: true },
+  { id: 'crece' as const, title: 'Crece', audience: 'Para empezar', description: 'Ordena la búsqueda y evalúa tus primeras oportunidades.', users: '1 usuario activo', analyses: '3 análisis de fichas al mes', recommendations: 'Hasta 5 recomendaciones semanales', tracking: 'Hasta 10 oportunidades activas en seguimiento', analytics: false },
+  { id: 'vuela' as const, title: 'Vuela', audience: 'Para equipos pequeños', description: 'Trabaja oportunidades cada semana en equipo.', users: '3 usuarios activos', analyses: '30 análisis de fichas al mes', recommendations: 'Recomendaciones sin tope del plan', tracking: 'Seguimiento sin tope del plan', analytics: true },
+  { id: 'brilla' as const, title: 'Brilla', audience: 'Para mayor actividad', description: 'Más capacidad de análisis para equipos con mayor volumen.', users: '5 usuarios activos', analyses: '100 análisis de fichas al mes', recommendations: 'Recomendaciones sin tope del plan', tracking: 'Seguimiento sin tope del plan', analytics: true },
 ];
 const money = (amount: number) => new Intl.NumberFormat('es-CL').format(amount);
 const planPrice = (plan: Plan, period: BillingPeriod) => plan.id === 'crece' ? 'Gratis' : `$${money(period === 'annual' ? plan.annualPriceClp : plan.priceClp)} CLP al ${period === 'annual' ? 'año' : 'mes'} + IVA`;
@@ -83,7 +83,7 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
     <header className="border-b border-[#E1E4EA] pb-4">
       <div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#5636D9]"><Sparkles size={15} /> Cuenta</div>
       <h1 className="text-2xl font-bold text-[#171A24]">Plan y suscripción</h1>
-      <p className="mt-1 text-sm text-[#5D6472]">Solicita un cambio de plan. La activación es manual y esta pantalla no procesa cobros.</p>
+      <p className="mt-1 max-w-3xl text-sm text-[#5D6472]">Compara los límites reales de cada plan. Los cambios se solicitan desde aquí y requieren revisión manual; esta pantalla no procesa cobros.</p>
     </header>
     {loading ? <div className="flex items-center gap-2 rounded-xl border border-[#E1E4EA] bg-white p-6 text-sm text-[#5D6472]"><LoaderCircle size={18} className="animate-spin" /> Cargando plan…</div> : null}
     {error ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}<button className="ml-3 font-semibold underline" onClick={() => void load()}>Reintentar</button></div> : null}
@@ -91,7 +91,7 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
     {summary && current ? <>
       <section className="rounded-2xl border border-[#5636D9]/25 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><span className="text-xs font-bold uppercase tracking-wide text-[#5636D9]">Plan activo</span><h2 className="mt-1 text-xl font-bold text-[#171A24]">{current.title}</h2><p className="mt-1 text-sm text-[#5D6472]">{planPrice(plan!, summary.billingPeriod)}</p></div>
+          <div><span className="text-xs font-bold uppercase tracking-wide text-[#5636D9]">Plan vigente de tu empresa</span><h2 className="mt-1 text-xl font-bold text-[#171A24]">{current.title}</h2><p className="mt-1 text-sm text-[#5D6472]">{planPrice(plan!, summary.billingPeriod)} · modalidad {summary.billingPeriod === 'annual' ? 'anual' : 'mensual'}</p><p className="mt-2 max-w-2xl text-sm text-[#5D6472]">{current.description} El nombre y los límites corresponden al plan registrado para tu empresa.</p></div>
           <span className="rounded-full bg-[#f0edff] px-3 py-1 text-xs font-semibold text-[#5636D9]">Activación manual</span>
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -121,8 +121,8 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
           const optionPrice = option.id === 'crece' ? 'Gratis' : `$${money(period === 'annual' ? planCatalogPrice(option.id, 'annual') : planCatalogPrice(option.id, 'monthly'))} CLP al ${period === 'annual' ? 'año' : 'mes'} + IVA`;
           const isCurrent = option.id === current.id;
           const isCurrentSelection = isCurrent && (option.id === 'crece' || summary.billingPeriod === period);
-          return <article key={option.id} className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${isCurrent ? 'border-[#5636D9] ring-1 ring-[#5636D9]' : 'border-[#E1E4EA]'}`}>
-            <div className="flex items-start justify-between gap-2"><div><h3 className="text-lg font-bold text-[#171A24]">{option.title}</h3><p className="mt-1 min-h-10 text-sm font-semibold text-[#5636D9]">{optionPrice}</p></div>{isCurrent && <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-semibold text-[#5636D9]">Plan actual</span>}</div>
+          return <article key={option.id} className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${option.id === 'vuela' ? 'border-[#5636D9] ring-1 ring-[#5636D9]' : 'border-[#E1E4EA]'}`}>
+            <div className="flex items-start justify-between gap-2"><div><span className="text-xs font-semibold uppercase tracking-wide text-[#737D91]">{option.audience}</span><h3 className="mt-1 text-lg font-bold text-[#171A24]">{option.title}</h3><p className="mt-1 text-sm text-[#5D6472]">{option.description}</p><p className="mt-3 min-h-7 text-sm font-semibold text-[#5636D9]">{optionPrice}</p></div><div className="flex shrink-0 flex-col items-end gap-2">{option.id === 'vuela' && <span className="rounded-full bg-[#5636D9] px-2.5 py-1 text-[11px] font-semibold text-white">Recomendado</span>}{isCurrent && <span className="rounded-full bg-[#f0edff] px-2.5 py-1 text-[11px] font-semibold text-[#5636D9]">Plan vigente</span>}</div></div>
             <ul className="mt-4 flex-1 space-y-3 text-sm text-[#4C5568]">{[option.users, option.analyses, option.recommendations, option.tracking, ...(option.analytics ? ['Inteligencia de mercado'] : ['Resumen y buscador'])].map(feature => <li key={feature} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /><span>{feature}</span></li>)}</ul>
             {option.analytics && <p className="mt-4 text-xs text-[#737D91]">Incluye los cinco principales compradores por licitaciones indexadas de los últimos 30 días.</p>}
             {canRequest ? <button type="button" disabled={!requestsLoaded || Boolean(pendingRequest) || submittingPlan !== null || isCurrentSelection} onClick={() => void requestPlan(option.id)} className={`subscription-plan-action mt-5 inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold ${pendingRequest || !requestsLoaded ? 'is-disabled' : ''}`} title={pendingRequest ? 'Ya existe una solicitud en revisión para esta empresa' : undefined}>{submittingPlan === option.id || (!requestsLoaded && !pendingRequest) ? <LoaderCircle size={16} className="animate-spin" /> : null}{!requestsLoaded ? 'Verificando solicitud…' : pendingRequest ? (pendingRequest.requestedPlan === option.id ? 'Solicitud en revisión' : 'Esperando resolución') : submittingPlan === option.id ? 'Enviando…' : isCurrentSelection ? 'Plan actual' : isCurrent ? 'Solicitar cambio de modalidad' : `Solicitar ${option.title}`}</button> : null}

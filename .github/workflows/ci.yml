@@ -58,6 +58,8 @@ jobs:
           for test_name in \
             test:script-targets \
             test:app-routes \
+            test:plan-pages \
+            test:subscription-page-load \
             test:runtime \
             test:mysql-diagnostics \
             test:sharkasp-runtime-config \

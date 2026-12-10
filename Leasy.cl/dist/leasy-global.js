@@ -132,12 +132,13 @@
       }
       container.innerHTML = `<div class="leasy-plan-grid">${PLAN_CATALOG.map((plan, index) => `
         <article class="leasy-plan ${index === 1 ? 'leasy-plan-featured' : ''}">
-          <span class="leasy-plan-label">${index === 0 ? 'Para comenzar' : index === 1 ? 'Más herramientas' : 'Para equipos'}</span>
+          <span class="leasy-plan-label">${plan.audience}</span>
+          ${index === 1 ? '<span class="leasy-plan-recommended">Recomendado para equipos pequeños</span>' : ''}
           <h3>${plan.name}</h3>
-          <p class="leasy-price">${plan.priceUf === 0 ? 'Gratis' : `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(plan.priceUf)} UF <small>+ IVA / mes</small>`}</p>
+          <p class="leasy-price">${plan.priceClp === 0 ? 'Gratis' : `$${new Intl.NumberFormat('es-CL').format(plan.priceClp)} CLP <small>+ IVA / mes</small>`}</p>
           <p>${plan.description}</p>
           <ul>${plan.benefits.map((feature) => `<li>${feature}</li>`).join('')}</ul>
-          <a class="leasy-button ${index === 1 ? '' : 'leasy-button-secondary'}" href="${APP_URL}?plan=${encodeURIComponent(plan.id)}&intent=register">${plan.priceUf === 0 ? 'Comenzar gratis' : 'Probar 30 días gratis'}</a>
+          <a class="leasy-button ${index === 1 ? '' : 'leasy-button-secondary'}" href="${REGISTER_URL}&returnTo=${encodeURIComponent(`/app/planes?plan=${plan.id}`)}">${plan.priceClp === 0 ? 'Crear cuenta gratis' : 'Ver este plan en la app'}</a>
         </article>`).join('')}</div>`;
     });
   }

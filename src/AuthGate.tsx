@@ -39,7 +39,7 @@ export function AuthGate({ onAuthenticated, initialError = '' }: { onAuthenticat
   const params = new URLSearchParams(window.location.search);
   const returnTo = appRouteFromReturnTo(params.get('returnTo'));
   const [mode, setMode] = useState<'login' | 'register' | 'invite' | 'reset'>(
-    params.has('resetPassword') ? 'reset' : params.has('invitation') ? 'invite' : 'login'
+    params.has('resetPassword') ? 'reset' : params.has('invitation') ? 'invite' : params.get('intent') === 'register' ? 'register' : 'login'
   );
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
