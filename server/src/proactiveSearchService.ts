@@ -1,5 +1,5 @@
 import pool from './db.js';
-import { getCompanyMatches } from './companyService.js';
+import { COMPANY_MATCH_EVALUATION_LIMIT, getCompanyMatches } from './companyService.js';
 import { resolveCurrentCompanyId } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 import { loadRuntimeConfig } from './runtimeConfig.js';
@@ -37,25 +37,40 @@ export async function saveProactiveSearchPreferences(input:{enabled:boolean;freq
 }
 
 async function evaluateCompany(companyId:number,cutoff:Date|null){
-  const result=await runWithCompanyContext({userId:0,companyId,role:'admin',platformRole:'user'},()=>getCompanyMatches({includeAllItems:true}));
+  const result=await runWithCompanyContext({userId:0,companyId,role:'admin',platformRole:'user'},()=>getCompanyMatches({includeAllItems:true,evaluationLimit:COMPANY_MATCH_EVALUATION_LIMIT}));
   let created=0;const newMatches:OpportunityEmailItem[]=[];
-  for(const item of result.items??[]){
-    const code=String(item.codigo_externo??'').trim();if(!code)continue;
+  const eligible:any[]=(result.items??[]).filter((item:any)=>{
+    const code=String(item.codigo_externo??'').trim();if(!code)return false;
     const published=asDate(item.fecha_publicacion);
-    if(cutoff&&(!published||published.getTime()<Date.UTC(cutoff.getUTCFullYear(),cutoff.getUTCMonth(),cutoff.getUTCDate())))continue;
-    const level=item.level==='high'||item.level==='medium'?item.level:'exploratory';
-    const reasons=Array.isArray(item.matchReasons)?item.matchReasons.map(String).slice(0,8):[];
+    return Boolean(code)&&(!cutoff||(published&&published.getTime()>=Date.UTC(cutoff.getUTCFullYear(),cutoff.getUTCMonth(),cutoff.getUTCDate())));
+  });
+  const candidateCodes=eligible.map((item:any)=>String(item.codigo_externo));
+  const [existingRows]=candidateCodes.length?await pool.query<any[]>(`SELECT listing_code FROM company_proactive_matches WHERE company_id=? AND listing_code IN (${candidateCodes.map(()=>'?').join(',')})`,[companyId,...candidateCodes]):[[]];
+  const existing=new Set<string>(existingRows.map(row=>String(row.listing_code)));
+  const fresh=eligible.filter((item:any)=>!existing.has(String(item.codigo_externo)));
+  if(fresh.length){
+    const rows=fresh.map(()=>'(?,?,?,?,?,?)').join(',');
+    const values=fresh.flatMap((item:any)=>{
+      const level=item.level==='high'||item.level==='medium'?item.level:'exploratory';
+      const score=Number.isFinite(Number(item.score))?Math.max(0,Math.min(100,Math.round(Number(item.score)))):null;
+      const reasons=Array.isArray(item.matchReasons)?item.matchReasons.map(String).slice(0,8):[];
+      return [companyId,String(item.codigo_externo),String(item.nombre??item.Nombre??'').slice(0,255)||null,level,score,JSON.stringify(reasons)];
+    });
     const [inserted]=await pool.execute<any>(`INSERT IGNORE INTO company_proactive_matches
-      (company_id,listing_code,listing_name,match_level,match_score,match_reasons)
-      SELECT ?,?,nombre,?,?,? FROM licitaciones WHERE codigo_externo=?`,
-      [companyId,code,level,Number.isFinite(Number(item.score))?Math.max(0,Math.min(100,Math.round(Number(item.score)))):null,JSON.stringify(reasons),code]);
-    created+=Number(inserted.affectedRows??0);
-    if(Number(inserted.affectedRows??0)>0&&level!=='exploratory')newMatches.push({code,name:String(item.nombre??item.Nombre??code),level,score:Number.isFinite(Number(item.score))?Math.max(0,Math.min(100,Math.round(Number(item.score)))):null,reasons});
+      (company_id,listing_code,listing_name,match_level,match_score,match_reasons) VALUES ${rows}`,values);
+    created=Number(inserted.affectedRows??0);
+    for(const item of fresh){
+      const code=String(item.codigo_externo);const level=item.level==='high'||item.level==='medium'?item.level:'exploratory';
+      if(level==='exploratory')continue;
+      const score=Number.isFinite(Number(item.score))?Math.max(0,Math.min(100,Math.round(Number(item.score)))):null;
+      const reasons=Array.isArray(item.matchReasons)?item.matchReasons.map(String).slice(0,8):[];
+      newMatches.push({code,name:String(item.nombre??item.Nombre??code),level,score,reasons});
+    }
   }
   let emailsQueued=0;
   try{emailsQueued=await queueNewOpportunityEmails(companyId,newMatches);}
   catch{console.warn('[alert-email] queue_failed code=QUEUE_UNAVAILABLE');}
-  return {evaluated:Number(result.candidatesEvaluated??0),created,emailsQueued};
+  return {evaluated:Number(result.candidatesEvaluated??0),limited:Boolean(result.evaluation?.limited),created,emailsQueued};
 }
 
 /** Runs the active company's local index search on demand, sharing the worker lock. */
@@ -83,7 +98,7 @@ export async function runCurrentCompanyProactiveSearch(){
 /** One MySQL advisory lock prevents overlapping process and cron runs. */
 export async function runProactiveSearchPass(now=new Date()){
   const connection=await pool.getConnection();let locked=false;
-  const summary={companies:0,evaluated:0,created:0,failed:0,emailsQueued:0,locked:false};
+  const summary={companies:0,evaluated:0,created:0,failed:0,emailsQueued:0,limited:false,locked:false};
   try{
     const [lockRows]=await connection.query<any[]>("SELECT GET_LOCK('oportuna_proactive_search',0) acquired");
     locked=Number(lockRows[0]?.acquired)===1;if(!locked){summary.locked=true;return summary;}
@@ -97,7 +112,7 @@ export async function runProactiveSearchPass(now=new Date()){
       const [claimed]=await pool.execute<any>('UPDATE company_proactive_search_preferences SET last_checked_at=?,last_error_code=NULL WHERE company_id=? AND enabled=1 AND (last_checked_at IS NULL OR last_checked_at=?)',[sqlUtc(now),companyId,row.lastCheckedAt??null]);
       if(!claimed.affectedRows)continue;
       summary.companies++;
-      try{const result=await evaluateCompany(companyId,cutoff);summary.evaluated+=result.evaluated;summary.created+=result.created;summary.emailsQueued+=result.emailsQueued;}
+      try{const result=await evaluateCompany(companyId,cutoff);summary.evaluated+=result.evaluated;summary.created+=result.created;summary.emailsQueued+=result.emailsQueued;summary.limited ||= result.limited;}
       catch{summary.failed++;await pool.execute("UPDATE company_proactive_search_preferences SET last_checked_at=?,last_error_code='SEARCH_FAILED' WHERE company_id=?",[row.lastCheckedAt??null,companyId]);}
     }
     await deliverOpportunityEmailDigests();

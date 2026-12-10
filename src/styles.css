@@ -1080,6 +1080,26 @@ body { overflow-x: clip; }
 .tracking-opportunities-table{table-layout:fixed;min-width:1080px}
 .tracking-opportunities-table th:nth-child(1){width:27%}.tracking-opportunities-table th:nth-child(2){width:20%}.tracking-opportunities-table th:nth-child(3){width:10%}.tracking-opportunities-table th:nth-child(4){width:12%}.tracking-opportunities-table th:nth-child(5){width:14%}.tracking-opportunities-table th:nth-child(6){width:17%}
 .tracking-listing-title{width:100%;max-width:none;white-space:normal;line-height:1.4;overflow-wrap:anywhere}
+/* Opportunity inbox: calm, separated rows with a compact mobile stack. */
+.opportunity-coverage-note{margin:-7px 0 0;padding:11px 14px;border:1px solid #e8dfc7;border-radius:10px;background:#fffaf0;color:#6e5a2f;font-size:13px;line-height:1.45}
+.opportunity-list-view{display:grid;gap:14px;overflow:visible;border:0;background:transparent}
+.opportunity-list-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:start;gap:16px;padding:19px 20px;border:1px solid #e1e5eb;border-radius:15px;background:#fff;box-shadow:0 2px 8px #18233b08;transition:border-color .15s,box-shadow .15s}
+.opportunity-list-row:hover{border-color:#cdd4df;box-shadow:0 5px 16px #18233b10}
+.opportunity-list-select{padding-top:3px}.opportunity-list-select input{width:16px;height:16px;accent-color:#536a86}
+.opportunity-list-content{display:grid;min-width:0;gap:5px}
+.opportunity-list-heading{display:flex;min-width:0;align-items:flex-start;justify-content:space-between;gap:12px}
+.opportunity-list-heading h2{display:-webkit-box;min-width:0;overflow:hidden;margin:0;color:#202b3b;font-size:16px;font-weight:700;line-height:1.4;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.opportunity-list-code,.opportunity-list-buyer{overflow:hidden;margin:0;color:#657186;font-size:13px;line-height:1.45;text-overflow:ellipsis}
+.opportunity-list-code{color:#7c8797;font-size:12px;font-weight:650;letter-spacing:.015em}
+.opportunity-list-facts{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:6px;padding-top:10px;border-top:1px solid #edf0f3}
+.opportunity-list-facts span{display:grid;min-width:130px;gap:3px}.opportunity-list-facts small{color:#8a94a3;font-size:10px;font-weight:700;letter-spacing:.045em;text-transform:uppercase}.opportunity-list-facts b{color:#344255;font-size:13px;font-weight:650}
+.opportunity-list-evidence{display:-webkit-box;overflow:hidden;margin:5px 0 0;color:#596678;font-size:12px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}.opportunity-list-evidence b{color:#3e5169}
+.opportunity-list-details{margin-top:3px;color:#536174;font-size:12px;line-height:1.5}.opportunity-list-details summary{width:max-content;max-width:100%;color:#52677f;font-weight:650;cursor:pointer}.opportunity-list-details p{margin:7px 0}.opportunity-list-details ul{display:grid;gap:5px;margin:6px 0;padding-left:18px}
+.opportunity-list-actions{display:flex;max-width:230px;flex-wrap:wrap;justify-content:flex-end;gap:7px;align-self:center}
+.opportunity-list-actions button{display:inline-flex;min-height:36px;align-items:center;justify-content:center;gap:5px;padding:0 10px;border:1px solid #dce2e9;border-radius:8px;background:#fff;color:#586579;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}
+.opportunity-list-actions button:disabled{background:#f6f7f9;color:#8a94a3;cursor:default}.opportunity-list-actions .opportunity-list-primary{border-color:#405a78;background:#405a78;color:#fff}.opportunity-list-actions .opportunity-list-primary:hover:not(:disabled){background:#304761}
+@media(max-width:800px){.opportunity-list-row{grid-template-columns:20px minmax(0,1fr);gap:12px}.opportunity-list-actions{grid-column:2;max-width:none;justify-content:flex-start}.opportunity-list-heading h2{font-size:15px}}
+@media(max-width:560px){.opportunity-list-row{gap:10px;padding:15px 13px;border-radius:13px}.opportunity-list-heading{align-items:flex-start;flex-direction:column;gap:7px}.opportunity-list-heading h2{font-size:15px}.opportunity-list-facts{gap:10px 15px}.opportunity-list-facts span{min-width:calc(50% - 8px)}.opportunity-list-actions{gap:6px}.opportunity-list-actions button{min-height:38px;padding:0 9px;font-size:11px}}
 .tracking-organism{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .tracking-actions{white-space:normal}
 .tracking-actions button{margin:2px 0 2px 8px;white-space:nowrap}

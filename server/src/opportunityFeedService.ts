@@ -1,10 +1,11 @@
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
-import { getCompanyMatches } from './companyService.js';
+import { COMPANY_MATCH_EVALUATION_LIMIT, getCompanyMatches } from './companyService.js';
 import { planCatalog, isPlanId, type PlanId } from './subscriptionService.js';
 import { getOpportunityTeam, recordCompanyActivity, saveOpportunityTeam } from './collaborationService.js';
 
 export type OpportunityFeedFilter = 'recommended' | 'unread' | 'discarded';
+export const OPPORTUNITY_FEED_EVALUATION_LIMIT = COMPANY_MATCH_EVALUATION_LIMIT;
 type ListingCode = { codigo_externo: string };
 
 export function preserveMatchOrder<T extends ListingCode>(orderedMatches: T[], visibleCodes: ReadonlySet<string>): T[] {
@@ -34,7 +35,10 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     return { configured: true, total: rows.length, high: 0, medium: 0, closingSoon: 0, items: rows.map(row => ({ ...row, score: 0, level: 'discarded' })) };
   }
 
-  const matches = await getCompanyMatches({ includeAllItems: true });
+  // Keep the interactive inbox bounded on memory-constrained IIS plans. The
+  // matcher uses its indexed candidate prefilter, then scores each candidate
+  // against the complete configured catalog and evidence.
+  const matches = await getCompanyMatches({ includeAllItems: true, evaluationLimit: OPPORTUNITY_FEED_EVALUATION_LIMIT });
   if (!matches.configured) return { ...matches, items: [] };
   const connection = await pool.getConnection();
   try {
@@ -47,24 +51,29 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     }
     const planId: PlanId = isPlanId(subscription[0]?.plan) ? subscription[0].plan as PlanId : 'crece';
     const plan = planCatalog[planId];
-    const [alreadyShownRows] = await connection.query<any[]>(`SELECT DISTINCT codigo_externo FROM company_user_opportunity_states
+    const [alreadyShownCountRows] = await connection.query<any[]>(`SELECT COUNT(DISTINCT codigo_externo) total FROM company_user_opportunity_states
       WHERE company_id=? AND first_recommended_at>=DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY)`, [companyId]);
-    const alreadyShown = new Set<string>(alreadyShownRows.map(row => String(row.codigo_externo)));
+    const candidateCodes = matches.items.map((item: any) => String(item.codigo_externo));
+    const [alreadyShownRows] = candidateCodes.length ? await connection.query<any[]>(`SELECT DISTINCT codigo_externo FROM company_user_opportunity_states
+      WHERE company_id=? AND first_recommended_at>=DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY) AND codigo_externo IN (${candidateCodes.map(() => '?').join(',')})`, [companyId, ...candidateCodes]) : [[]];
     const [userStates] = await connection.query<any[]>(`SELECT codigo_externo,read_at readAt,dismissed_at dismissedAt,first_recommended_at firstRecommendedAt
-      FROM company_user_opportunity_states WHERE company_id=? AND user_id=?`, [companyId, userId]);
+      FROM company_user_opportunity_states WHERE company_id=? AND user_id=?${candidateCodes.length ? ` AND codigo_externo IN (${candidateCodes.map(() => '?').join(',')})` : ' AND 1=0'}`, [companyId, userId, ...candidateCodes]);
     const stateByCode = new Map<string, any>(userStates.map(row => [String(row.codigo_externo), row]));
     const maxWeekly = plan.recommendationsWeekly;
     const eligible = matches.items.filter((item: any) => !stateByCode.get(String(item.codigo_externo))?.dismissedAt);
-    const remaining = maxWeekly === null ? eligible.length : Math.max(0, maxWeekly - alreadyShown.size);
+    const alreadyShown = new Set<string>(alreadyShownRows.map(row => String(row.codigo_externo)));
+    const alreadyShownCount = Number(alreadyShownCountRows[0]?.total ?? 0);
+    const remaining = maxWeekly === null ? eligible.length : Math.max(0, maxWeekly - alreadyShownCount);
     const shownThisWeek = eligible.filter((item: any) => alreadyShown.has(String(item.codigo_externo)));
     const newCandidates = eligible.filter((item: any) => !alreadyShown.has(String(item.codigo_externo)));
     const newlyShown = newCandidates.slice(0, remaining);
     const visible = [...shownThisWeek, ...newlyShown];
-    for (const item of visible) {
+    if (visible.length) {
+      const recommendationValues = visible.map(() => '(?,?,?,UTC_TIMESTAMP())').join(',');
+      const recommendationParams = visible.flatMap((item: any) => [companyId, userId, item.codigo_externo]);
       await connection.execute(`INSERT INTO company_user_opportunity_states (company_id,user_id,codigo_externo,first_recommended_at)
-        VALUES (?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE
-        first_recommended_at=IF(first_recommended_at IS NULL OR first_recommended_at<DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY),UTC_TIMESTAMP(),first_recommended_at)`,
-      [companyId, userId, item.codigo_externo]);
+        VALUES ${recommendationValues} ON DUPLICATE KEY UPDATE
+        first_recommended_at=IF(first_recommended_at IS NULL OR first_recommended_at<DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY),UTC_TIMESTAMP(),first_recommended_at)`, recommendationParams);
     }
     const codes = visible.map((item: any) => String(item.codigo_externo));
     const statesByCode = new Map<string, any>();
@@ -85,7 +94,12 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     }
     const items = globallyOrderedVisible.map((item: any) => ({ ...item, ...(statesByCode.get(String(item.codigo_externo)) ?? {}), ...(trackingByCode.get(String(item.codigo_externo)) ?? {}) }))
       .filter((item: any) => !item.dismissedAt && (filter !== 'unread' || !item.readAt));
-    return { ...matches, total: items.length, items };
+    return {
+      ...matches,
+      recommendationsLimited: matches.evaluation?.limited === true,
+      total: items.length,
+      items,
+    };
   } catch (error) { await connection.rollback(); throw error; }
   finally { connection.release(); }
 }
