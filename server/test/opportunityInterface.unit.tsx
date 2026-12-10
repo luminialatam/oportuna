@@ -21,4 +21,10 @@ assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'not_p
 assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'source_missing' }), 'Visible en la fuente, no cargado');
 assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'unverified' }), 'No cargado');
 assert.equal(opportunityPrimaryFacts({}).amount, null, 'unknown amounts stay out of the primary card facts');
+const appSource = readFileSync('src/App.tsx', 'utf8');
+assert.match(appSource, /useState<'ficha' \| 'resumen'.*\('ficha'\)/, 'tender detail opens on official data instead of AI evaluation');
+assert.match(appSource, /Datos oficiales/);
+assert.match(appSource, /detailUpdatedAt/);
+assert.doesNotMatch(appSource, /api<\{ listing: any; source: string; sourceRetrievedAt\?: string \}>\(`\/api\/licitaciones\/\$\{encodeURIComponent\(code\)\}\/oficial`\)/, 'opening a tender does not query Mercado Público automatically');
+assert.doesNotMatch(appSource, /void analyzeListing\(code\)/, 'opening a tender does not start AI analysis automatically');
 process.stdout.write('PASS opportunity filters, initial loading skeleton, card facts, and published/missing amount distinctions.\n');

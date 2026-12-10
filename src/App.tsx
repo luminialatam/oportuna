@@ -173,44 +173,6 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
-function hasListingValue(value: any) {
-  if (value === null || value === undefined || value === '') return false;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === 'object' && !Array.isArray(value)) return Object.keys(value).length > 0;
-  return true;
-}
-
-function mergeListingDetails(official: any, local: any) {
-  const merged = { ...local, ...official };
-  for (const [key, value] of Object.entries(local ?? {})) {
-    if (!hasListingValue(official?.[key])) (merged as any)[key] = value;
-  }
-  const mergeSection = (officialSection: any, localSection: any) => {
-    const section = { ...(localSection ?? {}), ...(officialSection ?? {}) };
-    for (const [key, value] of Object.entries(localSection ?? {})) {
-      if (!hasListingValue(officialSection?.[key])) section[key] = value;
-    }
-    return section;
-  };
-  merged.Comprador = mergeSection(official?.Comprador, local?.Comprador);
-  merged.Fechas = mergeSection(official?.Fechas, local?.Fechas);
-  const buyerName = [
-    merged.Comprador?.NombreOrganismo,
-    merged.NombreOrganismo,
-    merged.OrganismoComprador,
-    merged.Organismo,
-    local?.organismo,
-  ].find((value) => typeof value === 'string' && value.trim());
-  if (buyerName && !hasListingValue(merged.Comprador?.NombreOrganismo)) {
-    merged.Comprador = { ...merged.Comprador, NombreOrganismo: buyerName };
-  }
-  const officialItems = official?.Items?.Listado;
-  const localItems = local?.Items?.Listado;
-  if (!hasListingValue(officialItems) && hasListingValue(localItems)) merged.Items = local.Items;
-  if ([0, '0', false].includes(merged.VisibilidadMonto)) merged.MontoEstimado = null;
-  return merged;
-}
-
 function StatusBadge({ state, availabilityLabel, availabilityStatus }: { state: number | null; availabilityLabel?: string | null; availabilityStatus?: string | null }) {
   const name = availabilityLabel || (state == null ? 'Sin estado' : statusNames[state] ?? `Estado ${state}`);
   const style =
@@ -265,7 +227,7 @@ function ListingDetailModal({
   onGoToCompany: () => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'resumen' | 'items' | 'requisitos' | 'cronograma' | 'oferta'>('resumen');
+  const [tab, setTab] = useState<'ficha' | 'resumen' | 'items' | 'requisitos' | 'cronograma' | 'oferta'>('ficha');
   const [titleExpanded, setTitleExpanded] = useState(false);
   const [expandedItem, setExpandedItem] = useState<number | null>(null);
   useEffect(() => {
@@ -371,7 +333,8 @@ function ListingDetailModal({
         {/* Modal Navigation Tabs */}
         <div className="flex items-center gap-1 overflow-x-auto border-b border-[#E1E4EA] bg-[#F8F9FA] px-5 md:px-8">
           {[
-            { id: 'resumen', label: 'Resumen inteligente' },
+            { id: 'ficha', label: 'Datos oficiales' },
+            { id: 'resumen', label: 'Evaluación IA' },
             { id: 'items', label: `Partidas (${listedItems.length})` },
             { id: 'requisitos', label: 'Requisitos & Docs' },
             { id: 'cronograma', label: 'Cronograma' },
@@ -413,13 +376,13 @@ function ListingDetailModal({
             <>
               {listing._source !== 'mercadopublico' && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                  No se pudo cargar el detalle oficial desde Mercado Público. Se muestran los datos resumidos guardados en Leasy.
+                  Se muestran los datos guardados en Leasy. Esta vista no vuelve a consultar Mercado Público; usa las fechas de actualización local indicadas abajo.
                   {listing._detailError ? <span className="block mt-1 text-amber-800">{listing._detailError}</span> : null}
                 </div>
               )}
-              {(listing._sourceRetrievedAt || listing._storageUpdatedAt) && (
+              {(listing._sourceRetrievedAt || listing._storageUpdatedAt || listing._detailUpdatedAt) && (
                 <div className="rounded-lg border border-[#E1E4EA] bg-[#F8F9FC] px-4 py-2 text-xs text-[#5D6472]">
-                  Fuente: {listing._source === 'mercadopublico' ? 'Mercado Público, API v1' : 'copia local'} · {listing._sourceRetrievedAt ? `consultada ${dateTimeFmt(listing._sourceRetrievedAt)}` : `copia actualizada ${listing._storageUpdatedAt ? dateTimeFmt(listing._storageUpdatedAt) : 'sin fecha disponible'}`}
+                  Fuente: copia local · {listing._detailUpdatedAt ? `detalle local actualizado ${dateTimeFmt(listing._detailUpdatedAt)}` : `detalle ${listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'aún no cargado' : 'sin fecha de actualización disponible'}`} · {listing._storageUpdatedAt ? `listado sincronizado ${dateTimeFmt(listing._storageUpdatedAt)}` : 'sin fecha de sincronización del listado'}
                 </div>
               )}
           {tab === 'items' && (
@@ -438,9 +401,33 @@ function ListingDetailModal({
                 ))
               ) : (
                 <div className="p-8 text-center text-[#8A92A6] border border-dashed border-[#E1E4EA] rounded-xl">
-                  Mercado Público no informó partidas para esta licitación.
+                  {listing._detailStatus === 'empty' ? 'No informado por Mercado Público en el detalle almacenado.' : listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'Aún no cargado en la copia local.' : 'No disponible en la API en el detalle almacenado.'}
                 </div>
               )}
+            </div>
+          )}
+
+          {tab === 'ficha' && (
+            <div className="space-y-5 text-sm">
+              <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
+                <h3 className="text-lg font-bold text-[#171A24]">Descripción oficial</h3>
+                <p className="mt-2 whitespace-pre-line leading-6 text-[#344054]">{listing.Descripcion || 'No disponible en la API para esta licitación.'}</p>
+              </section>
+              <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
+                <h3 className="text-lg font-bold text-[#171A24]">Comprador y responsable</h3>
+                <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {buyerFacts.slice(0, 4).map(({ label, value }) => <div key={label} className="rounded-lg bg-[#F8F9FC] p-3"><dt className="text-xs text-[#667085]">{label}</dt><dd className="mt-1 font-semibold text-[#171A24]">{value ? String(value) : 'No informado por Mercado Público'}</dd></div>)}
+                </dl>
+              </section>
+              <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-[#171A24]">Partidas y cantidades</h3><button type="button" onClick={() => setTab('items')} className="text-sm font-semibold text-[#5636D9]">Ver detalle de partidas</button></div>
+                {listedItems.length ? <ul className="mt-3 divide-y divide-[#EAECF0]">{listedItems.map((item: any, index: number) => <li key={index} className="flex flex-wrap justify-between gap-2 py-3"><span className="font-medium text-[#344054]">{item.NombreProducto || item.Nombre || 'Partida'}</span><span className="text-[#475467]">{item.Cantidad ?? 'Cantidad no informada'} {item.UnidadMedida || ''}</span></li>)}</ul> : <p className="mt-3 text-[#667085]">{listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'Aún no cargado en la copia local.' : 'No disponible en la API para esta licitación.'}</p>}
+              </section>
+              <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
+                <h3 className="text-lg font-bold text-[#171A24]">Fechas e hitos del proceso</h3>
+                <dl className="mt-3 grid gap-2 sm:grid-cols-2">{milestones.filter((milestone) => milestone.value).map((milestone) => <div key={milestone.key} className="rounded-lg bg-[#F8F9FC] p-3"><dt className="text-xs text-[#667085]">{milestone.label}</dt><dd className="mt-1 font-semibold text-[#171A24]">{dateTimeFmt(String(milestone.value))}</dd></div>)}</dl>
+              </section>
+              <a href={`https://www.mercadopublico.cl/fichaLicitacion.html?idLicitacion=${encodeURIComponent(listing.CodigoExterno || '')}`} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#5636D9] px-4 py-2 font-semibold text-white">Abrir ficha oficial en Mercado Público <ExternalLink size={15}/></a>
             </div>
           )}
 
@@ -508,7 +495,7 @@ function ListingDetailModal({
                   <div key={idx} className="relative space-y-0.5">
                     <span className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-1 ${item.key === 'FechaCierre' ? 'bg-[#5636D9]' : 'bg-gray-300'}`} />
                     <span className="font-semibold text-[#171A24]">{item.label}</span>
-                    <p className="text-[#5D6472]">{item.value ? dateTimeFmt(String(item.value)) : 'No informada en la respuesta oficial'}</p>
+                    <p className="text-[#5D6472]">{item.value ? dateTimeFmt(String(item.value)) : listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'Aún no cargado en la copia local' : 'No informado por Mercado Público'}</p>
                   </div>
                 ))}
               </div>
@@ -1108,40 +1095,18 @@ function App() {
     setAnalysis(null);
     try {
       const [data, tracking] = await Promise.all([
-        (async () => {
-          const [officialResult, localResult] = await Promise.all([
-            api<{ listing: any; source: string; sourceRetrievedAt?: string }>(`/api/licitaciones/${encodeURIComponent(code)}/oficial`)
-              .then((value) => ({ value, error: null as unknown }))
-              .catch((error: unknown) => ({ value: null, error })),
-            api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
-              .catch(() => null),
-          ]);
-          if (officialResult.value) {
-            return {
-              listing: mergeListingDetails(officialResult.value.listing, localResult?.listing),
-              source: officialResult.value.source,
-              sourceRetrievedAt: officialResult.value.sourceRetrievedAt,
-              storageUpdatedAt: localResult?.storageUpdatedAt,
-            };
-          }
-          if (localResult) return {
-            ...localResult,
-            source: 'local-fallback',
-            detailError: officialResult.error instanceof Error ? officialResult.error.message : 'No se pudo consultar Mercado Público; se muestran los datos locales disponibles.',
-          };
-          throw officialResult.error ?? new Error('No se pudo cargar la ficha.');
-        })(),
+        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
+          .then((localResult) => ({ ...localResult, source: 'local', detailError: null }))
+          .catch((error: unknown) => { throw error instanceof Error ? error : new Error('No se pudo cargar la copia local.'); }),
         api<{ saved: boolean }>(`/api/company/tracking/lookup?codigo=${encodeURIComponent(code)}`).catch(() => ({
           saved: false,
         })),
       ]);
-      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: (data as any).sourceRetrievedAt, _storageUpdatedAt: (data as any).storageUpdatedAt, _detailError: (data as any).detailError });
+      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: null, _storageUpdatedAt: data.storageUpdatedAt, _detailUpdatedAt: data.detailUpdatedAt, _detailStatus: data.detailStatus, _detailError: data.detailError });
       setSelectedSaved(tracking.saved);
       void api(`/api/company/opportunities/${encodeURIComponent(code)}/read`, { method: 'POST' })
         .then(() => window.dispatchEvent(new Event('oportuna:refresh-opportunities')))
         .catch(() => {});
-      // Start the commercial evaluation automatically once the official detail is ready.
-      void analyzeListing(code);
     } catch (e) {
       setSelected({ error: e instanceof Error ? e.message : 'No se encontró el detalle local.' });
     } finally {
