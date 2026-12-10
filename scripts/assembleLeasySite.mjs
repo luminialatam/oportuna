@@ -5,6 +5,9 @@ const root = process.cwd();
 const publicDirectory = resolve(root, 'Leasy.cl/dist');
 const outputDirectory = resolve(root, 'dist');
 
+// Keep the public marketing pages reproducible from their reviewed source.
+await import('./buildLeasyPublicSite.mjs');
+
 await mkdir(outputDirectory, { recursive: true });
 const publicEntries = await readdir(publicDirectory, { withFileTypes: true });
 for (const entry of publicEntries) {
