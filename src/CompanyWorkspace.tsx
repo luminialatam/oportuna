@@ -1401,9 +1401,10 @@ export function CompanyOpportunities({
         <>
           <p className={`text-xs text-[#5D6472]${summaryCards ? ' recommendation-scope' : ''}`}>
             {data.matchingBasis === 'profile_keywords'
-              ? `Coincidencia automática usando ${Number(data.profileKeywordCount || 0)} palabras clave guardadas en Mi empresa. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`
-              : `Coincidencia automática usando los productos activos de tu catálogo y el perfil comercial. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`}
+              ? `Coincidencia automática usando ${Number(data.profileKeywordCount || 0)} palabras clave guardadas en Mi empresa. Se revisaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} candidatas del índice local.`
+              : `Coincidencia automática usando los productos activos de tu catálogo y el perfil comercial. Se revisaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} candidatas del índice local.`}
           </p>
+          {data.evaluation?.limited && <p className="opportunity-coverage-note" role="status">Se evaluaron hasta 800 candidatas priorizadas por cierre para mantener estable la carga. El índice contiene más fichas, por lo que esta vista puede no incluir todas las coincidencias.</p>}
           <div className={`recommendation-index-note${summaryCards ? ' is-prominent' : ''}`}>
             <span className="recommendation-index-number">{Number(data.indexStatus?.totalListings || 0).toLocaleString('es-CL')}</span>
             <span className="recommendation-index-copy">fichas en el índice local · {Number(data.indexStatus?.discardedListings || 0).toLocaleString('es-CL')} descartadas excluidas</span>
