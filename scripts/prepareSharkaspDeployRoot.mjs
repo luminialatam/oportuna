@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, readFile, stat } from 'node:fs/promises';
+import { cp, readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +12,7 @@ if (positional.length > 1) {
   process.exit(2);
 }
 const siteRoot = inPlace ? repositoryRoot : resolve(positional[0] ?? '');
+const repositoryBuild = siteRoot === repositoryRoot;
 
 async function requireFile(path, label) {
   const info = await stat(path).catch(() => null);
@@ -21,15 +22,15 @@ async function requireFile(path, label) {
 async function main() {
   const dist = join(siteRoot, 'dist');
   const distIndex = join(dist, 'index.html');
-  const distAssets = join(dist, 'assets');
   const rootIndex = join(siteRoot, 'index.html');
-  const rootAssets = join(siteRoot, 'assets');
   const webConfigPath = join(siteRoot, 'web.config');
   const bootstrapPath = join(siteRoot, 'sharkasp-bootstrap.mjs');
   const runtimeConfigSource = join(siteRoot, 'deploy', 'sharkasp', 'sharkasp-runtime-config.mjs');
   const runtimeConfigTarget = join(siteRoot, 'sharkasp-runtime-config.mjs');
 
   await requireFile(distIndex, 'dist/index.html compilado');
+  const appIndex = join(dist, 'app', 'index.html');
+  await requireFile(appIndex, 'dist/app/index.html compilado');
   await requireFile(join(siteRoot, 'dist-server', 'server', 'src', 'index.js'), 'servidor Node compilado');
   await requireFile(join(siteRoot, 'package.json'), 'package.json');
   await requireFile(bootstrapPath, 'sharkasp-bootstrap.mjs en la raíz');
@@ -45,24 +46,37 @@ async function main() {
     'web.config debe pasar el puerto dinámico HTTP_PLATFORM_PORT.');
   assert.doesNotMatch(webConfig, /<rewrite\b/i, 'web.config no debe interceptar API ni SPA mediante reglas rewrite.');
 
-  await mkdir(rootAssets, { recursive: true });
   await cp(runtimeConfigSource, runtimeConfigTarget);
-  await cp(distIndex, rootIndex);
-  await cp(distAssets, rootAssets, { recursive: true, force: true });
+  const publicHtml = await readFile(distIndex, 'utf8');
+  assert.match(publicHtml, /Leasy/i, 'la raíz debe ser el sitio público Leasy.');
+  assert.doesNotMatch(publicHtml, /<div[^>]+id=["']root["']/i, 'el sitio público no debe ser el dashboard de React.');
+  const publicEntries = await readdir(dist, { withFileTypes: true });
+  if (!repositoryBuild) {
+    for (const entry of publicEntries) {
+      if (entry.name === 'app') continue;
+      await cp(join(dist, entry.name), join(siteRoot, entry.name), { recursive: true, force: true });
+    }
+  }
 
-  const html = await readFile(rootIndex, 'utf8');
+  const html = repositoryBuild ? publicHtml : await readFile(rootIndex, 'utf8');
   assert.doesNotMatch(html, /\/src\/main\.tsx|@vite\/client/i,
     'la raíz no puede conservar el index.html de desarrollo de Vite.');
   const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)].map((match) => match[1]);
-  assert.ok(assets.some((asset) => /^\/assets\/index-[A-Za-z0-9_-]+\.js(?:\?.*)?$/.test(asset)),
-    'el index.html publicado debe referenciar el bundle JavaScript hashed.');
-  assert.ok(assets.some((asset) => /^\/assets\/index-[A-Za-z0-9_-]+\.css(?:\?.*)?$/.test(asset)),
-    'el index.html publicado debe referenciar el CSS hashed.');
   for (const asset of assets) {
-    await requireFile(join(siteRoot, asset.replace(/^\//, '')), `asset referenciado ${asset}`);
+    await requireFile(join(siteRoot, asset.replace(/^\//, '')), `recurso público ${asset}`);
+  }
+  const appHtml = await readFile(appIndex, 'utf8');
+  assert.match(appHtml, /<div[^>]+id=["']root["']/i, 'la ruta /app debe tener la raíz React.');
+  const appAssets = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+)['"]/g)].map((match) => match[1]);
+  assert.ok(appAssets.some((asset) => /\/app\/assets\/index-[A-Za-z0-9_-]+\.js(?:\?.*)?$/.test(asset)),
+    'el shell de /app debe referenciar el bundle JavaScript hashed.');
+  assert.ok(appAssets.some((asset) => /\/app\/assets\/index-[A-Za-z0-9_-]+\.css(?:\?.*)?$/.test(asset)),
+    'el shell de /app debe referenciar el CSS hashed.');
+  for (const asset of appAssets) {
+    await requireFile(join(siteRoot, 'dist', asset.replace(/^\/app\//, 'app/')), `asset app ${asset}`);
   }
 
-  process.stdout.write(`SharkASP root prepared and validated: index.html -> ${assets.filter((asset) => asset.endsWith('.js'))[0]}; assets and Node routing present.\n`);
+  process.stdout.write(`SharkASP root prepared and validated: Leasy public site at /, app shell at /app, assets and Node routing present.\n`);
 }
 
 main().catch((error) => {

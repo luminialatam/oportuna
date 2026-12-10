@@ -51,6 +51,7 @@ import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
 import { BrandLogo } from './BrandLogo';
 import { useLocation, useNavigate } from 'react-router';
+import { appLoginPath, appRouteFromReturnTo } from './appRoutes';
 
 type Listing = {
   codigo_externo: string;
@@ -87,7 +88,7 @@ const SECTION_PATHS: Record<string, string> = {
   Resumen: '/',
   'Buscar oportunidades': '/buscar',
   Oportunidades: '/oportunidades',
-  'Plan y suscripción': '/suscripcion',
+  'Plan y suscripción': '/planes',
   'Mercado Público': '/mercado-publico',
   'Agentes IA': '/agentes',
   'Inteligencia de mercado': '/inteligencia-mercado',
@@ -822,12 +823,29 @@ function App() {
 
   useEffect(() => {
     if (authState === 'loading' || authState === 'unavailable') return;
+    if (authState === 'anonymous') {
+      if (location.pathname !== '/login') {
+        const destination = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        navigate(appLoginPath(destination), { replace: true });
+      }
+      return;
+    }
     if (isCompanySetup) {
       if (location.pathname !== '/onboarding') navigate('/onboarding', { replace: true });
       return;
     }
     if (auth?.platformRole === 'admin' && !auth.activeCompanyId && pendingLegacy === null) {
       if (location.pathname !== '/usuarios') navigate('/usuarios', { replace: true });
+      return;
+    }
+    if (location.pathname === '/login') {
+      const requested = new URLSearchParams(location.search).get('returnTo');
+      const safeDestination = appRouteFromReturnTo(requested) ?? '/';
+      navigate(safeDestination, { replace: true });
+      return;
+    }
+    if (location.pathname === '/suscripcion') {
+      navigate(`/planes${location.search}`, { replace: true });
       return;
     }
     if (location.pathname === '/onboarding') {
@@ -855,7 +873,7 @@ function App() {
 
   useEffect(() => {
     if (location.pathname === '/inteligencia-mercado' && auth?.activeCompanyId && companyPlanCompanyId === auth.activeCompanyId && companyPlan && !companyPlan.plan?.marketAnalytics) {
-      navigate('/suscripcion', { replace: true });
+      navigate('/planes', { replace: true });
     }
   }, [location.pathname, auth?.activeCompanyId, companyPlanCompanyId, companyPlan, navigate]);
 

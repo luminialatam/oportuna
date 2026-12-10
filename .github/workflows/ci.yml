@@ -57,6 +57,7 @@ jobs:
           set -euo pipefail
           for test_name in \
             test:script-targets \
+            test:app-routes \
             test:runtime \
             test:mysql-diagnostics \
             test:sharkasp-runtime-config \
@@ -219,11 +220,12 @@ jobs:
           if ($null -ne $config.configuration.'system.webServer'.rewrite) { throw 'web.config contains rewrite rules that could bypass Node routing.' }
           if (-not (Test-Path -LiteralPath (Join-Path $site 'sharkasp-bootstrap.mjs') -PathType Leaf)) { throw 'Configured bootstrap is absent from the downloaded artifact.' }
           $index = Get-Content -Raw (Join-Path $site 'index.html')
-          if ($index -match '/src/main\.tsx|@vite/client') { throw 'Root index.html is Vite source, not the compiled dist artifact.' }
-          $assets = [regex]::Matches($index, '(?:src|href)="(/assets/[^"]+)"') | ForEach-Object { $_.Groups[1].Value }
-          if (-not ($assets | Where-Object { $_ -match '^/assets/index-[A-Za-z0-9_-]+\.js$' })) { throw 'Root index.html is missing the hashed JavaScript bundle.' }
-          if (-not ($assets | Where-Object { $_ -match '^/assets/index-[A-Za-z0-9_-]+\.css$' })) { throw 'Root index.html is missing the hashed CSS bundle.' }
-          foreach ($asset in $assets) { if (-not (Test-Path -LiteralPath (Join-Path $site $asset.TrimStart('/')) -PathType Leaf)) { throw "Root index.html references a missing asset: $asset" } }
+          if ($index -match '/src/main\.tsx|@vite/client' -or $index -notmatch 'Leasy' -or $index -match '<div[^>]+id=["'']root["'']') { throw 'Root index.html is not the compiled public Leasy site.' }
+          if (-not (Test-Path -LiteralPath (Join-Path $site 'planes\index.html') -PathType Leaf)) { throw 'Public /planes page is missing.' }
+          $appIndex = Get-Content -Raw (Join-Path $site 'dist\app\index.html')
+          if ($appIndex -notmatch '<div[^>]+id=["'']root["'']' -or $appIndex -notmatch '/app/assets/index-[A-Za-z0-9_-]+\.js' -or $appIndex -notmatch '/app/assets/index-[A-Za-z0-9_-]+\.css') { throw 'The /app shell or its hashed bundles are missing.' }
+          $appAssets = [regex]::Matches($appIndex, '(?:src|href)=["''](/app/assets/[^"'']+)["'']') | ForEach-Object { $_.Groups[1].Value }
+          foreach ($asset in $appAssets) { $path = Join-Path $site ('dist\app\assets\' + ($asset.Split('/')[-1])); if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "App bundle is missing: $asset" } }
           "APPLICATION_ROOT=$site" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Output 'PASS downloaded artifact web.config and HttpPlatformHandler contract.'
 

@@ -8,11 +8,36 @@ if (base.protocol !== 'https:') {
 
 async function checkFrontend() {
   try {
-    const page = await fetch(new URL('/', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    const html = page.ok ? await page.text() : '';
-    const ok = page.ok && /<html[\s>]/i.test(html) && /<div[^>]+id=["']root["']/i.test(html);
-    process.stdout.write(`Frontend GET /: HTTP ${page.status}; ${ok ? 'OK' : 'respuesta inesperada'}.\n`);
-    return ok;
+    let appHtml = '';
+    const checks = [
+      { path: '/', app: false, plans: false, redirect: 'error' },
+      { path: '/planes', app: false, plans: true, redirect: 'follow' },
+      { path: '/app', app: true, plans: false, redirect: 'follow' },
+      { path: '/app/planes', app: true, plans: false, redirect: 'error' },
+      { path: '/app/login', app: true, plans: false, redirect: 'error' },
+    ];
+    for (const check of checks) {
+      for (const pass of ['directa', 'recarga']) {
+        const response = await fetch(new URL(check.path, base), { signal: AbortSignal.timeout(15000), redirect: check.redirect });
+        const html = response.ok ? await response.text() : '';
+        const appOk = /<div[^>]+id=["']root["']/i.test(html);
+        const pageOk = response.ok && /<html[\s>]/i.test(html) && /Leasy/i.test(html)
+          && (check.app ? appOk : !appOk)
+          && (!check.plans || /Planes/i.test(html));
+        if (check.path === '/app' && pass === 'directa') appHtml = html;
+        process.stdout.write(`Carga ${pass} GET ${check.path}: HTTP ${response.status}; ${pageOk ? 'OK' : 'respuesta inesperada'}.\n`);
+        if (!pageOk) return false;
+      }
+    }
+
+    const bundles = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))(?:\?[^"']*)?["']/g)].map((match) => match[1]);
+    const bundleOk = bundles.some((asset) => asset.endsWith('.js')) && bundles.some((asset) => asset.endsWith('.css'));
+    for (const asset of bundles) {
+      const response = await fetch(new URL(asset, base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+      if (!response.ok) return false;
+    }
+    process.stdout.write(`Assets app /app/assets: ${bundleOk ? 'HTTP 200' : 'faltan bundles'}.\n`);
+    return bundleOk;
   } catch (error) {
     process.stderr.write(`Frontend GET /: sin respuesta (${error instanceof Error ? error.name : 'error de red'}).\n`);
     return false;
@@ -28,7 +53,15 @@ async function checkApi() {
     const mysqlOk = health?.mysql === true;
     process.stdout.write(`API GET /api/health: HTTP ${api.status}; ${apiOk ? 'OK' : 'ERROR'}.\n`);
     process.stdout.write(`MySQL: ${mysqlOk ? 'conectado' : 'no conectado'}.\n`);
-    return apiOk && mysqlOk;
+    const emailMode = await fetch(new URL('/api/auth/email-mode', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const emailJson = await emailMode.json().catch(() => null);
+    const emailOk = emailMode.ok && emailJson && typeof emailJson.mode === 'string';
+    process.stdout.write(`API GET /api/auth/email-mode: HTTP ${emailMode.status}; ${emailOk ? 'JSON OK' : 'respuesta inesperada'}.\n`);
+    const apiRoot = await fetch(new URL('/api', base), { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const rootText = await apiRoot.text();
+    const apiRoutingOk = !/<div[^>]+id=["']root["']/i.test(rootText) && apiRoot.status < 500;
+    process.stdout.write(`API GET /api: HTTP ${apiRoot.status}; ${apiRoutingOk ? 'no fue capturada por el fallback web' : 'respuesta inesperada'}.\n`);
+    return apiOk && mysqlOk && emailOk && apiRoutingOk;
   } catch (error) {
     process.stderr.write(`API GET /api/health: sin respuesta (${error instanceof Error ? error.name : 'error de red'}).\n`);
     process.stdout.write('MySQL: estado no comprobado.\n');

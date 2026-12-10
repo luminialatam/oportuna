@@ -28,7 +28,13 @@ await withServer((request, response) => {
   response.setHeader('server', 'Microsoft-IIS/10.0');
   if (request.url === '/') {
     response.setHeader('content-type', 'text/html');
-    response.end('<!doctype html><html><link href="/assets/app.css"><script src="/assets/app.js"></script></html>');
+    response.end('<!doctype html><html>Leasy público</html>');
+  } else if (request.url === '/planes') {
+    response.setHeader('content-type', 'text/html');
+    response.end('<!doctype html><html>Planes Leasy</html>');
+  } else if (['/app', '/app/planes', '/app/login'].includes(request.url)) {
+    response.setHeader('content-type', 'text/html');
+    response.end('<!doctype html><div id="root"></div><link href="/app/assets/app.css"><script src="/app/assets/app.js"></script>');
   } else if (request.url === '/api/health') {
     response.statusCode = 503;
     response.end();
@@ -45,13 +51,25 @@ await withServer((request, response) => {
 await withServer((request, response) => {
   if (request.url === '/') {
     response.setHeader('content-type', 'text/html');
-    response.end('<!doctype html><html><head><link href="/assets/app.css" rel="stylesheet"></head><body><script src="/assets/app.js"></script></body></html>');
+    response.end('<!doctype html><html><title>Leasy</title></html>');
+  } else if (request.url === '/planes') {
+    response.setHeader('content-type', 'text/html');
+    response.end('<!doctype html><html><title>Planes</title></html>');
+  } else if (['/app', '/app/planes', '/app/login'].includes(request.url)) {
+    response.setHeader('content-type', 'text/html');
+    response.end('<!doctype html><div id="root"></div><link href="/app/assets/app.css" rel="stylesheet"><script src="/app/assets/app.js"></script>');
+  } else if (request.url === '/app/assets/app.css' || request.url === '/app/assets/app.js') {
+    response.setHeader('content-type', request.url.endsWith('.css') ? 'text/css' : 'application/javascript');
+    response.end('/* fixture */');
   } else if (request.url === '/api/health') {
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({ ok: true, mysql: false }));
+  } else if (request.url === '/api/auth/email-mode') {
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({ mode: 'simulated' }));
   } else {
-    response.setHeader('content-type', request.url.endsWith('.css') ? 'text/css' : 'application/javascript');
-    response.end('/* fixture */');
+    response.statusCode = 404;
+    response.end('Not found');
   }
 }, async (url) => {
   const result = await checkSharkaspSite(url, async (input) => {
@@ -61,4 +79,4 @@ await withServer((request, response) => {
   assert.deepEqual(result, { ok: true, mysql: false, assets: 2 });
 });
 
-process.stdout.write('PASS SharkASP smoke: HTTP 503 de IIS rechazado en / y /api/health; HTML/assets/API sanos aceptados; no se contacta producción.\n');
+process.stdout.write('PASS SharkASP smoke: página pública, planes, app y API sanos aceptados; HTTP 503 de IIS rechazado; no se contacta producción.\n');

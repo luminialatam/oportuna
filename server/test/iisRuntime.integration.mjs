@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const appRoot = resolve(process.argv[2] ?? '');
 assert.ok(process.platform === 'win32' && process.arch === 'x64', 'IIS runtime reproduction must run on Windows x64.');
 assert.ok(appRoot !== process.cwd() && existsSync(join(appRoot, 'package.json')), 'Pass the downloaded Linux-built application artifact path.');
-for (const file of ['sharkasp-bootstrap.mjs', 'sharkasp-runtime-config.mjs', 'dist/index.html', 'dist-server/server/src/index.js', 'dist-server/vendor/multer.cjs', 'dist-server/vendor/mammoth.cjs', 'dist-server/vendor/pdfjs-dist.mjs', 'dist-server/vendor/pdf.worker.mjs', 'node_modules/argon2/package.json', 'web.config']) {
+for (const file of ['sharkasp-bootstrap.mjs', 'sharkasp-runtime-config.mjs', 'dist/index.html', 'dist/app/index.html', 'dist/planes/index.html', 'dist-server/server/src/index.js', 'dist-server/vendor/multer.cjs', 'dist-server/vendor/mammoth.cjs', 'dist-server/vendor/pdfjs-dist.mjs', 'dist-server/vendor/pdf.worker.mjs', 'node_modules/argon2/package.json', 'web.config']) {
   assert.ok(existsSync(join(appRoot, file)), `Deployment artifact is missing ${file}.`);
 }
 
@@ -171,8 +171,20 @@ try {
   const page = await fetch(`${origin}/`, { headers: forwardedHeaders });
   assert.equal(page.status, 200, 'Express must serve frontend HTML after IIS handoff.');
   const html = await page.text();
-  assert.match(html, /<div id="root">/);
-  const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
+  assert.match(html, /Leasy/i, 'the public homepage must be served at /.');
+  assert.doesNotMatch(html, /<div[^>]+id=["']root["']/i, 'the public homepage must not be the app dashboard.');
+  const plansPage = await fetch(`${origin}/planes`, { headers: forwardedHeaders });
+  assert.equal(plansPage.status, 200, 'the public plans page must load directly.');
+  assert.match(await plansPage.text(), /Planes/i);
+  let appHtml = '';
+  for (const route of ['/app', '/app/planes', '/app/login']) {
+    const appPage = await fetch(`${origin}${route}`, { headers: forwardedHeaders });
+    assert.equal(appPage.status, 200, `${route} must serve the app shell on direct load and refresh.`);
+    const routeHtml = await appPage.text();
+    assert.match(routeHtml, /<div[^>]+id=["']root["']/i);
+    if (route === '/app') appHtml = routeHtml;
+  }
+  const assets = [...appHtml.matchAll(/(?:src|href)=["'](\/app\/assets\/[^"']+\.(?:js|css))["']/g)].map((match) => match[1]);
   assert.ok(assets.some((asset) => asset.endsWith('.js')) && assets.some((asset) => asset.endsWith('.css')));
   for (const asset of assets) assert.equal((await fetch(`${origin}${asset}`, { headers: forwardedHeaders })).status, 200, `IIS handoff serves ${asset}`);
 
