@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OpportunityInbox } from '../../src/OpportunityInbox.js';
@@ -25,6 +26,8 @@ const appSource = readFileSync('src/App.tsx', 'utf8');
 assert.match(appSource, /useState<'ficha' \| 'resumen'.*\('ficha'\)/, 'tender detail opens on official data instead of AI evaluation');
 assert.match(appSource, /Datos oficiales/);
 assert.match(appSource, /detailUpdatedAt/);
+assert.match(appSource, /detailRetrievedAt/);
+assert.match(appSource, /Mercado Público consultado/);
 assert.doesNotMatch(appSource, /api<\{ listing: any; source: string; sourceRetrievedAt\?: string \}>\(`\/api\/licitaciones\/\$\{encodeURIComponent\(code\)\}\/oficial`\)/, 'opening a tender does not query Mercado Público automatically');
 assert.doesNotMatch(appSource, /void analyzeListing\(code\)/, 'opening a tender does not start AI analysis automatically');
 process.stdout.write('PASS opportunity filters, initial loading skeleton, card facts, and published/missing amount distinctions.\n');
