@@ -230,7 +230,7 @@ app.get('/api/licitaciones', requireDb, async (req, res, next) => {
 app.get('/api/licitaciones/:codigo/local',requireDb,requestLimit(120,60_000),async(req,res,next)=>{
   try{
     const codigo=z.string().trim().min(1).max(100).parse(req.params.codigo);
-    const [rows]=await pool.query<any[]>('SELECT codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,organismo,monto_estimado,moneda,payload_json,last_synced_at FROM licitaciones WHERE codigo_externo=? LIMIT 1',[codigo]);
+    const [rows]=await pool.query<any[]>(`SELECT l.codigo_externo,l.nombre,l.codigo_estado,l.fecha_cierre,l.fecha_publicacion,l.organismo,l.monto_estimado,l.moneda,l.payload_json,l.last_synced_at,e.estado detail_status,e.finished_at detail_updated_at FROM licitaciones l LEFT JOIN licitacion_enrichment e ON e.codigo_externo=l.codigo_externo WHERE l.codigo_externo=? LIMIT 1`,[codigo]);
     if(!rows[0])return res.status(404).json({error:'La licitación no está disponible en la copia local.'});
     const row=rows[0];let detail:any=row.payload_json;
     if(typeof detail==='string'){try{detail=JSON.parse(detail)}catch{detail={}}}
@@ -252,7 +252,7 @@ app.get('/api/licitaciones/:codigo/local',requireDb,requestLimit(120,60_000),asy
       items.length||
       ['Documentos','Archivos','Anexos','Adjuntos'].some(key=>Array.isArray(detail[key])&&detail[key].length)
     );
-    res.json({source:'local',detailAvailable,storageUpdatedAt:row.last_synced_at??null,listing});
+    res.json({source:'local',detailAvailable,storageUpdatedAt:row.last_synced_at??null,detailUpdatedAt:row.detail_updated_at??null,detailStatus:row.detail_status??null,listing});
   }catch(error){next(error);}
 });
 // Las búsquedas y sincronizaciones guardan un resumen; la ficha debe obtener el registro completo directamente de MP.

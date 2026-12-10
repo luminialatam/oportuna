@@ -26,5 +26,7 @@ assert.equal(officialMilestones({}, '2026-12-05T10:00:00').find((milestone) => m
 assert.ok(missingOfficialSections(listing).some((message) => message.includes('Bases y anexos')));
 assert.ok(missingOfficialSections(listing).some((message) => message.includes('Criterios de evaluación')));
 assert.ok(missingOfficialSections(listing).some((message) => message.includes('Garantías')));
+assert.ok(missingOfficialSections({ ...listing, _detailStatus: 'pending' }).every((message) => message.includes('aún no cargado en la copia local')));
+assert.ok(missingOfficialSections({ ...listing, _detailStatus: 'completed' }).every((message) => message.includes('no disponible en la API')));
 assert.deepEqual(missingOfficialSections({ ...listing, Documentos: [{ Nombre: 'Bases', Url: 'https://example.test/bases.pdf' }], CriteriosEvaluacion: [], Garantias: [] }), []);
 process.stdout.write('PASS official tender detail response preserves API fields, provenance, buyer facts, milestones and explicit API gaps.\n');

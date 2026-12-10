@@ -39,9 +39,12 @@ export function officialBuyerFacts(buyer: Record<string, unknown> = {}) {
 
 export function missingOfficialSections(listing: Record<string, any>) {
   const docs = ['Documentos', 'Archivos', 'Anexos', 'Adjuntos'].some((key) => Array.isArray(listing[key]) && listing[key].length);
+  const missingStatus = listing._detailStatus === 'pending' || listing._detailStatus === 'running'
+    ? 'aún no cargado en la copia local'
+    : 'no disponible en la API';
   return [
-    ...(!docs ? ['Bases y anexos: la API v1 no entrega documentos ni enlaces para este registro.'] : []),
-    ...(!listing.CriteriosEvaluacion ? ['Criterios de evaluación: no entregados por la API v1.'] : []),
-    ...(!listing.Garantias ? ['Garantías: no informadas en la respuesta de la API v1.'] : []),
+    ...(!docs ? [`Bases y anexos: ${missingStatus}.`] : []),
+    ...(!listing.CriteriosEvaluacion ? [`Criterios de evaluación: ${missingStatus}.`] : []),
+    ...(!listing.Garantias ? [`Garantías: ${missingStatus}.`] : []),
   ];
 }
