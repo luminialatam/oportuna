@@ -382,7 +382,7 @@ function ListingDetailModal({
               )}
               {(listing._sourceRetrievedAt || listing._storageUpdatedAt || listing._detailUpdatedAt) && (
                 <div className="rounded-lg border border-[#E1E4EA] bg-[#F8F9FC] px-4 py-2 text-xs text-[#5D6472]">
-                  Fuente: copia local · {listing._detailUpdatedAt ? `detalle local actualizado ${dateTimeFmt(listing._detailUpdatedAt)}` : `detalle ${listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'aún no cargado' : 'sin fecha de actualización disponible'}`} · {listing._storageUpdatedAt ? `listado sincronizado ${dateTimeFmt(listing._storageUpdatedAt)}` : 'sin fecha de sincronización del listado'}
+                  Fuente: copia local · {listing._sourceRetrievedAt ? `Mercado Público consultado ${dateTimeFmt(listing._sourceRetrievedAt)}` : 'fecha de consulta a Mercado Público no disponible'} · {listing._detailUpdatedAt ? `copia del detalle actualizada ${dateTimeFmt(listing._detailUpdatedAt)}` : `detalle ${listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'aún no cargado' : 'sin fecha de actualización disponible'}`} · {listing._storageUpdatedAt ? `listado sincronizado ${dateTimeFmt(listing._storageUpdatedAt)}` : 'sin fecha de sincronización del listado'}
                 </div>
               )}
           {tab === 'items' && (
@@ -1095,14 +1095,14 @@ function App() {
     setAnalysis(null);
     try {
       const [data, tracking] = await Promise.all([
-        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
+        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailRetrievedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
           .then((localResult) => ({ ...localResult, source: 'local', detailError: null }))
           .catch((error: unknown) => { throw error instanceof Error ? error : new Error('No se pudo cargar la copia local.'); }),
         api<{ saved: boolean }>(`/api/company/tracking/lookup?codigo=${encodeURIComponent(code)}`).catch(() => ({
           saved: false,
         })),
       ]);
-      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: null, _storageUpdatedAt: data.storageUpdatedAt, _detailUpdatedAt: data.detailUpdatedAt, _detailStatus: data.detailStatus, _detailError: data.detailError });
+      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: data.detailRetrievedAt, _storageUpdatedAt: data.storageUpdatedAt, _detailUpdatedAt: data.detailUpdatedAt, _detailStatus: data.detailStatus, _detailError: data.detailError });
       setSelectedSaved(tracking.saved);
       void api(`/api/company/opportunities/${encodeURIComponent(code)}/read`, { method: 'POST' })
         .then(() => window.dispatchEvent(new Event('oportuna:refresh-opportunities')))
