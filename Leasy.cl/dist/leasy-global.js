@@ -26,7 +26,7 @@
     if (/crear cuenta|comenzar gratis|prueba gratis|prueba gratuita|probar gratis|probar leasy|prueba leasy|solicitar acceso/.test(text)) return REGISTER_URL;
     if (/(iniciar sesión|iniciar sesion|acceder|ir a la aplicación|ir a la aplicacion)/.test(text)) return APP_URL;
     if (/^#?(conveniomarco|chilecompra|mercadopublico|licitacioneschile)$/.test(text.replace(/\s/g, ''))) return '/recursos/categoria/convenio-marco/';
-    if (/motor de licitaciones|motor de búsqueda|licitaciones en tiempo real|explorador/.test(text)) return '/app/buscar';
+    if (/motor de licitaciones|motor de búsqueda|licitaciones en tiempo real|explorador/.test(text)) return '/buscar/';
     if (/alertas/.test(text)) return '/app/alertas';
     if (/gestor de documentación|gestor de documentacion/.test(text)) return '/app/seguimiento';
     if (/predictor de adjudicación|predictor de adjudicacion|reportes de mercado/.test(text)) return '/inteligencia/';
@@ -119,7 +119,7 @@
     document.querySelectorAll('#searchTrigger').forEach((button) => {
       button.addEventListener('click', (event) => {
         event.preventDefault();
-        window.location.assign('/app/buscar');
+        window.location.assign('/buscar/');
       });
     });
   }
