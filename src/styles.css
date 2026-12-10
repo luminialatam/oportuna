@@ -316,6 +316,29 @@
 .search-col-actions>div{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;white-space:nowrap}
 .search-col-actions button{min-height:30px;padding:3px 2px}
 .search-results-table-wrap:focus-visible{outline:3px solid #a797ff;outline-offset:2px;border-radius:8px}
+/* Reflow the actual table markup into cards while the app sidebar reduces the usable width. */
+@media(max-width:1400px){
+  .search-results-table-wrap{overflow:visible}
+  .search-results-table{display:block;width:100%;min-width:0;table-layout:auto}
+  .search-results-table colgroup,.search-results-table thead{display:none}
+  .search-results-table tbody{display:grid;gap:12px}
+  .search-results-table tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;padding:16px;border:1px solid #e1e4ea;border-radius:12px;background:#fff;box-shadow:0 1px 3px #171a2408}
+  .search-results-table td{display:block;min-width:0;padding:0!important;overflow:visible}
+  .search-col-opportunity{grid-column:1/-1}
+  .search-col-organism{grid-column:span 2}
+  .search-col-organism:before,.search-col-amount:before,.search-col-close:before,.search-col-status:before,.search-col-match:before{display:block;margin-bottom:4px;color:#788397;font-size:11px;font-weight:600}
+  .search-col-organism:before{content:'Organismo'}
+  .search-col-amount:before{content:'Monto estimado'}
+  .search-col-close:before{content:'Cierre'}
+  .search-col-status:before{content:'Estado'}
+  .search-col-match:before{content:'Match'}
+  .search-col-status .inline-flex{white-space:nowrap}
+  .search-col-actions{grid-column:1/-1;border-top:1px solid #e1e4ea;text-align:right}
+  .search-col-actions>div{flex-wrap:wrap;gap:8px;padding-top:10px}
+  .search-col-actions button{min-height:38px;padding:4px 12px;border:1px solid #e1e4ea;border-radius:8px;background:#fff}
+  .search-col-actions button:last-child{border-color:#5636d9;background:#5636d9;color:#fff}
+}
+@media(max-width:700px){.search-results-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:14px}.search-col-organism{grid-column:1/-1}.search-col-actions>div{justify-content:stretch}.search-col-actions button{flex:1}}
 
 /* Search page: readable, consistent controls for tender filters. */
 .opportunity-search-panel{display:grid;gap:20px;background:#fff;border:1px solid #dfe4ee;border-radius:16px;padding:28px 30px;box-shadow:0 2px 8px #18233b08}
