@@ -34,7 +34,7 @@ const releaseC = gate.acquire();
 assert.ok(releaseC, 'released capacity is available for a later request');
 releaseB(); releaseC();
 assert.match(readFileSync('server/src/proactiveSearchService.ts', 'utf8'), /evaluationLimit:COMPANY_MATCH_EVALUATION_LIMIT/);
-assert.match(route, /\[opportunities-feed\] completed filter=.*candidates=.*queries=.*heap_delta_bytes=.*limited=/);
+assert.match(route, /\[opportunities-feed\] completed filter=.*db_query_ms=.*candidate_query_ms=.*scoring_ms=.*candidates=.*queries=.*heap_delta_bytes=.*limited=/);
 assert.match(route, /\[opportunities-feed\] failed filter=.*error_type=/);
 assert.match(route, /OPPORTUNITY_MATCH_BUSY/);
 assert.match(matching, /createMatchEvaluationGate\(2\)/);
