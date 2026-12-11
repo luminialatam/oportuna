@@ -235,3 +235,13 @@ header.fixed>div:first-child>div:last-of-type>a:first-of-type{background:transpa
 @media(max-width:800px){.leasy-hero{grid-template-columns:1fr}.leasy-card-grid,.leasy-plan-grid{grid-template-columns:1fr}.leasy-plan-grid{max-width:600px;margin:22px auto}.leasy-callout{align-items:flex-start;flex-direction:column}.leasy-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.leasy-footer-grid{grid-template-columns:1fr}.leasy-footer-bottom{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.leasy-page *,a,button{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Keep the FAQ category tiles, questions, support card, and final banner on one shared grid. */
+html body:has(#faqSearchInput) main{overflow-x:clip}
+html body:has(#faqSearchInput) main section:nth-of-type(2){box-sizing:border-box!important;width:min(calc(100vw - 32px),80rem)!important;max-width:min(calc(100vw - 32px),80rem)!important;margin-inline:auto!important;padding-inline:clamp(16px,3vw,28px)!important}
+html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{box-sizing:border-box!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important}
+html body:has(#faqSearchInput) main section:nth-of-type(2) .grid>a{min-width:0!important;overflow-wrap:anywhere}
+html body:has(#faqSearchInput) main>div>section:nth-of-type(3),html body:has(#faqSearchInput) main>div>section:nth-of-type(4){box-sizing:border-box!important;width:min(calc(100vw - 32px),80rem)!important;max-width:min(calc(100vw - 32px),80rem)!important;margin-inline:auto!important;padding-inline:clamp(16px,3vw,28px)!important}
+html body:has(#faqSearchInput) main>div>section:nth-of-type(5)>div{box-sizing:border-box!important;width:calc(100vw - 32px - clamp(32px,6vw,56px))!important;max-width:calc(80rem - clamp(32px,6vw,56px))!important;margin-inline:auto!important}
+@media(max-width:900px){html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:600px){html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{grid-template-columns:minmax(0,1fr)!important}html body:has(#faqSearchInput) main>div>section:nth-of-type(3),html body:has(#faqSearchInput) main>div>section:nth-of-type(4){padding-inline:16px!important}}
