@@ -281,7 +281,18 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const initialHeap = process.memoryUsage().heapUsed;
   let peakHeapUsed = initialHeap;
   let queryCount = 0;
-  const query = (sql: string, values: unknown[] = []) => { queryCount++; return pool.query<any[]>(sql, values); };
+  let databaseQueryTimeMs = 0;
+  let candidateQueryTimeMs = 0;
+  let scoringTimeMs = 0;
+  const query = (sql: string, values: unknown[] = [], kind: 'metadata' | 'candidate' = 'metadata') => {
+    queryCount++;
+    const queryStartedAt = performance.now();
+    return pool.query<any[]>(sql, values).finally(() => {
+      const elapsedMs = Math.max(0, Math.round(performance.now() - queryStartedAt));
+      databaseQueryTimeMs += elapsedMs;
+      if (kind === 'candidate') candidateQueryTimeMs += elapsedMs;
+    });
+  };
   const companyId = await companyContext();
   const [[profileRows], [preferenceRows], [productRows], [listingVersion], [trackingVersion], [exclusionVersion], [indexRows], [discardedRows], [syncRows]] = await Promise.all([
     query('SELECT actividad,rubros,regiones,palabras_clave,terminos_excluidos,updated_at FROM commercial_profiles WHERE company_id=?', [companyId]),
@@ -301,7 +312,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const matchingBasis = productRows.length ? 'catalog' : 'profile_keywords';
   const profileKeywordCount = jsonList(profile?.palabras_clave).length;
   const indexStatus = { totalListings: Number(indexRows[0]?.total ?? 0), discardedListings: Number(discardedRows[0]?.total ?? 0), lastSuccessfulSyncAt: syncRows[0]?.finishedAt ?? null, lastSuccessfulSyncDate: syncRows[0]?.checkedDate ?? null };
-  const empty = { configured: products.length > 0, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total: 0, high: 0, medium: 0, exploratory: 0, closingSoon: 0, candidatesEvaluated: 0, evaluation: { evaluatedListings: 0, batches: 0, queryCount, durationMs: Date.now() - startedAt, batchSize: MATCH_BATCH_SIZE, candidateLimit: options.evaluationLimit ?? null, limited: false, peakHeapDeltaBytes: 0 }, coverage: { indexed: 0, limited: 0 }, indexStatus, items: [], disclaimer: 'La relevancia comercial se basa en el catálogo o las palabras clave del perfil y los datos indexados. No confirma elegibilidad; revisa las bases oficiales.' };
+  const empty = { configured: products.length > 0, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total: 0, high: 0, medium: 0, exploratory: 0, closingSoon: 0, candidatesEvaluated: 0, evaluation: { evaluatedListings: 0, batches: 0, queryCount, durationMs: Date.now() - startedAt, databaseQueryTimeMs, candidateQueryTimeMs, scoringTimeMs, batchSize: MATCH_BATCH_SIZE, candidateLimit: options.evaluationLimit ?? null, limited: false, peakHeapDeltaBytes: 0 }, coverage: { indexed: 0, limited: 0 }, indexStatus, items: [], disclaimer: 'La relevancia comercial se basa en el catálogo o las palabras clave del perfil y los datos indexados. No confirma elegibilidad; revisa las bases oficiales.' };
   if (!products.length) return empty;
   const profileTerms = [...new Set([...terms(String(profile?.actividad ?? '')), ...jsonList(profile?.rubros).flatMap(terms), ...jsonList(profile?.palabras_clave).flatMap(terms)])];
   for (const product of products) product.profileTerms = profileTerms;
@@ -346,6 +357,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   let total = 0, high = 0, medium = 0, exploratory = 0, closingSoon = 0, indexed = 0, limited = 0;
   const topResults: any[] = [];
   const scoreRows = (candidateRows: any[]) => {
+    const scoringStartedAt = performance.now();
+    try {
     evaluatedListings += candidateRows.length;
     for (const row of candidateRows) {
       const title = String(row.nombre ?? ''); const description = String(row.official_description ?? ''); const items = String(row.item_text ?? '');
@@ -406,6 +419,9 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       topResults.sort((a, b) => levelRank(a.level) - levelRank(b.level) || b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
       if (!options.board && !options.includeAllItems && topResults.length > MATCH_BOARD_LIMIT) topResults.pop();
     }
+    } finally {
+      scoringTimeMs += Math.max(0, Math.round(performance.now() - scoringStartedAt));
+    }
   };
 
   if (evaluationLimit != null) {
@@ -421,7 +437,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.RegionUnidad')),JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Comprador.Region'))) region,
       COALESCE(JSON_UNQUOTE(JSON_EXTRACT(l.payload_json,'$.Descripcion')),'') official_description,
       COALESCE((SELECT GROUP_CONCAT(DISTINCT CONCAT_WS(' ',li.nombre,li.descripcion,li.categoria,li.search_text) SEPARATOR ' ') FROM licitacion_items li WHERE li.codigo_externo=l.codigo_externo),'') item_text
-      FROM licitaciones l WHERE ${[...filters,`(${[...textClauses,itemClause].join(' OR ')})`].join(' AND ')} ORDER BY l.fecha_cierre IS NULL,l.fecha_cierre ASC,l.codigo_externo LIMIT ?`, [...legacyValues,candidateProbeLimit]);
+      FROM licitaciones l WHERE ${[...filters,`(${[...textClauses,itemClause].join(' OR ')})`].join(' AND ')} ORDER BY l.fecha_cierre IS NULL,l.fecha_cierre ASC,l.codigo_externo LIMIT ?`, [...legacyValues,candidateProbeLimit], 'candidate');
     peakHeapUsed=Math.max(peakHeapUsed,process.memoryUsage().heapUsed);
     const boundedCandidates = limitMatchCandidates(candidateRows, evaluationLimit);
     evaluationLimited = boundedCandidates.limited;
@@ -445,7 +461,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
         COALESCE(GROUP_CONCAT(DISTINCT CONCAT_WS(' ',li.nombre,li.descripcion,li.categoria,li.search_text) SEPARATOR ' '),'') item_text
         FROM (SELECT l.id FROM licitaciones l WHERE ${filters.join(' AND ')} AND l.id>? ORDER BY l.id ASC LIMIT ?) page
         JOIN licitaciones l ON l.id=page.id LEFT JOIN licitacion_items li ON li.codigo_externo=l.codigo_externo
-        GROUP BY l.id ORDER BY l.id ASC`, [...filterValues,cursorId,pageLimit]);
+        GROUP BY l.id ORDER BY l.id ASC`, [...filterValues,cursorId,pageLimit], 'candidate');
       if (!batchRows.length) break;
       const rowsToScore = batchRows.slice(0, remainingCandidates);
       evaluationLimited = batchRows.length > rowsToScore.length;
@@ -460,7 +476,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   }
   const durationMs=Date.now()-startedAt;
   const value = { configured: true, matchingBasis, activeProductCount: productRows.length, profileKeywordCount, total, high, medium, exploratory, closingSoon, candidatesEvaluated: evaluatedListings, indexStatus,
-    evaluation: { evaluatedListings, batches, queryCount, durationMs, batchSize: MATCH_BATCH_SIZE, candidateLimit: evaluationLimit, limited: evaluationLimited, peakHeapDeltaBytes: Math.max(0,peakHeapUsed-initialHeap) },
+    evaluation: { evaluatedListings, batches, queryCount, durationMs, databaseQueryTimeMs, candidateQueryTimeMs, scoringTimeMs, batchSize: MATCH_BATCH_SIZE, candidateLimit: evaluationLimit, limited: evaluationLimited, peakHeapDeltaBytes: Math.max(0,peakHeapUsed-initialHeap) },
     coverage: { indexed, limited }, items: topResults, disclaimer: 'Coincidencia estimada según evidencias del catálogo o las palabras clave del perfil, título, descripción y partidas. No confirma elegibilidad; revisa las bases oficiales.' };
   rememberCompanyMatch(key, value, evaluationLimit === COMPANY_MATCH_EVALUATION_LIMIT ? MATCH_CACHE_TTL_MS : 30_000);
   resolveMatch(value);
