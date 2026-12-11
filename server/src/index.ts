@@ -349,7 +349,7 @@ app.get('/api/company/opportunities',requireDb,requestLimit(60,60_000),async(req
   try {
     const result = await getOpportunityFeed(filter.data);
     const evaluation = (result as any).evaluation;
-    console.info(`[opportunities-feed] completed filter=${filter.data} duration_ms=${Date.now()-startedAt} candidates=${Number(evaluation?.evaluatedListings ?? 0)} queries=${Number(evaluation?.queryCount ?? 0)} heap_delta_bytes=${Number(evaluation?.peakHeapDeltaBytes ?? 0)} limited=${Boolean((result as any).recommendationsLimited)}`);
+    console.info(`[opportunities-feed] completed filter=${filter.data} duration_ms=${Date.now()-startedAt} db_query_ms=${Number(evaluation?.databaseQueryTimeMs ?? 0)} candidate_query_ms=${Number(evaluation?.candidateQueryTimeMs ?? 0)} scoring_ms=${Number(evaluation?.scoringTimeMs ?? 0)} candidates=${Number(evaluation?.evaluatedListings ?? 0)} queries=${Number(evaluation?.queryCount ?? 0)} heap_delta_bytes=${Number(evaluation?.peakHeapDeltaBytes ?? 0)} limited=${Boolean((result as any).recommendationsLimited)}`);
     res.set('Cache-Control','private, no-store').json(result);
   } catch(error) {
     if (error instanceof OpportunityMatchCapacityError) return res.set('Retry-After','5').status(503).json({code:'OPPORTUNITY_MATCH_BUSY',error:error.message});
@@ -499,7 +499,7 @@ app.get('/api/company/matches', requireDb, requestLimit(30, 60_000), async (req,
   try {
     const startedAt = Date.now();
     const result = await getCompanyMatches({ board: req.query.view === 'board', evaluationLimit: COMPANY_MATCH_EVALUATION_LIMIT });
-    console.info(`[company-matches] completed duration_ms=${Date.now()-startedAt} candidates=${Number(result.evaluation?.evaluatedListings ?? 0)} queries=${Number(result.evaluation?.queryCount ?? 0)} heap_delta_bytes=${Number(result.evaluation?.peakHeapDeltaBytes ?? 0)} limited=${Boolean(result.evaluation?.limited)}`);
+    console.info(`[company-matches] completed duration_ms=${Date.now()-startedAt} db_query_ms=${Number(result.evaluation?.databaseQueryTimeMs ?? 0)} candidate_query_ms=${Number(result.evaluation?.candidateQueryTimeMs ?? 0)} scoring_ms=${Number(result.evaluation?.scoringTimeMs ?? 0)} candidates=${Number(result.evaluation?.evaluatedListings ?? 0)} queries=${Number(result.evaluation?.queryCount ?? 0)} heap_delta_bytes=${Number(result.evaluation?.peakHeapDeltaBytes ?? 0)} limited=${Boolean(result.evaluation?.limited)}`);
     res.set('Cache-Control','private, no-store').json(result);
   } catch (error) {
     if (error instanceof OpportunityMatchCapacityError) return res.set('Retry-After','5').status(503).json({code:'OPPORTUNITY_MATCH_BUSY',error:error.message});
