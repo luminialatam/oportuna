@@ -123,6 +123,15 @@ jobs:
           EMAIL_TRANSPORT: simulated
         run: npm run test:auth-lifecycle && npm run test:company-profile-validation
 
+      - name: Verify company-scoped opportunity exclusions persist and restore in isolated MySQL
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: oportuna
+        run: npm run test:company-exclusions:mysql
+
       - name: Verify amount persistence in temporary MySQL table
         env:
           DB_HOST: 127.0.0.1

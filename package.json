@@ -54,6 +54,7 @@
     "test:opportunity-feed": "node --import tsx server/test/opportunityFeed.unit.ts",
     "test:company-match-evidence": "node --import tsx server/test/companyMatchEvidence.unit.ts",
     "test:company-workspace-load": "node --import tsx src/companyWorkspaceLoad.unit.ts",
+    "test:company-exclusions:mysql": "tsx server/test/companyExclusions.mysql.integration.ts",
     "test:search-readonly": "tsx server/scripts/validateLocalSearchReadonly.ts",
     "test:match-fixtures": "tsx server/scripts/validateCompanyMatchFixtures.ts",
     "diagnose:food-matches": "tsx server/scripts/diagnoseFoodCatalogMatches.ts",

@@ -31,6 +31,7 @@ try {
     '016_email_verification.sql',
     '018_company_subscriptions.sql',
     '029_mercado_publico_daily_quota.sql',
+    '029_company_opportunity_exclusions.sql',
   ]) {
     const sql = await readFile(resolve('server/migrations', migration), 'utf8');
     await connection.query(sql);
