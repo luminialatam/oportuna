@@ -1413,6 +1413,7 @@ export function CompanyOpportunities({
         </div>
       </div>
 
+      <div className={summaryCards ? 'recommendation-content-frame' : undefined}>
       {actionNotice && <p role={actionNoticeIsError ? 'alert' : 'status'} aria-live="polite" className={`match-action-notice${actionNoticeIsError ? ' is-error' : ''}`}>{actionNotice}</p>}
       {loading ? (
         <MatchLoadingSkeleton />
@@ -1506,10 +1507,17 @@ export function CompanyOpportunities({
                     const closing = item.fecha_cierre ? new Date(item.fecha_cierre) : null;
                     const closingLabel = closing && Number.isFinite(closing.getTime())
                       ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(closing)
-                      : 'No informado';
+                      : 'Fecha no publicada';
                     const amount = item.monto_estimado == null || item.monto_estimado === ''
-                      ? 'No informado'
+                      ? item.monto_estado === 'not_public' ? 'No publicado por Mercado Público'
+                        : item.monto_estado === 'source_missing' ? 'Sin monto en la ficha oficial'
+                          : 'Monto no verificado'
                       : new Intl.NumberFormat('es-CL', { style: 'currency', currency: item.moneda || 'CLP', maximumFractionDigits: 0 }).format(Number(item.monto_estimado));
+                    const publishedAt = item.fecha_publicacion ? new Date(item.fecha_publicacion) : null;
+                    const publishedLabel = publishedAt && Number.isFinite(publishedAt.getTime())
+                      ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'America/Santiago' }).format(publishedAt)
+                      : 'Fecha no disponible';
+                    const regionLabel = String(item.region || '').trim() || 'Región no indicada';
                     const score = Number(item.score || 0);
                     return <article className="summary-recommended-list-card" key={item.codigo_externo}>
                       <div className="summary-recommended-list-card-top">
@@ -1520,12 +1528,15 @@ export function CompanyOpportunities({
                       <div className="summary-recommended-list-card-main">
                         <div className="summary-recommended-list-identity">
                           <button type="button" onClick={() => onOpenListing?.(item.codigo_externo)}>{item.nombre || 'Nombre no disponible'}</button>
+                          <span className="summary-recommended-title-rule" aria-hidden="true" />
                           <code>{item.codigo_externo || 'Código no informado'}</code>
-                          <p>{item.organismo || 'Organismo comprador no informado'}</p>
+                          <p>{item.organismo || 'Comprador no incluido en los datos indexados'}</p>
                         </div>
                         <dl className="summary-recommended-list-facts">
                           <div><dt>Cierre</dt><dd>{closingLabel}</dd></div>
                           <div><dt>Monto estimado</dt><dd>{amount}</dd></div>
+                          <div><dt>Región</dt><dd>{regionLabel}</dd></div>
+                          <div><dt>Publicación</dt><dd>{publishedLabel}</dd></div>
                         </dl>
                         <div className="summary-recommended-list-evidence">
                           <span>Respaldo de coincidencia</span>
@@ -1609,6 +1620,7 @@ export function CompanyOpportunities({
           {data.disclaimer && <p className="summary-match-disclaimer">{data.disclaimer}</p>}
         </>
       )}
+      </div>
     </section>
   );
 }

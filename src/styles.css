@@ -1189,7 +1189,8 @@ body { overflow-x: clip; }
 @media(max-width:700px){.opportunity-cards-preview{gap:15px;padding:16px 12px}.opportunity-cards-preview .opportunity-page-header{grid-template-columns:minmax(0,1fr);gap:10px}.opportunity-cards-preview-company{justify-self:start}}
 
 /* Recommended opportunities in List view: separate horizontal cards on a quiet canvas. */
-.recommendation-command-center.is-list-view{border-color:transparent!important;background:transparent!important;box-shadow:none!important}
+.recommendation-command-center.is-list-view{gap:16px!important;padding:0!important;border-color:transparent!important;background:transparent!important;box-shadow:none!important}
+.recommendation-command-center.is-list-view .recommendation-content-frame{display:grid;gap:18px;padding:22px;border:1px solid #dce2eb;border-radius:16px;background:#fff;box-shadow:0 4px 18px #18233b0a}
 .recommendation-command-center.is-list-view .summary-recommended-list{display:grid;gap:18px;padding:4px 0}
 .summary-recommended-list-group{display:grid;gap:9px;min-width:0}
 .summary-recommended-list-group-heading{display:flex;align-items:center;gap:8px;padding:0 2px;color:#4d38bd;font-size:12px;font-weight:750}
@@ -1202,11 +1203,12 @@ body { overflow-x: clip; }
 .summary-recommended-list-card-main{display:grid;grid-template-columns:minmax(260px,1.4fr) minmax(175px,.8fr) minmax(220px,1fr) auto;align-items:stretch;gap:0;padding-top:15px}
 .summary-recommended-list-identity,.summary-recommended-list-facts,.summary-recommended-list-evidence{min-width:0;padding:1px 15px}
 .summary-recommended-list-identity{padding-left:0}
-.summary-recommended-list-identity>button{display:-webkit-box;overflow:hidden;margin:0 0 8px;padding:0;border:0;background:transparent;color:#171d2b;text-align:left;font-size:16px;font-weight:780;line-height:1.38;letter-spacing:-.012em;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;cursor:pointer}
+.summary-recommended-list-identity>button{display:-webkit-box;overflow:hidden;margin:0;padding:0;border:0;background:transparent;color:#171d2b;text-align:left;font-size:30px;font-weight:780;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;cursor:pointer}
 .summary-recommended-list-identity>button:hover{color:#4934bd}
+.summary-recommended-title-rule{display:block;width:56px;height:3px;margin:9px 0 10px;border-radius:999px;background:linear-gradient(90deg,#315be8,#6543e8)}
 .summary-recommended-list-identity>code{display:block;margin:0 0 7px;color:#455a78;font:550 12px/1.5 'JetBrains Mono',ui-monospace,monospace;overflow-wrap:anywhere}
 .summary-recommended-list-identity>p{display:-webkit-box;overflow:hidden;margin:0;color:#4f5c70;font-size:12px;font-weight:600;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.summary-recommended-list-facts{display:grid;align-content:center;gap:15px;margin:0;border-left:1px solid #e5e9ef}
+.summary-recommended-list-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:15px;margin:0;border-left:1px solid #e5e9ef}
 .summary-recommended-list-facts>div{display:grid;min-width:0;gap:4px}
 .summary-recommended-list-facts dt{color:#687487;font-size:10px;font-weight:750;letter-spacing:.055em;text-transform:uppercase}
 .summary-recommended-list-facts dd{margin:0;color:#263349;font-size:12px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
@@ -1228,7 +1230,8 @@ body { overflow-x: clip; }
 .summary-recommended-list-actions .summary-match-save{width:40px;height:40px;min-height:40px;border-radius:10px}
 .summary-recommended-list-actions button:focus-visible{outline:2px solid #5636d9;outline-offset:2px}
 @media(max-width:1050px){.summary-recommended-list-card-main{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:11px 0}.summary-recommended-list-facts{border-left:1px solid #edf0f4}.summary-recommended-list-evidence{grid-column:1;padding-top:10px;padding-left:0;border-top:1px solid #edf0f4;border-left:0}.summary-recommended-list-actions{grid-column:2;align-self:end;justify-content:flex-end;padding-top:10px;padding-left:0;border-top:1px solid #edf0f4;border-left:0}}
-@media(max-width:700px){.recommendation-command-center.is-list-view{padding:14px!important}.recommendation-command-center.is-list-view .summary-recommended-toolbar{align-items:flex-start;flex-direction:column}.summary-recommended-list{gap:15px}.summary-recommended-list-card{min-height:0;padding:16px}.summary-recommended-list-card-main{grid-template-columns:minmax(0,1fr);gap:12px}.summary-recommended-list-identity,.summary-recommended-list-facts,.summary-recommended-list-evidence{padding:0}.summary-recommended-list-identity>button{font-size:15px}.summary-recommended-list-facts{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:12px;border-top:1px solid #e5e9ef;border-left:0}.summary-recommended-list-evidence{grid-column:auto;padding-top:12px;border-top:1px solid #e5e9ef}.summary-recommended-list-actions{grid-column:auto;justify-content:flex-end;padding-top:12px;border-top:1px solid #e5e9ef}.summary-recommended-list-actions .summary-match-action{min-height:40px}}
+@media(max-width:1050px){.recommendation-command-center.is-list-view .recommendation-content-frame{padding:18px}}
+@media(max-width:700px){.recommendation-command-center.is-list-view .recommendation-content-frame{padding:14px}.recommendation-command-center.is-list-view .summary-recommended-toolbar{align-items:flex-start;flex-direction:column}.summary-recommended-list{gap:15px}.summary-recommended-list-card{min-height:0;padding:16px}.summary-recommended-list-card-main{grid-template-columns:minmax(0,1fr);gap:12px}.summary-recommended-list-identity,.summary-recommended-list-facts,.summary-recommended-list-evidence{padding:0}.summary-recommended-list-identity>button{font-size:23px;line-height:1.3}.summary-recommended-list-facts{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:12px;border-top:1px solid #e5e9ef;border-left:0}.summary-recommended-list-evidence{grid-column:auto;padding-top:12px;border-top:1px solid #e5e9ef}.summary-recommended-list-actions{grid-column:auto;justify-content:flex-end;padding-top:12px;border-top:1px solid #e5e9ef}.summary-recommended-list-actions .summary-match-action{min-height:40px}}
 
 /* Card-shaped loading state for recommendation lists. */
 .match-list-skeletons{display:grid;gap:15px}
