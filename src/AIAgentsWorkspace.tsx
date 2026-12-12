@@ -139,13 +139,54 @@ export function AIAgentsWorkspace({ companyName, companyId, onOpen, onSave, onNa
     : active === 'margin' && !opportunities.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-[#737D91]">No hay oportunidades recomendadas para evaluar.</p>
     : visible.length ? visible.map(item => listingCard(item, active)) : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-[#737D91]">No hay coincidencias disponibles para esta empresa.</p>;
 
-  return <div className="space-y-5">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#5636D9]"><Sparkles size={15}/> Empresa activa · {companyName}</p><h1 className="mt-1 text-3xl font-bold">Agentes IA</h1><p className="mt-2 text-[#667085]">Acciones basadas en coincidencias, fichas, tarifas y oportunidades guardadas de esta empresa.</p></div></header>
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{agents.map(agent => <button key={agent.id} type="button" onClick={() => setActive(agent.id)} aria-pressed={active === agent.id} className={`rounded-xl border p-4 text-left transition-colors ${active === agent.id ? 'border-[#8065F5] bg-[#FAF8FF]' : 'border-[#E1E4EA] bg-white hover:border-[#C5B8FF]'}`}><b>{agent.name}</b><p className="mt-2 text-sm leading-5 text-[#737D91]">{agent.description}</p><span className="mt-3 inline-flex text-sm font-semibold text-[#5636D9]">{agent.action} <ArrowRight size={14} className="ml-1"/></span></button>)}</div>
-    <section className="space-y-3 rounded-xl border border-[#E1E4EA] bg-white p-4 sm:p-5"><header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{selected.name}</h2><p className="text-sm text-[#737D91]">Fuentes: Oportunidades, Seguimiento y Precios base · {companyName}</p></div><button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold"><RefreshCw size={14}/> Actualizar</button></header>
-      {active === 'margin' && <div className="rounded-lg bg-[#FAFAFC] p-3 text-sm text-[#5D6472]">Precios base: {rates.length} tarifas encontradas en la empresa activa; {rates.filter(rate => rate.active).length} activas. El margen es bruto y se calcula con tarifa base y cantidad/unidad compatibles.</div>}
-      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error} <button className="ml-2 underline" onClick={() => void load()}>Reintentar</button></div>}
-      {loading ? <div role="status" className="flex justify-center gap-2 p-8 text-sm text-[#737D91]"><LoaderCircle className="animate-spin" size={17}/> Cargando datos de la empresa…</div> : !error && <div className="space-y-3">{content}</div>}
-    </section>
+  const sourceLabel = active === 'match' ? 'Coincidencias calculadas para tu empresa'
+    : active === 'sheet' ? 'Fichas locales de las oportunidades recomendadas'
+      : active === 'margin' ? 'Partidas de licitaciones y tarifas activas'
+        : 'Oportunidades guardadas en Seguimiento';
+  const countLabel = active === 'followup' ? 'oportunidades en seguimiento' : active === 'margin' ? 'tarifas activas' : 'coincidencias disponibles';
+  const count = active === 'followup' ? tracked.length : active === 'margin' ? rates.filter(rate => rate.active).length : opportunities.length;
+
+  return <div className="ai-agents-page">
+    <header className="ai-agents-heading">
+      <div>
+        <p className="ai-agents-eyebrow"><Sparkles size={15}/> {companyName}</p>
+        <h1>Agentes IA</h1>
+        <p>Elige una tarea comercial. Cada agente usa datos de tu empresa y muestra qué información respalda su resultado.</p>
+      </div>
+      <span className="ai-agents-count">4 herramientas disponibles</span>
+    </header>
+
+    <div className="ai-agents-layout">
+      <nav className="ai-agent-nav" aria-label="Seleccionar agente">
+        <div className="ai-agent-nav-heading"><strong>¿Qué quieres hacer?</strong><span>Selecciona una herramienta</span></div>
+        {agents.map((agent, index) => <button key={agent.id} type="button" onClick={() => setActive(agent.id)} aria-pressed={active === agent.id} className="ai-agent-choice">
+          <span className="ai-agent-choice-index">0{index + 1}</span>
+          <span className="ai-agent-choice-copy"><b>{agent.name}</b><small>{agent.action}</small></span>
+          <ArrowRight size={15} aria-hidden="true"/>
+        </button>)}
+        <p className="ai-agent-nav-note">Los resultados son apoyo para revisar oportunidades. Confirma requisitos y condiciones en las bases oficiales.</p>
+      </nav>
+
+      <section className="ai-agent-panel" aria-labelledby="ai-agent-title">
+        <header className="ai-agent-panel-header">
+          <div className="ai-agent-panel-title">
+            <span className="ai-agent-panel-icon"><Sparkles size={18}/></span>
+            <div><span className="ai-agent-panel-eyebrow">AGENTE SELECCIONADO</span><h2 id="ai-agent-title">{selected.name}</h2></div>
+          </div>
+          <button type="button" onClick={() => void load()} className="ai-agent-refresh"><RefreshCw size={14}/> Actualizar datos</button>
+        </header>
+        <p className="ai-agent-description">{selected.description}</p>
+        <div className="ai-agent-summary" aria-live="polite">
+          <div><span>Datos para revisar</span><strong>{loading ? '…' : count}</strong><small>{countLabel}</small></div>
+          <div><span>Empresa activa</span><strong className="ai-agent-company-name">{companyName}</strong><small>Espacio de trabajo actual</small></div>
+          <div><span>Fuente de trabajo</span><strong className="ai-agent-source-name">{sourceLabel}</strong><small>Información guardada en Leasy</small></div>
+        </div>
+        {active === 'margin' && <div className="ai-agent-margin-note">El margen es bruto. Se calcula solo cuando tarifa, cantidad y unidad son compatibles.</div>}
+        {error && <div role="alert" className="ai-agent-error"><span>{error}</span><button onClick={() => void load()}>Reintentar</button></div>}
+        <div className="ai-agent-results" aria-label={`Resultados: ${selected.name}`}>
+          {loading ? <div role="status" className="ai-agent-state"><LoaderCircle className="animate-spin" size={19}/><div><b>Cargando información</b><span>Consultando datos de la empresa activa…</span></div></div> : !error && <div className="space-y-3">{content}</div>}
+        </div>
+      </section>
+    </div>
   </div>;
 }
