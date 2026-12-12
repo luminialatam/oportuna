@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { directCompanyEvidence } from '../src/companyMatchEvidence.js';
+
+const advertisingKeywords = ['pendones publicitarios', 'impresión gráfica'];
+const irrelevantHardwareNotice = 'CONVENIO SUMINISTRO DE ARTÍCULOS DE FERRETERÍA ELECTROMECÁNICA PARA DEPENDENCIAS';
+assert.deepEqual(directCompanyEvidence(['publicidad'], advertisingKeywords, irrelevantHardwareNotice, '', []), [], 'generic procurement words and unrelated hardware are not direct evidence');
+const titleMatch = directCompanyEvidence(['publicidad'], advertisingKeywords, 'Adquisición de pendones publicitarios institucionales', '', []);
+assert.ok(titleMatch.some(item => item.term === 'pendones publicitarios' && item.source === 'título'));
+const descriptionMatch = directCompanyEvidence(['publicidad'], advertisingKeywords, 'Contratación de servicio creativo', 'Impresión gráfica para campaña institucional', []);
+assert.ok(descriptionMatch.some(item => item.term === 'impresión gráfica' && item.source === 'descripción oficial'));
+const itemMatch = directCompanyEvidence([], advertisingKeywords, 'Compra institucional', '', ['Fabricación de pendones publicitarios, tamaño roller']);
+assert.ok(itemMatch.some(item => item.term === 'pendones publicitarios' && item.source === 'partida'));
+assert.ok(directCompanyEvidence([], ['pendones publicitarios'], 'Adquisición de pendón publicitario', '', []).length, 'singular/plural and accent variants keep direct product evidence');
+assert.deepEqual(directCompanyEvidence([], ['artículos', 'suministro', 'servicio'], 'Adquisición de artículos y suministros', '', []), [], 'generic catalog terms cannot qualify as direct evidence');
+
+const service = readFileSync(new URL('../src/opportunityExclusionService.ts', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../migrations/029_company_opportunity_exclusions.sql', import.meta.url), 'utf8');
+const feed = readFileSync(new URL('../src/companyService.ts', import.meta.url), 'utf8');
+const personalizedSearch = readFileSync(new URL('../src/smartSearch.ts', import.meta.url), 'utf8');
+const proactive = readFileSync(new URL('../src/proactiveSearchService.ts', import.meta.url), 'utf8');
+const automation = readFileSync(new URL('../src/automationService.ts', import.meta.url), 'utf8');
+const routes = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
+assert.match(migration, /PRIMARY KEY \(company_id,listing_code\)/, 'exclusions are idempotent and scoped to one company/listing');
+assert.match(migration, /FOREIGN KEY \(company_id\) REFERENCES companies\(id\)/);
+assert.doesNotMatch(migration, /FOREIGN KEY \(listing_code\)/, 'exclusions survive removal and reindexing of an official listing');
+assert.doesNotMatch(service, /DELETE FROM (licitaciones|licitacion_items|company_opportunity_tracking|company_offer_drafts)/, 'removing an exclusion cannot delete official, tracking, or offer records');
+assert.match(feed, /company_opportunity_exclusions x WHERE x\.company_id=\? AND x\.listing_code=l\.codigo_externo/);
+assert.match(personalizedSearch, /company_opportunity_exclusions e WHERE e\.company_id=\? AND e\.listing_code=l\.codigo_externo/);
+assert.match(proactive, /company_opportunity_exclusions e WHERE e\.company_id=company_proactive_matches\.company_id AND e\.listing_code=company_proactive_matches\.listing_code/);
+assert.match(automation, /company_opportunity_exclusions e WHERE e\.company_id=m\.company_id AND e\.listing_code=m\.listing_code/);
+assert.match(routes, /app\.post\('\/api\/company\/opportunity-exclusions\/:code'.*requireCompanyRole\('admin','collaborator'\).*requireCsrf/);
+assert.match(routes, /app\.delete\('\/api\/company\/opportunity-exclusions\/:code'.*requireCompanyRole\('admin','collaborator'\).*requireCsrf/);
+assert.match(routes, /app\.get\('\/api\/company\/opportunity-exclusions'.*requireCompanyRole\('admin','collaborator','read_only'\)/);
+assert.match(routes, /app\.post\('\/api\/buscador\/search'[\s\S]{0,1800}searchListings\(body,\{companyId:req\.auth!\.activeCompanyId!\}\)/);
+console.log('PASS direct commercial evidence excludes unrelated/generic notices; exclusion storage is company-scoped, reversible, permission-gated, and leaves official/tracking data intact.');

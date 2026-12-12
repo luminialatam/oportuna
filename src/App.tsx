@@ -54,6 +54,8 @@ import { useLocation, useNavigate } from 'react-router';
 import { appLoginPath, appRouteFromReturnTo } from './appRoutes';
 import { officialBuyerFacts, officialMilestones, missingOfficialSections } from './tenderDetailFields';
 import { SEARCH_FILTER_OPTIONS } from './opportunityPresentation';
+import { SummaryV2 } from './SummaryV2';
+import { searchAmountLabel, searchMatchEvidence, searchMatchLabel } from './searchResultPresentation';
 
 type Listing = {
   codigo_externo: string;
@@ -88,6 +90,7 @@ const ALERT_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const SESSION_SEEN_KEY = 'oportuna.sessionSeen';
 const SECTION_PATHS: Record<string, string> = {
   Resumen: '/',
+  'Resumen V2 · vista previa': '/resumen-v2',
   'Buscar oportunidades': '/buscar',
   Oportunidades: '/oportunidades',
   'Plan y suscripción': '/planes',
@@ -792,6 +795,7 @@ function App() {
   const [page, setPage] = useState(1);
   const [searchResults, setSearchResults] = useState<any>(null);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   // Selected Detail Modal
   const [selected, setSelected] = useState<any>(null);
@@ -1179,6 +1183,8 @@ function App() {
       return;
     }
     setSearchLoading(true);
+    setSearchError(null);
+    setSearchResults(null);
     try {
       const res = await api<any>('/api/buscador/search', {
         method: 'POST',
@@ -1199,7 +1205,9 @@ function App() {
       setPage(p);
       setSearchResults(res);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : 'Error al buscar.');
+      const message = e instanceof Error ? e.message : 'No pudimos completar la búsqueda.';
+      setSearchError(message);
+      setToast(message);
     } finally {
       setSearchLoading(false);
     }
@@ -1321,6 +1329,7 @@ function App() {
       label: 'Explorar',
       items: [
         { name: 'Resumen', icon: LayoutDashboard },
+        { name: 'Resumen V2 · vista previa', icon: BarChart3 },
         { name: 'Buscar oportunidades', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
         { name: 'Agentes IA', icon: FileSearch },
@@ -1838,6 +1847,23 @@ function App() {
             </div>
           )}
 
+          {section === 'Resumen V2 · vista previa' && (
+            <SummaryV2
+              summary={summary}
+              companyName={auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Empresa activa'}
+              userName={auth.firstName?.trim() || auth.email}
+              isAdmin={isAdmin}
+              onNavigate={goToSection}
+              onSearch={(query) => {
+                if (query.length < 2) { setToast('Escribe al menos 2 caracteres para buscar oportunidades.'); return; }
+                setSearch(query);
+                setSearchResults(null);
+                setPage(1);
+                goToSection('Buscar oportunidades');
+              }}
+            />
+          )}
+
           {/* SECTION: BUSCAR OPORTUNIDADES (Stitch 2 screen) */}
           {section === 'Buscar oportunidades' && (
             <div className="space-y-6">
@@ -2038,15 +2064,22 @@ function App() {
                   <button type="button" aria-pressed={searchView === 'list'} onClick={() => setSearchView('list')}><List size={16} /> Lista</button>
                 </div>
                 {searchResults && <div className="search-results-summary">
-                  <span><b>{searchResults.total.toLocaleString('es-CL')}</b> coincidencias en el índice (página {page})</span>
-                  <span>Relevancia basada en título, organismo, descripción y partidas</span>
-                  {searchResults.coverage?.detailsMissing > 0 && <span role="status">Índice parcial: faltan detalles de {searchResults.coverage.detailsMissing.toLocaleString('es-CL')} oportunidades vigentes.</span>}
+                  <span><b>{Number(searchResults.total ?? 0).toLocaleString('es-CL')}</b> coincidencias en el índice · se muestran {searchResults.items?.length ?? 0} en esta página (página {page})</span>
+                  <span>Match: puntaje de relevancia textual, no probabilidad de adjudicación.</span>
+                  {searchResults.coverage?.detailsMissing > 0 && <span role="status">Índice parcial: faltan detalles oficiales de {Number(searchResults.coverage.detailsMissing).toLocaleString('es-CL')} oportunidades vigentes.</span>}
+                  {!searchResults.coverage && <span role="status">Cobertura del índice no disponible; los resultados podrían ser parciales.</span>}
                   {searchResults.coverage?.listingSyncStale && <span role="status">La sincronización oficial no se completó en los últimos 90 minutos; el índice puede estar desactualizado.</span>}
                 </div>}
               </div>
 
               {/* Search Results View */}
-              {searchLoading ? (
+              {searchError ? (
+                <div className="search-error-state" role="alert">
+                  <strong>No pudimos completar la búsqueda</strong>
+                  <span>{searchError}</span>
+                  <button type="button" onClick={() => void runSearch(search, page)} disabled={searchLoading || search.trim().length < 2}>Reintentar</button>
+                </div>
+              ) : searchLoading ? (
                 <div className="p-12 text-center text-sm text-[#5D6472] bg-white rounded-xl border border-[#E1E4EA]">
                   <LoaderCircle size={24} className="spin mx-auto text-[#5636D9] mb-2" />
                   Buscando oportunidades en Mercado Público…
@@ -2068,13 +2101,13 @@ function App() {
                   <div className="search-results-table-wrap" role="region" aria-label="Resultados de búsqueda" tabIndex={0}>
                     <table className="search-results-table text-left text-xs">
                       <colgroup>
-                        <col style={{ width: '270px' }} />
-                        <col style={{ width: '190px' }} />
-                        <col style={{ width: '140px' }} />
-                        <col style={{ width: '120px' }} />
-                        <col style={{ width: '110px' }} />
-                        <col style={{ width: '90px' }} />
-                        <col style={{ width: '160px' }} />
+                        <col style={{ width: '24%' }} />
+                        <col style={{ width: '15%' }} />
+                        <col style={{ width: '13%' }} />
+                        <col style={{ width: '10%' }} />
+                        <col style={{ width: '10%' }} />
+                        <col style={{ width: '12%' }} />
+                        <col style={{ width: '16%' }} />
                       </colgroup>
                       <thead className="bg-[#F8F9FA] border-b border-[#E1E4EA] text-[#5D6472] font-semibold">
                         <tr>
@@ -2083,7 +2116,7 @@ function App() {
                           <th className="py-3 px-4">MONTO ESTIMADO</th>
                           <th className="py-3 px-4">CIERRE</th>
                           <th className="py-3 px-4">ESTADO</th>
-                          <th className="py-3 px-4">MATCH</th>
+                          <th className="py-3 px-4">RELEVANCIA</th>
                           <th className="py-3 px-4 text-right">ACCIONES</th>
                         </tr>
                       </thead>
@@ -2102,30 +2135,33 @@ function App() {
                               <span className="font-mono text-[11px] text-[#8A92A6]">{item.codigo_externo}</span>
                             </td>
                             <td className="search-col-organism py-3 px-4 text-[#5D6472]">
-                              <span title={item.organismo || 'Organismo no informado'}>{item.organismo || '—'}</span>
+                              <span title={item.organismo || 'Organismo no informado'}>{item.organismo || 'Organismo no informado'}</span>
                             </td>
-                            <td className="search-col-amount py-3 px-4 font-semibold text-[#171A24]" title={money(item.monto_estimado, item.moneda)}>{money(item.monto_estimado, item.moneda)}</td>
-                            <td className="search-col-close py-3 px-4 text-[#5D6472]">{dateFmt(item.fecha_cierre)}</td>
+                            <td className="search-col-amount py-3 px-4 font-semibold text-[#171A24]">{searchAmountLabel(item.monto_estimado, item.moneda, item.monto_estado)}</td>
+                            <td className="search-col-close py-3 px-4 text-[#5D6472]">{item.fecha_cierre ? dateFmt(item.fecha_cierre) : 'Cierre no informado'}</td>
                             <td className="search-col-status py-3 px-4">
-                              <StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} />
+                              <span title={item.availabilityLabel || (item.codigo_estado == null ? 'Estado no informado' : statusNames[item.codigo_estado] ?? `Estado ${item.codigo_estado}`)}><StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} /></span>
                             </td>
                             <td className="search-col-match py-3 px-4">
-                              <span className="font-bold text-xs text-[#5636D9] bg-[#f0edff] px-2 py-0.5 rounded-full">
-                                {item.compatibility ?? 50}%
-                              </span>
+                              <div className="search-match-cell" title={searchMatchEvidence(item.evidence)}>
+                                <span className="search-match-score">{searchMatchLabel(item.compatibility)}</span>
+                                <small>{searchMatchEvidence(item.evidence)}</small>
+                              </div>
                             </td>
                             <td className="search-col-actions py-3 px-4">
                               <div>
                                 <button
+                                  type="button"
                                   onClick={() => void saveOpportunity(item.codigo_externo)}
-                                  className="text-xs text-[#5D6472] hover:text-[#5636D9] font-medium"
+                                  className="search-action-save text-xs text-[#5D6472] hover:text-[#5636D9] font-medium"
                                   title="Guardar en seguimiento"
                                 >
                                   Guardar
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => void openDetail(item.codigo_externo)}
-                                  className="text-xs text-[#5636D9] font-semibold hover:underline"
+                                  className="search-action-detail text-xs text-[#5636D9] font-semibold hover:underline"
                                 >
                                   Ver ficha
                                 </button>
@@ -2136,54 +2172,54 @@ function App() {
                       </tbody>
                     </table>
                   </div>
+                  <div className="search-results-cards search-results-cards-mobile">
+                    {searchResults.items.map((item: any) => (
+                      <article key={item.codigo_externo} className="search-result-card">
+                        <div className="search-result-card-heading">
+                          <button type="button" onClick={() => void openDetail(item.codigo_externo)} className="search-result-card-title" title={item.nombre || 'Nombre no disponible'}>{item.nombre || 'Nombre no disponible'}</button>
+                          <span className="search-result-card-code">{item.codigo_externo}</span>
+                        </div>
+                        <dl className="search-result-card-facts">
+                          <div><dt>Organismo</dt><dd>{item.organismo || 'Organismo no informado'}</dd></div>
+                          <div><dt>Monto</dt><dd>{searchAmountLabel(item.monto_estimado, item.moneda, item.monto_estado)}</dd></div>
+                          <div><dt>Cierre</dt><dd>{item.fecha_cierre ? dateFmt(item.fecha_cierre) : 'Cierre no informado'}</dd></div>
+                          <div><dt>Estado</dt><dd title={item.availabilityLabel || undefined}><StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} /></dd></div>
+                        </dl>
+                        <div className="search-result-card-match">
+                          <span className="search-match-score">Match {searchMatchLabel(item.compatibility)}</span>
+                          <span>{searchMatchEvidence(item.evidence)}</span>
+                        </div>
+                        <div className="search-result-card-actions">
+                          <button type="button" onClick={() => void saveOpportunity(item.codigo_externo)} className="search-action-save">Guardar</button>
+                          <button type="button" onClick={() => void openDetail(item.codigo_externo)} className="search-action-detail">Ver ficha <ArrowRight size={14} /></button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="search-results-cards search-results-cards-board">
                   {searchResults.items.map((item: any) => (
-                    <div
-                      key={item.codigo_externo}
-                      className="bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-3 flex flex-col justify-between"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-3">
-                          <button
-                            onClick={() => void openDetail(item.codigo_externo)}
-                            className="font-bold text-sm text-[#171A24] hover:text-[#5636D9] text-left line-clamp-2"
-                          >
-                            {item.nombre || 'Nombre no disponible'}
-                          </button>
-                          <span className="text-xs font-bold text-[#5636D9] bg-[#f0edff] px-2.5 py-1 rounded-lg shrink-0">
-                            {item.compatibility ?? 50}% match
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#5D6472] truncate">{item.organismo || 'Organismo no informado'}</p>
-                        <div className="flex items-center gap-2 flex-wrap text-xs">
-                          <StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} />
-                          <span className="text-[#8A92A6]">Cierre: {dateFmt(item.fecha_cierre)}</span>
-                          <span className="font-semibold text-[#171A24]">{money(item.monto_estimado, item.moneda)}</span>
-                        </div>
-                        {item.matchReasons?.length > 0 && (
-                          <p className="text-[11px] text-[#5636D9] bg-[#f0edff]/40 p-2 rounded-lg">
-                            {item.matchReasons.join(' · ')}
-                          </p>
-                        )}
+                    <article key={item.codigo_externo} className="search-result-card">
+                      <div className="search-result-card-heading">
+                        <button type="button" onClick={() => void openDetail(item.codigo_externo)} className="search-result-card-title" title={item.nombre || 'Nombre no disponible'}>{item.nombre || 'Nombre no disponible'}</button>
+                        <span className="search-result-card-code">{item.codigo_externo}</span>
                       </div>
-
-                      <div className="pt-3 border-t border-[#E1E4EA] flex items-center justify-between">
-                        <button
-                          onClick={() => void saveOpportunity(item.codigo_externo)}
-                          className="text-xs text-[#5D6472] hover:text-[#5636D9] font-medium"
-                        >
-                          + Guardar en seguimiento
-                        </button>
-                        <button
-                          onClick={() => void openDetail(item.codigo_externo)}
-                          className="h-8 px-3 bg-[#5636D9] hover:bg-[#4b2ec7] text-white text-xs font-semibold rounded-lg flex items-center gap-1"
-                        >
-                          Ver ficha <ArrowRight size={13} />
-                        </button>
+                      <dl className="search-result-card-facts">
+                        <div><dt>Organismo</dt><dd>{item.organismo || 'Organismo no informado'}</dd></div>
+                        <div><dt>Monto</dt><dd>{searchAmountLabel(item.monto_estimado, item.moneda, item.monto_estado)}</dd></div>
+                        <div><dt>Cierre</dt><dd>{item.fecha_cierre ? dateFmt(item.fecha_cierre) : 'Cierre no informado'}</dd></div>
+                        <div><dt>Estado</dt><dd title={item.availabilityLabel || undefined}><StatusBadge state={item.codigo_estado} availabilityLabel={item.availabilityLabel} availabilityStatus={item.availabilityStatus} /></dd></div>
+                      </dl>
+                      <div className="search-result-card-match">
+                        <span className="search-match-score">Match {searchMatchLabel(item.compatibility)}</span>
+                        <span>{searchMatchEvidence(item.evidence)}</span>
                       </div>
-                    </div>
+                      <div className="search-result-card-actions">
+                        <button type="button" onClick={() => void saveOpportunity(item.codigo_externo)} className="search-action-save">Guardar</button>
+                        <button type="button" onClick={() => void openDetail(item.codigo_externo)} className="search-action-detail">Ver ficha <ArrowRight size={14} /></button>
+                      </div>
+                    </article>
                   ))}
                 </div>
               )}

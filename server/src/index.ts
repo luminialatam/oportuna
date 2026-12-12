@@ -4,7 +4,7 @@ import cors from 'cors';
 import { createRequire } from 'node:module';
 import type multerFactory from 'multer';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicPageIndex } from './publicPageRoutes.js';
 import { z } from 'zod';
@@ -16,8 +16,10 @@ import { getByCode, listByDate, MercadoPublicoError } from './mercadoPublico.js'
 import { startJob, getJob, pauseJob, resumeJob, retryJob, getHistory, recoverJobs, startScheduler, startSyncWorker, dailySchedulerStatus } from './syncService.js';
 import { searchListings, analyzeListing, findEnrichmentCandidates, groqConfigured, clearSearchCache } from './smartSearch.js';
 import { parseTenderAmount, tenderAmountStatus, tenderAmountUpsertSql } from './tenderAmount.js';
+import { OpportunityMatchCapacityError } from './opportunityMatchingLimits.js';
+import { excludeCompanyOpportunity, listCompanyOpportunityExclusions, restoreCompanyOpportunity } from './opportunityExclusionService.js';
 import { previewEnrichmentCandidates, enqueueEnrichment, enrichmentMetrics, enrichmentPilotStatus, enrichmentStatus, findPriorityCandidates, indexOfficialDetail, pauseEnrichmentPilot, resumeEnrichmentPilot, retryEnrichmentPilotFailures, startEnrichmentPilotBatch, runEnrichmentPilotQueuePass, recoverEnrichmentQueue, startEnrichmentWorker } from './listingEnrichment.js';
-import { deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyCoverage, saveCompanyKeywords, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
+import { COMPANY_MATCH_EVALUATION_LIMIT, deleteCompanyProduct, getCompanyMatches, getCompanyWorkspace, saveCompanyCoverage, saveCompanyKeywords, saveCompanyProfile, saveCompanyProduct, searchCompanyProducts, suggestCommercialTerms } from './companyService.js';
 import { addTrackedDate, deleteTrackedDate, deleteTrackedOpportunity, dismissTrackedOpportunity, getTrackedCounts, getTrackedStatus, listTrackedOpportunities, saveTrackedOpportunity, saveTrackingOutcome, trackingStates, updateTrackedDate, updateTrackedOpportunity } from './trackingService.js';
 import { trackingCurrencies, trackingOutcomes } from './trackingOutcome.js';
 import { deleteOfferDraft, getOfferDraft, saveOfferDraft } from './offerPreparationService.js';
@@ -82,7 +84,11 @@ if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processR
   app.use(express.static(frontendDirectory, {
     index: false,
     setHeaders: (response, filePath) => {
-      response.setHeader('Cache-Control', filePath.endsWith('.html') ? 'no-store' : 'public, max-age=31536000, immutable');
+      response.setHeader('Cache-Control', filePath.endsWith('.html')
+        ? 'no-store'
+        : filePath.endsWith(`${sep}version.json`)
+          ? 'no-store'
+          : 'public, max-age=31536000, immutable');
     },
   }));
 }
@@ -276,12 +282,12 @@ app.post('/api/licitaciones/:codigo/refresh',requireDb,requireAuth,requireCsrf,r
 });
 app.get('/api/buscador/status', (_req,res)=>res.json({groqConfigured:groqConfigured(),mode:groqConfigured()?'groq':'mysql'}));
 app.post('/api/buscador/search',requireDb,requireAuth,requireCsrf,requireActiveCompany,requestLimit(30,60_000),async(req,res,next)=>{
-  try{const body=z.object({query:z.string().trim().min(2).max(500),page:z.coerce.number().int().min(1).default(1),pageSize:z.coerce.number().int().min(1).max(50).default(10),states:z.array(z.number().int().min(0).max(999)).max(12).optional(),region:z.string().trim().max(80).nullable().optional(),modality:z.enum(['public','private','agile']).nullable().optional(),budgetMin:z.number().nonnegative().nullable().optional(),budgetMax:z.number().nonnegative().nullable().optional(),closeAfter:z.string().date().nullable().optional(),closeBefore:z.string().date().nullable().optional(),matchLevel:z.enum(['high','medium','exploratory']).optional()}).parse(req.body);if(body.budgetMin!=null&&body.budgetMax!=null&&body.budgetMin>body.budgetMax)return res.status(400).json({error:'El presupuesto mínimo no puede superar el máximo.'});res.json(await searchListings(body));}catch(error){next(error);}
+  try{const body=z.object({query:z.string().trim().min(2).max(500),page:z.coerce.number().int().min(1).default(1),pageSize:z.coerce.number().int().min(1).max(50).default(10),states:z.array(z.number().int().min(0).max(999)).max(12).optional(),region:z.string().trim().max(80).nullable().optional(),modality:z.enum(['public','private','agile']).nullable().optional(),budgetMin:z.number().nonnegative().nullable().optional(),budgetMax:z.number().nonnegative().nullable().optional(),closeAfter:z.string().date().nullable().optional(),closeBefore:z.string().date().nullable().optional(),matchLevel:z.enum(['high','medium','exploratory']).optional()}).parse(req.body);if(body.budgetMin!=null&&body.budgetMax!=null&&body.budgetMin>body.budgetMax)return res.status(400).json({error:'El presupuesto mínimo no puede superar el máximo.'});res.json(await searchListings(body,{companyId:req.auth!.activeCompanyId!}));}catch(error){next(error);}
 });
 app.post('/api/company/opportunities/search',requireDb,requireAuth,requireCsrf,requireActiveCompany,requestLimit(30,60_000,'opportunity-index-search'),async(req,res,next)=>{
   try{
     const body=z.object({query:z.string().trim().min(2).max(160),page:z.coerce.number().int().min(1).default(1),pageSize:z.coerce.number().int().min(1).max(50).default(50)}).strict().parse(req.body);
-    res.set('Cache-Control','private, no-store').json(await searchListings({...body,states:[5]},{useGroq:false}));
+    res.set('Cache-Control','private, no-store').json(await searchListings({...body,states:[5]},{useGroq:false,companyId:req.auth!.activeCompanyId!}));
   }catch(error){next(error);}
 });
 const authLoginSchema=z.object({email:z.string().trim().min(3).max(320),password:z.string().min(1).max(1024)});
@@ -337,10 +343,24 @@ app.post('/api/company/bridge/resolve',requireDb,requestLimit(12,60_000,'marketp
   } catch(error) { next(error); }
 });
 app.get('/api/company/opportunities',requireDb,requestLimit(60,60_000),async(req,res,next)=>{
-  try { const filter=z.enum(['recommended','unread','discarded']).default('recommended').parse(req.query.filter);res.set('Cache-Control','private, no-store').json(await getOpportunityFeed(filter)); }
-  catch(error) { next(error); }
+  const startedAt = Date.now();
+  const filter = z.enum(['recommended','unread','discarded']).safeParse(req.query.filter ?? 'recommended');
+  if (!filter.success) return next(filter.error);
+  try {
+    const result = await getOpportunityFeed(filter.data);
+    const evaluation = (result as any).evaluation;
+    console.info(`[opportunities-feed] completed filter=${filter.data} duration_ms=${Date.now()-startedAt} db_query_ms=${Number(evaluation?.databaseQueryTimeMs ?? 0)} candidate_query_ms=${Number(evaluation?.candidateQueryTimeMs ?? 0)} scoring_ms=${Number(evaluation?.scoringTimeMs ?? 0)} candidates=${Number(evaluation?.evaluatedListings ?? 0)} queries=${Number(evaluation?.queryCount ?? 0)} heap_delta_bytes=${Number(evaluation?.peakHeapDeltaBytes ?? 0)} limited=${Boolean((result as any).recommendationsLimited)}`);
+    res.set('Cache-Control','private, no-store').json(result);
+  } catch(error) {
+    if (error instanceof OpportunityMatchCapacityError) return res.set('Retry-After','5').status(503).json({code:'OPPORTUNITY_MATCH_BUSY',error:error.message});
+    console.warn(`[opportunities-feed] failed filter=${filter.data} duration_ms=${Date.now()-startedAt} error_type=${error instanceof Error ? error.name : 'unknown'}`);
+    next(error);
+  }
 });
 app.get('/api/company/team-members',requireDb,requestLimit(60,60_000),async(_req,res,next)=>{try{res.set('Cache-Control','private, no-store').json({members:await listActiveCompanyMembers()});}catch(error){next(error);}});
+app.get('/api/company/opportunity-exclusions',requireDb,requireAuth,requireActiveCompany,requireCompanyRole('admin','collaborator','read_only'),requestLimit(30,60_000),async(_req,res,next)=>{try{res.set('Cache-Control','private, no-store').json({items:await listCompanyOpportunityExclusions()});}catch(error){next(error);}});
+app.post('/api/company/opportunity-exclusions/:code',requireDb,requireAuth,requireActiveCompany,requireCompanyRole('admin','collaborator'),requireCsrf,requestLimit(30,60_000,'opportunity-exclusions'),async(req,res,next)=>{try{const code=z.string().trim().min(1).max(100).parse(req.params.code);const body=z.object({reason:z.string().trim().max(500).nullable().optional()}).strict().parse(req.body??{});if(!await excludeCompanyOpportunity(code,body.reason?.trim()||null))return res.status(404).json({error:'La licitación no existe en el índice local.'});clearSearchCache();res.json({ok:true,excluded:true});}catch(error){next(error);}});
+app.delete('/api/company/opportunity-exclusions/:code',requireDb,requireAuth,requireActiveCompany,requireCompanyRole('admin','collaborator'),requireCsrf,requestLimit(30,60_000,'opportunity-exclusions'),async(req,res,next)=>{try{const code=z.string().trim().min(1).max(100).parse(req.params.code);if(!await restoreCompanyOpportunity(code))return res.status(404).json({error:'No existe una exclusión activa para esta licitación.'});clearSearchCache();res.json({ok:true,restored:true});}catch(error){next(error);}});
 const automationRuleSchema=z.object({name:z.string().trim().min(2).max(160),triggerType:z.enum(['new_match','closing_soon']),conditions:z.object({region:z.string().trim().max(100).optional(),category:z.string().trim().max(160).optional(),keywords:z.array(z.string().trim().min(2).max(100)).max(20).optional(),minAffinity:z.number().int().min(0).max(100).optional(),daysBeforeClose:z.number().int().min(1).max(60).optional()}).strict(),actions:z.object({createTask:z.boolean(),taskLabel:z.string().trim().max(160),taskDueDays:z.number().int().min(1).max(60),assignUserId:z.number().int().positive().nullable(),notify:z.boolean()}).strict()}).strict().refine(value=>value.actions.createTask||value.actions.assignUserId!==null||value.actions.notify,'Configura al menos una acción.');
 app.get('/api/company/automation-rules',requireDb,requestLimit(60,60_000),async(_req,res,next)=>{try{res.set('Cache-Control','private, no-store').json({items:await listAutomationRules(),scheduler:automationSchedulerStatus()});}catch(error){next(error);}});
 app.post('/api/company/automation-rules',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(20,60_000,'automation-rules'),async(req,res,next)=>{try{const body=automationRuleSchema.parse(req.body);const id=await saveAutomationRule(body);res.status(201).json({id,items:await listAutomationRules()});}catch(error){next(error);}});
@@ -477,11 +497,13 @@ app.post('/api/company/catalog/suggestions',requireDb,requestLimit(10,60_000),as
 app.post('/api/company/website-analysis',requireDb,requireCompanyRole('admin','collaborator','read_only'),requestLimit(4,60_000,'company-website-analysis'),async(req,res,next)=>{try{const body=z.object({url:z.string().trim().min(1).max(2048)}).strict().parse(req.body);res.set('Cache-Control','no-store').json(await analyzeCompanyWebsite(body.url));}catch(error){if(error instanceof CompanyWebsiteAnalysisError)return res.status(error.status).json({error:error.message,code:error.code});next(error);}});
 app.get('/api/company/matches', requireDb, requestLimit(30, 60_000), async (req, res, next) => {
   try {
-    // Recorre todo el índice local vigente en lotes. Un prefiltrado por palabras
-    // clave y un límite fijo podía dejar fuera fichas con evidencia en partidas
-    // o términos guardados al final del perfil.
-    res.json(await getCompanyMatches({ board: req.query.view === 'board' }));
+    const startedAt = Date.now();
+    const result = await getCompanyMatches({ board: req.query.view === 'board', evaluationLimit: COMPANY_MATCH_EVALUATION_LIMIT });
+    console.info(`[company-matches] completed duration_ms=${Date.now()-startedAt} db_query_ms=${Number(result.evaluation?.databaseQueryTimeMs ?? 0)} candidate_query_ms=${Number(result.evaluation?.candidateQueryTimeMs ?? 0)} scoring_ms=${Number(result.evaluation?.scoringTimeMs ?? 0)} candidates=${Number(result.evaluation?.evaluatedListings ?? 0)} queries=${Number(result.evaluation?.queryCount ?? 0)} heap_delta_bytes=${Number(result.evaluation?.peakHeapDeltaBytes ?? 0)} limited=${Boolean(result.evaluation?.limited)}`);
+    res.set('Cache-Control','private, no-store').json(result);
   } catch (error) {
+    if (error instanceof OpportunityMatchCapacityError) return res.set('Retry-After','5').status(503).json({code:'OPPORTUNITY_MATCH_BUSY',error:error.message});
+    console.warn(`[company-matches] failed error_type=${error instanceof Error ? error.name : 'unknown'}`);
     next(error);
   }
 });

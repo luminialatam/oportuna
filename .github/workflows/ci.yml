@@ -57,6 +57,7 @@ jobs:
           set -euo pipefail
           for test_name in \
             test:script-targets \
+            test:build-identity \
             test:app-routes \
             test:plan-pages \
             test:subscription-page-load \
@@ -122,6 +123,15 @@ jobs:
           EMAIL_TRANSPORT: simulated
         run: npm run test:auth-lifecycle && npm run test:company-profile-validation
 
+      - name: Verify company-scoped opportunity exclusions persist and restore in isolated MySQL
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: oportuna
+        run: npm run test:company-exclusions:mysql
+
       - name: Verify amount persistence in temporary MySQL table
         env:
           DB_HOST: 127.0.0.1
@@ -165,6 +175,7 @@ jobs:
           mkdir -p "$site/deploy/sharkasp"
           cp deploy/sharkasp/sharkasp-runtime-config.mjs "$site/deploy/sharkasp/"
           node scripts/prepareSharkaspDeployRoot.mjs "$site"
+          node server/test/buildIdentity.unit.mjs "$site/dist"
           cmp web.config deploy/sharkasp/web.config.production.template
           python3 scripts/validateSharkaspWebConfig.py "$site/web.config"
           python3 server/test/sharkaspWebConfig.unit.py

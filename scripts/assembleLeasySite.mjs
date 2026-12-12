@@ -1,5 +1,6 @@
 import { cp, mkdir, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { writeBuildIdentity } from './writeBuildIdentity.mjs';
 
 const root = process.cwd();
 const publicDirectory = resolve(root, 'Leasy.cl/dist');
@@ -22,4 +23,6 @@ try {
   throw new Error('Falta dist/app/index.html después de compilar Vite con base /app/.');
 }
 
-console.log('Sitio Leasy ensamblado en dist/ y aplicación en dist/app/.');
+const identity = await writeBuildIdentity(outputDirectory);
+
+console.log(`Sitio Leasy ensamblado en dist/ y aplicación en dist/app/. Build ${identity.commit} (dirty=${identity.dirty}).`);
