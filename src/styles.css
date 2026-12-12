@@ -1203,7 +1203,7 @@ body { overflow-x: clip; }
 .summary-recommended-list-card-main{display:grid;grid-template-columns:minmax(260px,1.4fr) minmax(175px,.8fr) minmax(220px,1fr) auto;align-items:stretch;gap:0;padding-top:15px}
 .summary-recommended-list-identity,.summary-recommended-list-facts,.summary-recommended-list-evidence{min-width:0;padding:1px 15px}
 .summary-recommended-list-identity{padding-left:0}
-.summary-recommended-list-identity>button{display:-webkit-box;overflow:hidden;margin:0;padding:0;border:0;background:transparent;color:#171d2b;text-align:left;font-size:30px;font-weight:780;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;cursor:pointer}
+.summary-recommended-list-identity>button{display:-webkit-box;overflow:hidden;margin:0;padding:0;border:0;background:transparent;color:#171d2b;text-align:left;font-size:23px;font-weight:700;line-height:1.28;letter-spacing:-.012em;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;cursor:pointer}
 .summary-recommended-list-identity>button:hover{color:#4934bd}
 .summary-recommended-title-rule{display:block;width:56px;height:3px;margin:9px 0 10px;border-radius:999px;background:linear-gradient(90deg,#315be8,#6543e8)}
 .summary-recommended-list-identity>code{display:block;margin:0 0 7px;color:#455a78;font:550 12px/1.5 'JetBrains Mono',ui-monospace,monospace;overflow-wrap:anywhere}

@@ -101,10 +101,17 @@ export function OpportunityInbox({
     setError('');
     try {
       const response = await fetch(`/api/company/opportunities?filter=${filter}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
-      const data = await response.json() as Feed;
-      if (!response.ok) throw new Error((data as any).error || 'No se pudieron cargar las oportunidades.');
+      const contentType = response.headers.get('content-type') || '';
+      let data: Feed | null = null;
+      if (contentType.includes('application/json')) {
+        data = await response.json() as Feed;
+      } else {
+        await response.text();
+      }
+      if (!response.ok) throw new Error(data && (data as any).error ? (data as any).error : `No se pudieron cargar las oportunidades (HTTP ${response.status}).`);
+      if (!data || !Array.isArray(data.items)) throw new Error('La respuesta del servidor no contiene una lista válida de oportunidades. Inténtalo nuevamente.');
       if (currentRequest !== requestId.current) return;
-      const loadedItems = Array.isArray(data.items) ? data.items : [];
+      const loadedItems = data.items;
       setItems(loadedItems);
       setConfigured(data.configured !== false);
       const total = Number.isFinite(Number(data.total)) ? Number(data.total) : loadedItems.length;

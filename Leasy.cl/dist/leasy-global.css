@@ -245,3 +245,7 @@ html body:has(#faqSearchInput) main>div>section:nth-of-type(3),html body:has(#fa
 html body:has(#faqSearchInput) main>div>section:nth-of-type(5)>div{box-sizing:border-box!important;width:calc(100vw - 32px - clamp(32px,6vw,56px))!important;max-width:calc(80rem - clamp(32px,6vw,56px))!important;margin-inline:auto!important}
 @media(max-width:900px){html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:600px){html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{grid-template-columns:minmax(0,1fr)!important}html body:has(#faqSearchInput) main>div>section:nth-of-type(3),html body:has(#faqSearchInput) main>div>section:nth-of-type(4){padding-inline:16px!important}}
+
+/* Calm, readable hierarchy for the public landing heroes. */
+.leasy-quiet-heading{max-width:16ch!important;color:#171a24!important;font-size:clamp(2rem,3.3vw,3.1rem)!important;font-weight:680!important;line-height:1.12!important;letter-spacing:-.035em!important;text-wrap:balance}
+.leasy-quiet-lead{max-width:62ch!important;color:#4f5c70!important;font-size:clamp(1rem,1.25vw,1.15rem)!important;line-height:1.7!important}
