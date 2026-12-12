@@ -773,7 +773,6 @@ function App() {
   }, [userMenuOpen]);
   const [health, setHealth] = useState<Health | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [summaryMatches, setSummaryMatches] = useState<any>(null);
   const [companyPlan, setCompanyPlan] = useState<any>(null);
   const [companyPlanCompanyId, setCompanyPlanCompanyId] = useState<number | null>(null);
   const [config, setConfig] = useState<any>(null);
@@ -1094,15 +1093,25 @@ function App() {
     setDetailLoading(true);
     setAnalysis(null);
     try {
-      const [data, tracking] = await Promise.all([
-        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailRetrievedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
-          .then((localResult) => ({ ...localResult, source: 'local', detailError: null }))
-          .catch((error: unknown) => { throw error instanceof Error ? error : new Error('No se pudo cargar la copia local.'); }),
-        api<{ saved: boolean }>(`/api/company/tracking/lookup?codigo=${encodeURIComponent(code)}`).catch(() => ({
-          saved: false,
-        })),
+      const [localResult, tracking] = await Promise.all([
+        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailRetrievedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`).catch(() => null),
+        api<{ saved: boolean }>(`/api/company/tracking/lookup?codigo=${encodeURIComponent(code)}`).catch(() => ({ saved: false })),
       ]);
-      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: data.detailRetrievedAt, _storageUpdatedAt: data.storageUpdatedAt, _detailUpdatedAt: data.detailUpdatedAt, _detailStatus: data.detailStatus, _detailError: data.detailError });
+      let selectedListing: any = localResult?.listing ?? null;
+      let metadata: Record<string, any> = localResult ? { _source: 'local', _storageUpdatedAt: localResult.storageUpdatedAt, _detailUpdatedAt: localResult.detailUpdatedAt, _detailStatus: localResult.detailStatus } : {};
+      const hasOfficialDetail = (value: any) => Boolean(value?.Descripcion || value?.Comprador?.NombreOrganismo || value?.Comprador?.NombreUnidad || value?.Items?.Listado?.length || value?.Documentos?.length || value?.Adjuntos?.length);
+      if (!hasOfficialDetail(selectedListing)) {
+        try {
+          const official = await api<{ listing: any; sourceRetrievedAt: string }>(`/api/licitaciones/${encodeURIComponent(code)}/oficial`, { cache: 'no-store' });
+          selectedListing = official.listing;
+          metadata = { _source: 'mercadopublico', _sourceRetrievedAt: official.sourceRetrievedAt, _storageUpdatedAt: localResult?.storageUpdatedAt ?? null };
+        } catch (officialError) {
+          if (!selectedListing) throw officialError;
+          metadata = { ...metadata, _detailError: officialError instanceof Error ? officialError.message : 'Mercado Público no respondió; se muestra la copia local.' };
+        }
+      }
+      if (!selectedListing) throw new Error('No se encontró la licitación en Mercado Público ni en la copia local.');
+      setSelected({ ...selectedListing, ...metadata });
       setSelectedSaved(tracking.saved);
       void api(`/api/company/opportunities/${encodeURIComponent(code)}/read`, { method: 'POST' })
         .then(() => window.dispatchEvent(new Event('oportuna:refresh-opportunities')))
@@ -1745,94 +1754,11 @@ function App() {
                 onSearch={() => goToSection('Oportunidades')}
               />
 
-              <section className="summary-insight-grid grid grid-cols-1 xl:grid-cols-12 gap-5">
-                <article className="summary-activity-panel xl:col-span-8">
-                  <div className="summary-section-heading">
-                    <div>
-                      <h2>Actividad reciente</h2>
-                      <p>Sincronizaciones y registros más recientes del índice local</p>
-                    </div>
-                    <button onClick={() => goToSection('Buscar oportunidades')} className="summary-text-link">Ver licitaciones <ArrowRight size={14} /></button>
-                  </div>
-                  {summary?.ultimaSincronizacion ? (
-                    <div className="summary-sync-card">
-                      <div className="summary-sync-icon"><Database size={17} /></div>
-                      <div className="min-w-0 flex-1">
-                        <div className="summary-sync-title-row">
-                          <strong>Última sincronización</strong>
-                          <span className={`summary-run-status ${summary.ultimaSincronizacion.estado === 'completada' ? 'is-complete' : 'is-pending'}`}>
-                            {summary.ultimaSincronizacion.estado || 'Sin estado'}
-                          </span>
-                        </div>
-                        <span>{summary.ultimaSincronizacion.startedAt ? dateTimeFmt(summary.ultimaSincronizacion.startedAt) : 'Fecha no disponible'}</span>
-                        <div className="summary-sync-stats">
-                          <span><b>{summary.ultimaSincronizacion.totalRecibidos ?? '—'}</b> recibidos</span>
-                          <span><b>{summary.ultimaSincronizacion.totalInsertados ?? '—'}</b> incorporados</span>
-                          <span><b>{summary.ultimaSincronizacion.totalActualizados ?? '—'}</b> actualizados</span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="summary-empty-state">Aún no hay sincronizaciones registradas para mostrar.</div>
-                  )}
-                  <div className="summary-recent-list">
-                    {(summary?.ultimasLicitaciones ?? []).slice(0, 3).map((item) => (
-                      <button key={item.codigo_externo} onClick={() => void openDetail(item.codigo_externo)} className="summary-recent-item">
-                        <span className="summary-recent-marker"><FileSearch size={15} /></span>
-                        <span className="summary-recent-copy">
-                          <b>{item.nombre || 'Nombre no disponible'}</b>
-                          <small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small>
-                        </span>
-                        <ArrowRight size={14} className="summary-recent-arrow" />
-                      </button>
-                    ))}
-                    {!summary?.ultimasLicitaciones?.length && <div className="summary-empty-state">No hay licitaciones recientes en el índice.</div>}
-                  </div>
-                </article>
-
-                <article className="summary-evolution-panel xl:col-span-4">
-                  <div className="summary-section-heading">
-                    <div>
-                      <h2>Panorama por modalidad de compra</h2>
-                      <p>Coincidencias del perfil en el índice local</p>
-                    </div>
-                    <button onClick={() => goToSection('Oportunidades')} className="summary-text-link">Ver todas <ArrowRight size={14} /></button>
-                  </div>
-                  {(() => {
-                    const buckets = new Map<string, { total: number; score: number }>([
-                      ['Licitación Pública', { total: 0, score: 0 }],
-                      ['Compra Ágil', { total: 0, score: 0 }],
-                      ['Convenio Marco', { total: 0, score: 0 }],
-                      ['Otras modalidades', { total: 0, score: 0 }],
-                    ]);
-                    for (const item of summaryMatches?.items ?? []) {
-                      const code = String(item.codigo_externo ?? '').toUpperCase();
-                      const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil'
-                        : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco'
-                          : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Otras modalidades';
-                      const bucket = buckets.get(modality)!;
-                      bucket.total += 1;
-                      bucket.score += Number(item.score || 0);
-                    }
-                    const rows = [...buckets.entries()];
-                    const max = Math.max(1, ...rows.map(([, value]) => value.total));
-                    return summaryMatches?.items ? <div className="summary-modality-chart" aria-label="Coincidencias recomendadas por modalidad de compra">
-                      {rows.map(([label, value]) => <div className="summary-modality-row" key={label}>
-                        <div className="summary-modality-caption"><span>{label}</span><b>{value.total.toLocaleString('es-CL')} {value.total === 1 ? 'oportunidad' : 'oportunidades'}{value.total > 0 && <small> · Match prom. {Math.round(value.score / value.total)} pts</small>}</b></div>
-                        <div className="summary-modality-track" role="img" aria-label={`${label}: ${value.total} oportunidades`}><span style={{ width: `${value.total ? Math.max(4, value.total / max * 100) : 0}%` }} /></div>
-                      </div>)}
-                    </div> : <div className="summary-empty-state">Cargando coincidencias de tu empresa…</div>;
-                  })()}
-                  <p className="summary-chart-note">Conteo dentro de las coincidencias evaluadas para tu empresa. La modalidad se identifica por el código de Mercado Público; el puntaje es evidencia textual, no una probabilidad de adjudicación.</p>
-                </article>
-              </section>
-
               <CompanyOpportunities
                 csrfToken={auth.csrfToken}
                 onConfigure={() => goToSection('Mi empresa')}
                 onOpenListing={(code) => void openDetail(code)}
                 onViewAll={() => goToSection('Oportunidades')}
-                onDataLoaded={setSummaryMatches}
                 summaryCards
               />
             </div>
@@ -2240,10 +2166,12 @@ function App() {
           )}
 
           {section === 'Analítica' && (
-            <AnalyticsWorkspace
+              <AnalyticsWorkspace
               key={auth.activeCompanyId}
               request={api}
               csrfToken={auth.csrfToken}
+              onOpenListing={(code) => void openDetail(code)}
+              onViewOpportunities={() => goToSection('Oportunidades')}
             />
           )}
 
