@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 32016)
+Total output lines: 2365
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -773,7 +776,6 @@ function App() {
   }, [userMenuOpen]);
   const [health, setHealth] = useState<Health | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [summaryMatches, setSummaryMatches] = useState<any>(null);
   const [companyPlan, setCompanyPlan] = useState<any>(null);
   const [companyPlanCompanyId, setCompanyPlanCompanyId] = useState<number | null>(null);
   const [config, setConfig] = useState<any>(null);
@@ -1019,193 +1021,7 @@ function App() {
   const refresh = useCallback(async () => {
     if (authState !== 'authenticated') return;
     try {
-      const [h, s] = await Promise.all([api<Health>('/api/health'), api<Summary>('/api/resumen')]);
-      setHealth(h);
-      setSummary(s);
-      if (section === 'Configuración' && auth?.activeCompanyId && isAdmin) {
-        setConfig(await api<any>('/api/configuracion'));
-      }
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo conectar con el servidor.');
-    }
-  }, [authState, auth?.activeCompanyId, isAdmin, section]);
-
-  useEffect(() => {
-    if (authState === 'authenticated') void refresh();
-  }, [authState, refresh]);
-
-  // Load Alerts
-  const loadAlerts = useCallback(async (f = 'all') => {
-    setAlertsLoading(true);
-    setAlertsError('');
-    try {
-      await api('/api/alerts/evaluate', { method: 'POST' });
-      const [res, overview] = await Promise.all([
-        api<{ items: AlertItem[]; counts: { total: number; unread: number; pendingMatches: number } }>(`/api/alerts?filter=${f}`),
-        api<AlertOverview>('/api/alerts/overview'),
-      ]);
-      setAlerts(res.items);
-      setAlertCounts(res.counts);
-      setAlertOverview(overview);
-    } catch (e) {
-      setAlertsError(e instanceof Error ? e.message : 'No se pudieron cargar las alertas.');
-    } finally {
-      setAlertsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (section === 'Alertas' && authState === 'authenticated' && auth?.activeCompanyId) {
-      void loadAlerts(alertsFilter);
-    }
-  }, [section, authState, auth?.activeCompanyId, alertsFilter, loadAlerts]);
-
-  const refreshAlertCounts = useCallback(async () => {
-    if (authState !== 'authenticated' || !auth?.activeCompanyId) return;
-    try {
-      const counts = await api<{ total: number; unread: number; pendingMatches: number }>('/api/alerts/count');
-      setAlertCounts(counts);
-    } catch {
-      /* ignore */
-    }
-  }, [authState, auth?.activeCompanyId]);
-
-  useEffect(() => {
-    if (authState !== 'authenticated' || !auth?.activeCompanyId) return;
-    void refreshAlertCounts();
-    const timer = window.setInterval(() => {
-      void api('/api/alerts/evaluate', { method: 'POST' }).then(refreshAlertCounts).catch(() => {});
-    }, ALERT_CHECK_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [authState, auth?.activeCompanyId, refreshAlertCounts]);
-
-  const openDetail = async (code: string, updateRoute = true) => {
-    const targetPath = `/oportunidades/${encodeURIComponent(code)}`;
-    const returnTo = detailRouteCode
-      ? (location.state as { returnTo?: string } | null)?.returnTo ?? '/buscar'
-      : location.pathname;
-    if (updateRoute && location.pathname !== targetPath) {
-      navigate(targetPath, { state: { returnTo } });
-    }
-    setSelected({ loading: true, _requestedCode: code });
-    setSelectedSaved(null);
-    setDetailSaving(false);
-    setDetailLoading(true);
-    setAnalysis(null);
-    try {
-      const [data, tracking] = await Promise.all([
-        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailRetrievedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`)
-          .then((localResult) => ({ ...localResult, source: 'local', detailError: null }))
-          .catch((error: unknown) => { throw error instanceof Error ? error : new Error('No se pudo cargar la copia local.'); }),
-        api<{ saved: boolean }>(`/api/company/tracking/lookup?codigo=${encodeURIComponent(code)}`).catch(() => ({
-          saved: false,
-        })),
-      ]);
-      setSelected({ ...data.listing, _source: data.source, _sourceRetrievedAt: data.detailRetrievedAt, _storageUpdatedAt: data.storageUpdatedAt, _detailUpdatedAt: data.detailUpdatedAt, _detailStatus: data.detailStatus, _detailError: data.detailError });
-      setSelectedSaved(tracking.saved);
-      void api(`/api/company/opportunities/${encodeURIComponent(code)}/read`, { method: 'POST' })
-        .then(() => window.dispatchEvent(new Event('oportuna:refresh-opportunities')))
-        .catch(() => {});
-    } catch (e) {
-      setSelected({ error: e instanceof Error ? e.message : 'No se encontró el detalle local.' });
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (authState !== 'authenticated' || !auth?.activeCompanyId || !detailRouteCode) return;
-    if (
-      selected?._requestedCode === detailRouteCode ||
-      selected?.CodigoExterno === detailRouteCode ||
-      selected?.codigo_externo === detailRouteCode
-    ) return;
-    void openDetail(detailRouteCode, false);
-  }, [authState, auth?.activeCompanyId, detailRouteCode]);
-
-  useEffect(() => {
-    if (!detailRouteCode && selected) {
-      setSelected(null);
-      setSelectedSaved(null);
-      setAnalysis(null);
-    }
-  }, [detailRouteCode]);
-
-  const closeDetail = () => {
-    setSelected(null);
-    setSelectedSaved(null);
-    setAnalysis(null);
-    if (detailRouteCode) {
-      const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
-      navigate(returnTo && PATH_SECTIONS[returnTo] ? returnTo : '/buscar');
-    }
-  };
-
-  const analyzeListing = async (code: string) => {
-    setAnalysisLoading(true);
-    try {
-      const res = await api<any>(`/api/buscador/analysis/${encodeURIComponent(code)}`, { method: 'POST' });
-      setAnalysis(res);
-    } catch (e) {
-      setAnalysis({ error: e instanceof Error ? e.message : 'No se pudo analizar esta licitación.' });
-    } finally {
-      setAnalysisLoading(false);
-    }
-  };
-
-  const saveOpportunity = async (code: string) => {
-    try {
-      const res = await api<{ estado: string; created: boolean }>(`/api/company/tracking`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codigo: code }),
-      });
-      setToast(
-        res.created ? `Licitación ${code} guardada en Seguimiento.` : `Licitación ${code} ya estaba en Seguimiento.`
-      );
-      void refreshAlertCounts();
-      setSelectedSaved(true);
-      return true;
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : 'No se pudo guardar.');
-      return false;
-    }
-  };
-
-  const runSearch = async (q = search, p = 1) => {
-    if (q.trim().length < 2) {
-      setToast('Escribe al menos 2 caracteres para buscar oportunidades.');
-      return;
-    }
-    setSearchLoading(true);
-    try {
-      const res = await api<any>('/api/buscador/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: q,
-          page: p,
-          pageSize: 10,
-          states: stateFilter ? [Number(stateFilter)] : [],
-          matchLevel: matchLevelFilter || undefined,
-          region: regionFilter || null,
-          modality: modalityFilter || null,
-          closeAfter: closeAfterFilter || null,
-          closeBefore: closeBeforeFilter || null,
-        }),
-      });
-      setSearch(q);
-      setPage(p);
-      setSearchResults(res);
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : 'Error al buscar.');
-    } finally {
-      setSearchLoading(false);
-    }
-  };
-
-  const beginSummarySearch = (event: React.FormEvent<HTMLFormElement>) => {
+      const [h, …2016 tokens truncated…SummarySearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = search.trim();
     if (query.length < 2) {
@@ -1745,94 +1561,11 @@ function App() {
                 onSearch={() => goToSection('Oportunidades')}
               />
 
-              <section className="summary-insight-grid grid grid-cols-1 xl:grid-cols-12 gap-5">
-                <article className="summary-activity-panel xl:col-span-8">
-                  <div className="summary-section-heading">
-                    <div>
-                      <h2>Actividad reciente</h2>
-                      <p>Sincronizaciones y registros más recientes del índice local</p>
-                    </div>
-                    <button onClick={() => goToSection('Buscar oportunidades')} className="summary-text-link">Ver licitaciones <ArrowRight size={14} /></button>
-                  </div>
-                  {summary?.ultimaSincronizacion ? (
-                    <div className="summary-sync-card">
-                      <div className="summary-sync-icon"><Database size={17} /></div>
-                      <div className="min-w-0 flex-1">
-                        <div className="summary-sync-title-row">
-                          <strong>Última sincronización</strong>
-                          <span className={`summary-run-status ${summary.ultimaSincronizacion.estado === 'completada' ? 'is-complete' : 'is-pending'}`}>
-                            {summary.ultimaSincronizacion.estado || 'Sin estado'}
-                          </span>
-                        </div>
-                        <span>{summary.ultimaSincronizacion.startedAt ? dateTimeFmt(summary.ultimaSincronizacion.startedAt) : 'Fecha no disponible'}</span>
-                        <div className="summary-sync-stats">
-                          <span><b>{summary.ultimaSincronizacion.totalRecibidos ?? '—'}</b> recibidos</span>
-                          <span><b>{summary.ultimaSincronizacion.totalInsertados ?? '—'}</b> incorporados</span>
-                          <span><b>{summary.ultimaSincronizacion.totalActualizados ?? '—'}</b> actualizados</span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="summary-empty-state">Aún no hay sincronizaciones registradas para mostrar.</div>
-                  )}
-                  <div className="summary-recent-list">
-                    {(summary?.ultimasLicitaciones ?? []).slice(0, 3).map((item) => (
-                      <button key={item.codigo_externo} onClick={() => void openDetail(item.codigo_externo)} className="summary-recent-item">
-                        <span className="summary-recent-marker"><FileSearch size={15} /></span>
-                        <span className="summary-recent-copy">
-                          <b>{item.nombre || 'Nombre no disponible'}</b>
-                          <small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small>
-                        </span>
-                        <ArrowRight size={14} className="summary-recent-arrow" />
-                      </button>
-                    ))}
-                    {!summary?.ultimasLicitaciones?.length && <div className="summary-empty-state">No hay licitaciones recientes en el índice.</div>}
-                  </div>
-                </article>
-
-                <article className="summary-evolution-panel xl:col-span-4">
-                  <div className="summary-section-heading">
-                    <div>
-                      <h2>Panorama por modalidad de compra</h2>
-                      <p>Coincidencias del perfil en el índice local</p>
-                    </div>
-                    <button onClick={() => goToSection('Oportunidades')} className="summary-text-link">Ver todas <ArrowRight size={14} /></button>
-                  </div>
-                  {(() => {
-                    const buckets = new Map<string, { total: number; score: number }>([
-                      ['Licitación Pública', { total: 0, score: 0 }],
-                      ['Compra Ágil', { total: 0, score: 0 }],
-                      ['Convenio Marco', { total: 0, score: 0 }],
-                      ['Otras modalidades', { total: 0, score: 0 }],
-                    ]);
-                    for (const item of summaryMatches?.items ?? []) {
-                      const code = String(item.codigo_externo ?? '').toUpperCase();
-                      const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil'
-                        : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco'
-                          : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Otras modalidades';
-                      const bucket = buckets.get(modality)!;
-                      bucket.total += 1;
-                      bucket.score += Number(item.score || 0);
-                    }
-                    const rows = [...buckets.entries()];
-                    const max = Math.max(1, ...rows.map(([, value]) => value.total));
-                    return summaryMatches?.items ? <div className="summary-modality-chart" aria-label="Coincidencias recomendadas por modalidad de compra">
-                      {rows.map(([label, value]) => <div className="summary-modality-row" key={label}>
-                        <div className="summary-modality-caption"><span>{label}</span><b>{value.total.toLocaleString('es-CL')} {value.total === 1 ? 'oportunidad' : 'oportunidades'}{value.total > 0 && <small> · Match prom. {Math.round(value.score / value.total)} pts</small>}</b></div>
-                        <div className="summary-modality-track" role="img" aria-label={`${label}: ${value.total} oportunidades`}><span style={{ width: `${value.total ? Math.max(4, value.total / max * 100) : 0}%` }} /></div>
-                      </div>)}
-                    </div> : <div className="summary-empty-state">Cargando coincidencias de tu empresa…</div>;
-                  })()}
-                  <p className="summary-chart-note">Conteo dentro de las coincidencias evaluadas para tu empresa. La modalidad se identifica por el código de Mercado Público; el puntaje es evidencia textual, no una probabilidad de adjudicación.</p>
-                </article>
-              </section>
-
               <CompanyOpportunities
                 csrfToken={auth.csrfToken}
                 onConfigure={() => goToSection('Mi empresa')}
                 onOpenListing={(code) => void openDetail(code)}
                 onViewAll={() => goToSection('Oportunidades')}
-                onDataLoaded={setSummaryMatches}
                 summaryCards
               />
             </div>
@@ -2240,10 +1973,12 @@ function App() {
           )}
 
           {section === 'Analítica' && (
-            <AnalyticsWorkspace
+              <AnalyticsWorkspace
               key={auth.activeCompanyId}
               request={api}
               csrfToken={auth.csrfToken}
+              onOpenListing={(code) => void openDetail(code)}
+              onViewOpportunities={() => goToSection('Oportunidades')}
             />
           )}
 

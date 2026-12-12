@@ -21,6 +21,8 @@ type Analytics = {
   methodology: { source: string; period: string; amount: string; categories: string; competitors: string; performance: string };
 };
 type SavedView = { id: number; name: string; filters: Filters; createdAt: string; updatedAt: string };
+type MarketOverview = { ultimaSincronizacion?: any; ultimasLicitaciones?: { codigo_externo: string; nombre: string | null; organismo: string | null }[] };
+type MatchOverview = { items: any[] };
 
 const today = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
 const initialFilters = (): Filters => ({ dateFrom: `${new Date().getFullYear()}-01-01`, dateTo: today(), modality: '', product: '', organism: '', region: '', state: '' });
@@ -79,7 +81,7 @@ function DataPanel({ title, subtitle, icon: Icon, className = '', children }: { 
   return <section className={`analytics-panel ${className}`.trim()}><header><div className="analytics-panel-icon"><Icon size={17} /></div><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></header>{children}</section>;
 }
 
-export function AnalyticsWorkspace({ request, csrfToken }: { request: Request; csrfToken: string }) {
+export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOpportunities }: { request: Request; csrfToken: string; onOpenListing: (code: string) => void; onViewOpportunities: () => void }) {
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [applied, setApplied] = useState<Filters>(initialFilters);
   const [data, setData] = useState<Analytics | null>(null);
@@ -91,6 +93,9 @@ export function AnalyticsWorkspace({ request, csrfToken }: { request: Request; c
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [marketOverview, setMarketOverview] = useState<MarketOverview | null>(null);
+  const [matchOverview, setMatchOverview] = useState<MatchOverview | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -102,6 +107,20 @@ export function AnalyticsWorkspace({ request, csrfToken }: { request: Request; c
   }, [applied, request]);
 
   useEffect(() => { void request<{ items: SavedView[] }>('/api/analytics/views').then((result) => setViews(result.items)).catch(() => setViews([])); }, [request]);
+
+  useEffect(() => {
+    let active = true;
+    setOverviewLoading(true);
+    Promise.all([
+      request<MarketOverview>('/api/resumen'),
+      request<MatchOverview>('/api/company/matches?view=board'),
+    ]).then(([overview, matches]) => {
+      if (active) { setMarketOverview(overview); setMatchOverview(matches); }
+    }).catch(() => {
+      if (active) { setMarketOverview(null); setMatchOverview({ items: [] }); }
+    }).finally(() => { if (active) setOverviewLoading(false); });
+    return () => { active = false; };
+  }, [request]);
 
   const currentStateRows = useMemo(() => (data?.states ?? []).map((row) => ({ label: row.state == null ? 'Sin estado' : stateNames[row.state] ?? `Estado ${row.state}`, total: row.total })), [data]);
   const modalityOptions = data?.modalities ?? [];
@@ -171,6 +190,25 @@ export function AnalyticsWorkspace({ request, csrfToken }: { request: Request; c
         <button className="analytics-apply" type="submit"><Search size={16} /> Aplicar filtros</button>
       </div>
     </form>
+
+    <section className="summary-insight-grid grid grid-cols-1 xl:grid-cols-12 gap-5" aria-label="Actividad del índice y oportunidades por modalidad">
+      <article className="summary-activity-panel xl:col-span-8">
+        <div className="summary-section-heading"><div><h2>Actividad reciente</h2><p>Sincronizaciones y registros recientes del índice local</p></div></div>
+        {marketOverview?.ultimaSincronizacion ? <div className="summary-sync-card"><div className="summary-sync-icon"><Activity size={17} /></div><div className="min-w-0 flex-1"><div className="summary-sync-title-row"><strong>Última sincronización</strong><span className={`summary-run-status ${marketOverview.ultimaSincronizacion.estado === 'completada' ? 'is-complete' : 'is-pending'}`}>{marketOverview.ultimaSincronizacion.estado || 'Sin estado'}</span></div><span>{marketOverview.ultimaSincronizacion.startedAt ? new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(marketOverview.ultimaSincronizacion.startedAt)) : 'Fecha no disponible'}</span><div className="summary-sync-stats"><span><b>{marketOverview.ultimaSincronizacion.totalRecibidos ?? '—'}</b> recibidos</span><span><b>{marketOverview.ultimaSincronizacion.totalInsertados ?? '—'}</b> incorporados</span><span><b>{marketOverview.ultimaSincronizacion.totalActualizados ?? '—'}</b> actualizados</span></div></div></div> : <div className="summary-empty-state">{overviewLoading ? 'Cargando actividad…' : 'Aún no hay sincronizaciones registradas.'}</div>}
+        <div className="summary-recent-list">{(marketOverview?.ultimasLicitaciones ?? []).slice(0, 3).map((item) => <button key={item.codigo_externo} onClick={() => onOpenListing(item.codigo_externo)} className="summary-recent-item"><span className="summary-recent-marker"><Activity size={15} /></span><span className="summary-recent-copy"><b>{item.nombre || 'Nombre no disponible'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small></span><span className="summary-recent-arrow">→</span></button>)}</div>
+        <button type="button" onClick={onViewOpportunities} className="summary-text-link">Ver licitaciones <span aria-hidden="true">→</span></button>
+      </article>
+      <article className="summary-evolution-panel xl:col-span-4">
+        <div className="summary-section-heading"><div><h2>Panorama por modalidad de compra</h2><p>Coincidencias del perfil en el índice local</p></div><button onClick={onViewOpportunities} className="summary-text-link">Ver todas <span aria-hidden="true">→</span></button></div>
+        {(() => {
+          const buckets = new Map<string, { total: number; score: number }>([['Licitación Pública', { total: 0, score: 0 }], ['Compra Ágil', { total: 0, score: 0 }], ['Convenio Marco', { total: 0, score: 0 }], ['Otras modalidades', { total: 0, score: 0 }]]);
+          for (const item of matchOverview?.items ?? []) { const code = String(item.codigo_externo ?? '').toUpperCase(); const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil' : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco' : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Otras modalidades'; const bucket = buckets.get(modality)!; bucket.total += 1; bucket.score += Number(item.score || 0); }
+          const rows = [...buckets.entries()]; const max = Math.max(1, ...rows.map(([, value]) => value.total));
+          return matchOverview ? <div className="summary-modality-chart">{rows.map(([label, value]) => <div className="summary-modality-row" key={label}><div className="summary-modality-caption"><span>{label}</span><b>{fmt(value.total)} {value.total === 1 ? 'oportunidad' : 'oportunidades'}{value.total > 0 && <small> · Match prom. {Math.round(value.score / value.total)} pts</small>}</b></div><div className="summary-modality-track"><span style={{ width: `${value.total ? Math.max(4, value.total / max * 100) : 0}%` }} /></div></div>)}</div> : <div className="summary-empty-state">{overviewLoading ? 'Cargando coincidencias…' : 'No se pudieron cargar coincidencias.'}</div>;
+        })()}
+        <p className="summary-chart-note">Conteo de coincidencias evaluadas para la empresa. El puntaje indica evidencia textual, no probabilidad de adjudicación.</p>
+      </article>
+    </section>
 
     <div className="analytics-tabs" role="tablist" aria-label="Vistas de analítica">{tabs.map(({ id,label,icon: Icon }) => <button type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} key={id} onClick={() => setTab(id)}><Icon size={16} />{label}</button>)}</div>
 
