@@ -1350,9 +1350,7 @@ function App() {
       items: [
         { name: 'Mi empresa', label: 'Mi Empresa', icon: Building2 },
         { name: 'Precios base', label: 'Catálogo de Productos', icon: Calculator },
-        ...(isAdmin ? [{ name: 'Equipo y accesos', icon: Users }] : []),
         ...(isPlatformAdmin ? [{ name: 'Cuentas de usuario', icon: Users }] : []),
-        ...(isAdmin ? [{ name: 'Configuración', icon: Settings }] : []),
       ],
     },
     ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }, { name: 'Enriquecimiento de búsqueda', icon: Database }] }] : []),
@@ -1651,6 +1649,26 @@ function App() {
                   >
                     <Shield size={15} /> Seguridad
                   </button>
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setUserMenuOpen(false); goToSection('Equipo y accesos'); }}
+                        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[#5D6472] hover:bg-[#F8F9FA]"
+                      >
+                        <Users size={15} /> Equipo y accesos
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setUserMenuOpen(false); goToSection('Configuración'); }}
+                        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[#5D6472] hover:bg-[#F8F9FA]"
+                      >
+                        <Settings size={15} /> Configuración
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
