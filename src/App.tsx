@@ -1330,26 +1330,26 @@ function App() {
       label: 'Explorar',
       items: [
         { name: 'Resumen', icon: LayoutDashboard },
-        { name: 'Buscar oportunidades', icon: Search },
+        { name: 'Buscar oportunidades', label: 'Licitaciones', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
         { name: 'Agentes IA', icon: FileSearch },
-        { name: 'Inteligencia de mercado', icon: BarChart3 },
-        { name: 'Analítica', icon: BarChart3, subItem: true },
+        { name: 'Inteligencia de mercado', label: 'Analítica de Mercado', icon: BarChart3 },
+        { name: 'Analítica', label: 'Panel analítico', icon: BarChart3, subItem: true },
       ],
     },
     {
       label: 'Gestionar',
       items: [
-        { name: 'Seguimiento', icon: Activity },
+        { name: 'Seguimiento', label: 'Negocios CRM', icon: Activity },
         { name: 'Calendario', icon: CalendarDays },
-        { name: 'Alertas', icon: Bell },
+        { name: 'Alertas', label: 'Automatizaciones', icon: Bell },
       ],
     },
     {
       label: 'Espacio de trabajo',
       items: [
-        { name: 'Mi empresa', icon: Building2 },
-        { name: 'Precios base', icon: Calculator },
+        { name: 'Mi empresa', label: 'Mi Empresa', icon: Building2 },
+        { name: 'Precios base', label: 'Catálogo de Productos', icon: Calculator },
         ...(isAdmin ? [{ name: 'Equipo y accesos', icon: Users }] : []),
         ...(isPlatformAdmin ? [{ name: 'Cuentas de usuario', icon: Users }] : []),
         ...(isAdmin ? [{ name: 'Configuración', icon: Settings }] : []),
@@ -1357,6 +1357,8 @@ function App() {
     },
     ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }, { name: 'Enriquecimiento de búsqueda', icon: Database }] }] : []),
   ];
+  const activeNavItem = navGroups.flatMap((group) => group.items).find((item) => item.name === section);
+  const activeSectionLabel = activeNavItem && 'label' in activeNavItem && activeNavItem.label ? activeNavItem.label : section;
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-[#171A24] antialiased flex flex-col lg:flex-row">
@@ -1427,7 +1429,7 @@ function App() {
                     >
                       <div className="flex items-center gap-2.5">
                         <item.icon size={17} className={active ? 'text-[#5636D9]' : 'text-[#8A92A6]'} />
-                        <span>{item.name}</span>
+                        <span>{'label' in item && item.label ? item.label : item.name}</span>
                       </div>
                       {'isSandbox' in item && item.isSandbox && (
                         <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
@@ -1501,7 +1503,7 @@ function App() {
               <Menu size={18} />
             </button>
             <div className="flex items-center gap-2 text-xs text-[#5D6472]">
-              <span className="font-semibold text-[#5636D9]">{section}</span>
+              <span className="font-semibold text-[#5636D9]">{activeSectionLabel}</span>
             </div>
           </div>
 

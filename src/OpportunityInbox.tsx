@@ -278,7 +278,7 @@ export function OpportunityInbox({
 
   const loadingSkeleton = <div role="status" aria-live="polite" aria-label="Cargando oportunidades" className={`opportunity-skeletons ${view === 'list' ? 'is-list' : 'is-board'}`}>
     <span className="sr-only">Cargando licitaciones</span>
-    {Array.from({ length: 5 }, (_, index) => view === 'list' ? <div className="opportunity-skeleton-row" key={index} aria-hidden="true"><i/><span><b/><b/><b/></span><em/><em/></div> : <div className="opportunity-skeleton-card" key={index} aria-hidden="true"><b/><i/><i/><span/><span/><em/></div>)}
+    {Array.from({ length: 5 }, (_, index) => view === 'list' ? <div className="opportunity-skeleton-row" key={index} aria-hidden="true"><i/><span><b/><b/><b/></span><div className="opportunity-skeleton-meta"><em/><em/></div><div className="opportunity-skeleton-actions"><em/><em/></div></div> : <div className="opportunity-skeleton-card" key={index} aria-hidden="true"><b/><i/><i/><span/><span/><em/></div>)}
   </div>;
 
   return <section className="opportunity-inbox" aria-labelledby="opportunities-title">
