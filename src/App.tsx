@@ -1698,12 +1698,6 @@ function App() {
                 )}
               </section>
 
-              <RevenueDesk
-                onOpen={(code) => void openDetail(code)}
-                onViewAll={() => goToSection('Seguimiento')}
-                onSearch={() => goToSection('Oportunidades')}
-              />
-
               <section className="summary-metric-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Métricas del índice">
                 <article className="summary-metric-card">
                   <div className="summary-metric-top"><span className="summary-metric-icon"><Database size={18} /></span><span className="summary-metric-tag">Índice local</span></div>
@@ -1744,6 +1738,12 @@ function App() {
                   <button type="submit"><Search size={15} /> Buscar licitaciones</button>
                 </form>
               </section>
+
+              <RevenueDesk
+                onOpen={(code) => void openDetail(code)}
+                onViewAll={() => goToSection('Seguimiento')}
+                onSearch={() => goToSection('Oportunidades')}
+              />
 
               <section className="summary-insight-grid grid grid-cols-1 xl:grid-cols-12 gap-5">
                 <article className="summary-activity-panel xl:col-span-8">
