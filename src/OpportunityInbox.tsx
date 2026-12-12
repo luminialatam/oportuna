@@ -334,29 +334,38 @@ export function OpportunityInbox({
             const reasons = Array.isArray(item.matchReasons) ? item.matchReasons : [];
             const selected = selectedCodes.includes(item.codigo_externo);
             const primaryFacts = opportunityPrimaryFacts(item);
+            const normalizedCode = String(item.codigo_externo ?? '').toUpperCase();
+            const modality = /(?:^|-)COT\d*$/.test(normalizedCode) ? 'Compra Ágil'
+              : /(?:^|-)CM\d*$/.test(normalizedCode) ? 'Convenio Marco'
+                : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(normalizedCode) ? 'Licitación Pública' : 'Modalidad no informada';
             return <article key={item.codigo_externo} className="opportunity-card">
               <header className="opportunity-card-header">
-                <div className="opportunity-card-topline">
-                  {canManage && <input type="checkbox" aria-label={'Seleccionar ' + item.codigo_externo} disabled={!selected && selectedCodes.length >= 100} checked={selected} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
-                  {filter !== 'discarded' && <div className="opportunity-card-badges">
-                    <span className={isUnread ? 'opportunity-read-badge is-unread' : 'opportunity-read-badge'}>{isNew ? 'Nueva · no leída' : isUnread ? 'No leída' : 'Leída'}</span>
-                    <span className="opportunity-match-badge">{typeof item.score === 'number' ? Math.round(item.score) + ' pts · ' + levelFor(item) : levelFor(item)}</span>
-                  </div>}
+                <div className="opportunity-card-copy">
+                  <div className="opportunity-card-topline">
+                    {canManage && <input type="checkbox" aria-label={'Seleccionar ' + item.codigo_externo} disabled={!selected && selectedCodes.length >= 100} checked={selected} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
+                    <span className="opportunity-card-modality">{modality}</span>
+                    <span className="opportunity-card-code">{item.codigo_externo || 'Código no informado'}</span>
+                  </div>
+                  <h2>{item.nombre || 'Nombre no informado'}</h2>
+                  <p className="opportunity-card-buyer">{primaryFacts.buyer}</p>
+                  <p className="opportunity-card-location">{item.region || 'Región no informada'}</p>
                 </div>
-                <h2>{item.nombre || 'Nombre no informado'}</h2>
-                <p className="opportunity-card-code">{item.codigo_externo || 'Código no informado'}</p>
-                <p className="opportunity-card-buyer">{primaryFacts.buyer}</p>
+                {filter !== 'discarded' && <div className="opportunity-card-badges">
+                  {isNew && <span className="opportunity-read-badge is-unread">Nueva</span>}
+                  <span className={`opportunity-match-badge level-${item.level || 'unknown'}`}>{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
+                </div>}
               </header>
 
-              <dl className="opportunity-facts">
-                {primaryFacts.close && <div><dt>Cierre</dt><dd>{chileDate(primaryFacts.close)}</dd></div>}
-                {primaryFacts.amount && <div><dt>Monto estimado</dt><dd>{primaryFacts.amount}</dd></div>}
-              </dl>
-
-              {filter !== 'discarded' && <section className="opportunity-reason">
-                <div className="opportunity-card-section-label">Relevancia y evidencia</div>
-                <p>{item.evidence?.[0] ? <><b>{item.evidence[0].source}:</b> “{item.evidence[0].text}”</> : reasons[0] || item.explanation || 'La evidencia de coincidencia no está disponible.'}</p>
-              </section>}
+              <div className="opportunity-card-lower">
+                {filter !== 'discarded' && <section className="opportunity-reason">
+                  <div className="opportunity-card-section-label">Evidencia de coincidencia</div>
+                  <p>{item.evidence?.[0] ? <><b>{item.productName ? `${item.productName} · ` : ''}{item.evidence[0].source}:</b> “{item.evidence[0].text}”</> : reasons[0] || item.explanation || 'Evidencia breve no disponible; abre la ficha para revisar los datos.'}</p>
+                </section>}
+                <dl className="opportunity-facts">
+                  <div><dt>Cierre</dt><dd>{primaryFacts.close ? chileDate(primaryFacts.close) : 'No informado'}</dd></div>
+                  {primaryFacts.amount && <div><dt>Monto estimado</dt><dd>{primaryFacts.amount}</dd></div>}
+                </dl>
+              </div>
 
               {filter !== 'discarded' && <details className="opportunity-card-analysis">
                 <summary><span>Ver análisis completo</span><span>{item.evidence?.length ? item.evidence.length + ' evidencias' : 'Detalles'}</span></summary>

@@ -1142,3 +1142,46 @@ body { overflow-x: clip; }
 @media(max-width:720px){.company-tabs{width:100%;justify-content:flex-start}.company-tabs button{flex:0 0 auto}}
 @media(max-width:520px){.company-tabs{gap:4px;padding:4px}.company-tabs button{min-height:41px;padding:0 11px;font-size:12px}.company-tabs button svg{width:15px;height:15px}}
 @media(max-width:640px){.opportunity-filter-heading{display:grid!important;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}.opportunity-filter-title{display:grid;min-width:0;gap:4px}.opportunity-filter-title>span:not(.opportunity-active-count){width:auto;font-size:13px}.opportunity-clear-filters{justify-self:start;align-self:start;margin:0;padding:0}}
+
+/* Wide opportunity cards: compact labels, aligned facts, and evidence tied to real matches. */
+.opportunity-card-grid{display:flex;flex-direction:column;gap:12px}
+.opportunity-card{display:grid;gap:13px;min-width:0;padding:17px 19px;border:1px solid #e0e5ed;border-radius:13px;background:#fff;box-shadow:0 1px 3px #19233b08;transition:border-color .15s,box-shadow .15s}
+.opportunity-card:hover{border-color:#cbd4e2;box-shadow:0 4px 14px #19233b0b;transform:none}
+.opportunity-card-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;min-height:0}
+.opportunity-card-copy{display:grid;min-width:0;gap:5px}
+.opportunity-card-topline{display:flex;align-items:center;gap:8px;min-height:22px}
+.opportunity-card-topline>input{width:15px;height:15px;flex:none;accent-color:#536a86}
+.opportunity-card-modality{display:inline-flex;align-items:center;min-height:22px;padding:2px 8px;border-radius:6px;background:#f0f2f6;color:#536174;font-size:10px;font-weight:700;white-space:nowrap}
+.opportunity-card-code{overflow:hidden;color:#7c8797;font-size:11px;font-weight:650;letter-spacing:.02em;text-overflow:ellipsis;white-space:nowrap}
+.opportunity-card-header h2{display:-webkit-box;overflow:hidden;margin:1px 0 0;color:#202b3b;font-size:16px;font-weight:730;line-height:1.4;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.opportunity-card-buyer{margin:0;color:#586578;font-size:12px;font-weight:600;line-height:1.4}
+.opportunity-card-location{margin:0;color:#8791a0;font-size:11px;line-height:1.35}
+.opportunity-card-badges{display:flex;flex:none;align-items:flex-start;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.opportunity-match-badge.level-high{border-color:#d5eadf;background:#eff8f3;color:#287653}
+.opportunity-match-badge.level-medium{border-color:#e1def5;background:#f4f2fb;color:#66569b}
+.opportunity-match-badge.level-exploratory,.opportunity-match-badge.level-unknown{border-color:#e2e5eb;background:#f7f8fa;color:#667085}
+.opportunity-card-lower{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.85fr);align-items:stretch;gap:18px;padding-top:12px;border-top:1px solid #edf0f4}
+.opportunity-reason{display:grid;align-content:start;gap:5px;min-height:0;margin:0;padding:0;border:0;background:transparent;color:#5e6a7c;font-size:11px;line-height:1.5}
+.opportunity-card-section-label{color:#788497;font-size:9px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+.opportunity-reason>p{display:-webkit-box;overflow:hidden;margin:0;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.opportunity-reason>p>b{color:#42546c}
+.opportunity-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:12px;margin:0;padding:2px 0 2px 18px;border:0;border-left:1px solid #edf0f4;border-radius:0;background:transparent}
+.opportunity-facts>div{display:grid;align-content:start;gap:4px;min-width:0;min-height:0}
+.opportunity-facts dt{color:#8590a0;font-size:9px;font-weight:750;letter-spacing:.055em;text-transform:uppercase}
+.opportunity-facts dd{display:-webkit-box;overflow:hidden;margin:0;color:#344255;font-size:12px;font-weight:650;line-height:1.4;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.opportunity-card-analysis{margin-top:-2px;border-color:#e9edf2;border-radius:9px}
+.opportunity-card-analysis>summary{min-height:32px;padding:0 10px;color:#59677a;font-size:10px}
+.opportunity-card-analysis>summary>span:last-child{font-size:9px}
+.opportunity-card-actions{justify-content:flex-end;gap:7px;margin:0;padding-top:11px;border-top:1px solid #edf0f4}
+.opportunity-card-actions button{min-height:34px;padding:0 10px;font-size:10px}
+@media(max-width:900px){.opportunity-card-lower{grid-template-columns:minmax(0,1fr)}.opportunity-facts{padding:10px 0 0;border-top:1px solid #edf0f4;border-left:0}.opportunity-facts>div{min-height:0}}
+@media(max-width:560px){.opportunity-card{gap:11px;padding:14px 13px;border-radius:11px}.opportunity-card-header{gap:10px}.opportunity-card-header h2{font-size:14px}.opportunity-card-badges{max-width:112px;gap:5px}.opportunity-card-badges .opportunity-match-badge,.opportunity-card-badges .opportunity-read-badge{min-height:22px;padding:3px 6px;font-size:9px;white-space:normal;text-align:center}.opportunity-card-modality{font-size:9px}.opportunity-card-code{font-size:10px}.opportunity-card-buyer{font-size:11px}.opportunity-card-location{font-size:10px}.opportunity-card-lower{gap:10px;padding-top:10px}.opportunity-facts{gap:8px}.opportunity-facts dd{font-size:11px}.opportunity-card-actions{justify-content:stretch;gap:6px}.opportunity-card-actions button{flex:1 1 calc(50% - 6px);min-height:38px;padding:0 7px;font-size:10px}}
+.opportunity-cards-preview{display:grid;max-width:1450px;gap:20px;margin:0 auto;padding:28px clamp(14px,3vw,32px);color:#202b3b}
+.opportunity-cards-preview-notice{display:flex;flex-wrap:wrap;gap:4px 12px;padding:11px 14px;border:1px solid #dfe5ed;border-left:3px solid #657f9e;border-radius:9px;background:#f8fafc;color:#667386;font-size:12px;line-height:1.45}
+.opportunity-cards-preview-notice b{color:#3e526d}
+.opportunity-cards-preview-company{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #e1e5ed;border-radius:9px;background:#fff;color:#586578;font-size:12px;font-weight:650;white-space:nowrap}
+.opportunity-cards-preview .opportunity-page-header{grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:0}
+.opportunity-cards-preview .opportunity-card-grid{margin-top:2px}
+.opportunity-cards-preview .opportunity-facts dt{display:flex;align-items:center;gap:4px}
+.opportunity-cards-preview .opportunity-card-actions button:disabled{opacity:1;cursor:default}
+@media(max-width:700px){.opportunity-cards-preview{gap:15px;padding:16px 12px}.opportunity-cards-preview .opportunity-page-header{grid-template-columns:minmax(0,1fr);gap:10px}.opportunity-cards-preview-company{justify-self:start}}
