@@ -1345,7 +1345,7 @@ export function CompanyOpportunities({
   ];
 
   return (
-    <section className={`summary-matches-panel bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-4${summaryCards ? ' is-summary-cards recommendation-command-center' : ''}`}>
+    <section className={`summary-matches-panel bg-white rounded-xl border border-[#E1E4EA] p-5 shadow-sm space-y-4${summaryCards ? ' is-summary-cards recommendation-command-center' : ''}${summaryCards && summaryView === 'list' ? ' is-list-view' : ''}`}>
       <div className={`recommendation-hero flex flex-col sm:flex-row sm:items-center justify-between gap-3${summaryCards ? '' : ' border-b border-[#E1E4EA] pb-3'}`}>
         <div className="min-w-0">
           {summaryCards && <span className="recommendation-eyebrow">OPORTUNIDADES PARA TU EMPRESA</span>}
@@ -1455,6 +1455,55 @@ export function CompanyOpportunities({
                   </div>
                 </article>;
               })}
+            </div> : summaryCards ? <div className="summary-recommended-list">
+              {relevanceGroups.map((group) => group.items.length > 0 && <section className="summary-recommended-list-group" key={group.level}>
+                <div className="summary-recommended-list-group-heading"><b>{group.label}</b><span>{group.items.length}</span></div>
+                <div className="summary-recommended-list-items">
+                  {group.items.map((item: any) => {
+                    const code = String(item.codigo_externo ?? '').toUpperCase();
+                    const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil'
+                      : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco'
+                        : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Modalidad no informada';
+                    const closing = item.fecha_cierre ? new Date(item.fecha_cierre) : null;
+                    const closingLabel = closing && Number.isFinite(closing.getTime())
+                      ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }).format(closing)
+                      : 'No informado';
+                    const amount = item.monto_estimado == null || item.monto_estimado === ''
+                      ? 'No informado'
+                      : new Intl.NumberFormat('es-CL', { style: 'currency', currency: item.moneda || 'CLP', maximumFractionDigits: 0 }).format(Number(item.monto_estimado));
+                    const score = Number(item.score || 0);
+                    return <article className="summary-recommended-list-card" key={item.codigo_externo}>
+                      <div className="summary-recommended-list-card-top">
+                        <span className="summary-modality-pill">{modality}</span>
+                        <span className={`summary-match-level level-${item.level || 'exploratory'}`}>{item.level === 'high' ? 'Alta' : item.level === 'medium' ? 'Media' : 'Exploratoria'}</span>
+                        <span className="summary-recommended-list-score">{score} pts</span>
+                      </div>
+                      <div className="summary-recommended-list-card-main">
+                        <div className="summary-recommended-list-identity">
+                          <button type="button" onClick={() => onOpenListing?.(item.codigo_externo)}>{item.nombre || 'Nombre no disponible'}</button>
+                          <code>{item.codigo_externo || 'Código no informado'}</code>
+                          <p>{item.organismo || 'Organismo comprador no informado'}</p>
+                        </div>
+                        <dl className="summary-recommended-list-facts">
+                          <div><dt>Cierre</dt><dd>{closingLabel}</dd></div>
+                          <div><dt>Monto estimado</dt><dd>{amount}</dd></div>
+                        </dl>
+                        <div className="summary-recommended-list-evidence">
+                          <span>Respaldo de coincidencia</span>
+                          {item.evidence?.length > 0 ? <>
+                            <p><b>{item.evidence[0].source}{item.productName ? ` · ${item.productName}` : ''}:</b> “{item.evidence[0].text}”</p>
+                            {item.evidence.length > 1 && <details><summary>Ver respaldo completo ({item.evidence.length})</summary><ul className="summary-match-evidence" aria-label="Texto que respalda la coincidencia">{item.evidence.map((entry: any) => <li key={`${entry.source}-${entry.text}`}><b>{entry.source}:</b> “{entry.text}”</li>)}</ul></details>}
+                          </> : <p>Respaldo textual no informado. Abre la ficha para revisar el detalle.</p>}
+                        </div>
+                        <div className="summary-recommended-list-actions">
+                          {onOpenListing ? <button type="button" className="summary-match-action" onClick={() => onOpenListing(item.codigo_externo)} aria-label={`${actionLabel}: ${item.nombre || item.codigo_externo}`} title={actionLabel}><Search size={16} aria-hidden="true"/><span>{actionLabel}</span></button> : null}
+                          <button type="button" className="summary-match-dismiss" disabled={Boolean(dismissingCode)} onClick={() => void dismissMatch(item.codigo_externo)} aria-label={`Descartar ${item.nombre || item.codigo_externo} y mostrar la siguiente coincidencia`} title="Descartar y ver la siguiente">{dismissingCode === item.codigo_externo ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true"/> : <ThumbsDown size={16} aria-hidden="true"/>}<span className="sr-only">{dismissingCode === item.codigo_externo ? 'Actualizando coincidencias' : 'Descartar y ver la siguiente'}</span></button>
+                        </div>
+                      </div>
+                    </article>;
+                  })}
+                </div>
+              </section>)}
             </div> : <div className="summary-matches-table-wrap">
               <table className="summary-matches-table">
                 <thead><tr><th>Licitación y texto de respaldo</th><th>Comprador</th><th>Cierre</th><th>Monto estimado</th><th>Puntaje</th><th>Acción</th></tr></thead>
