@@ -28,5 +28,8 @@ assert.ok(missingOfficialSections(listing).some((message) => message.includes('C
 assert.ok(missingOfficialSections(listing).some((message) => message.includes('Garantías')));
 assert.ok(missingOfficialSections({ ...listing, _detailStatus: 'pending' }).every((message) => message.includes('aún no cargado en la copia local')));
 assert.ok(missingOfficialSections({ ...listing, _detailStatus: 'completed' }).every((message) => message.includes('no disponible en la API')));
+assert.ok(missingOfficialSections({ ...listing, _detailStatus: 'empty' }).every((message) => message.includes('no informado por Mercado Público')));
+assert.ok(missingOfficialSections({ ...listing, _detailStatus: 'failed' }).every((message) => message.includes('consulta a Mercado Público fallida')));
+assert.ok(missingOfficialSections({ ...listing }).every((message) => message.includes('origen sin verificar')));
 assert.deepEqual(missingOfficialSections({ ...listing, Documentos: [{ Nombre: 'Bases', Url: 'https://example.test/bases.pdf' }], CriteriosEvaluacion: [], Garantias: [] }), []);
 process.stdout.write('PASS official tender detail response preserves API fields, provenance, buyer facts, milestones and explicit API gaps.\n');

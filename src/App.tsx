@@ -67,6 +67,14 @@ type Listing = {
 };
 
 type Health = { ok: boolean; apiConfigured: boolean; mysql: boolean };
+const detailMissingLabel = (listing: Record<string, any>) => {
+  const status = listing._detailStatus ?? (listing._source === 'mercadopublico' ? 'completed' : null);
+  if (status === 'pending' || status === 'running') return 'Pendiente de carga en la copia local.';
+  if (status === 'empty') return 'No informado por Mercado Público.';
+  if (status === 'completed') return 'No disponible en la API de Mercado Público.';
+  if (status === 'failed') return 'No se pudo consultar Mercado Público.';
+  return 'Origen sin verificar.';
+};
 type Summary = {
   total: number;
   estados: { codigoEstado: number | null; total: number }[];
@@ -283,6 +291,12 @@ function ListingDetailModal({
   const procurementRange = procurementCode ? procurementRanges[procurementCode] : null;
   const amountDisplay = listing.MontoEstimado != null
     ? money(listing.MontoEstimado, listing.Moneda || null)
+    : listing._detailStatus === 'pending' || listing._detailStatus === 'running'
+      ? 'Pendiente de carga en la copia local'
+      : listing._detailStatus === 'failed'
+        ? 'No se pudo consultar Mercado Público'
+        : listing._detailStatus === 'empty'
+          ? 'No informado por Mercado Público'
     : [0, '0', false].includes(listing.VisibilidadMonto)
       ? 'No publicado en la ficha oficial'
       : procurementRange
@@ -401,7 +415,7 @@ function ListingDetailModal({
                 ))
               ) : (
                 <div className="p-8 text-center text-[#8A92A6] border border-dashed border-[#E1E4EA] rounded-xl">
-                  {listing._detailStatus === 'empty' ? 'No informado por Mercado Público en el detalle almacenado.' : listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'Aún no cargado en la copia local.' : 'No disponible en la API en el detalle almacenado.'}
+                  {detailMissingLabel(listing)}
                 </div>
               )}
             </div>
@@ -411,17 +425,17 @@ function ListingDetailModal({
             <div className="space-y-5 text-sm">
               <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
                 <h3 className="text-lg font-bold text-[#171A24]">Descripción oficial</h3>
-                <p className="mt-2 whitespace-pre-line leading-6 text-[#344054]">{listing.Descripcion || 'No disponible en la API para esta licitación.'}</p>
+                <p className="mt-2 whitespace-pre-line leading-6 text-[#344054]">{listing.Descripcion || detailMissingLabel(listing)}</p>
               </section>
               <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
                 <h3 className="text-lg font-bold text-[#171A24]">Comprador y responsable</h3>
                 <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {buyerFacts.slice(0, 4).map(({ label, value }) => <div key={label} className="rounded-lg bg-[#F8F9FC] p-3"><dt className="text-xs text-[#667085]">{label}</dt><dd className="mt-1 font-semibold text-[#171A24]">{value ? String(value) : 'No informado por Mercado Público'}</dd></div>)}
+                  {buyerFacts.slice(0, 4).map(({ label, value }) => <div key={label} className="rounded-lg bg-[#F8F9FC] p-3"><dt className="text-xs text-[#667085]">{label}</dt><dd className="mt-1 font-semibold text-[#171A24]">{value ? String(value) : detailMissingLabel(listing)}</dd></div>)}
                 </dl>
               </section>
               <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-[#171A24]">Partidas y cantidades</h3><button type="button" onClick={() => setTab('items')} className="text-sm font-semibold text-[#5636D9]">Ver detalle de partidas</button></div>
-                {listedItems.length ? <ul className="mt-3 divide-y divide-[#EAECF0]">{listedItems.map((item: any, index: number) => <li key={index} className="flex flex-wrap justify-between gap-2 py-3"><span className="font-medium text-[#344054]">{item.NombreProducto || item.Nombre || 'Partida'}</span><span className="text-[#475467]">{item.Cantidad ?? 'Cantidad no informada'} {item.UnidadMedida || ''}</span></li>)}</ul> : <p className="mt-3 text-[#667085]">{listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'Aún no cargado en la copia local.' : 'No disponible en la API para esta licitación.'}</p>}
+                {listedItems.length ? <ul className="mt-3 divide-y divide-[#EAECF0]">{listedItems.map((item: any, index: number) => <li key={index} className="flex flex-wrap justify-between gap-2 py-3"><span className="font-medium text-[#344054]">{item.NombreProducto || item.Nombre || 'Partida'}</span><span className="text-[#475467]">{item.Cantidad ?? 'Cantidad no informada'} {item.UnidadMedida || ''}</span></li>)}</ul> : <p className="mt-3 text-[#667085]">{detailMissingLabel(listing)}</p>}
               </section>
               <section className="rounded-xl border border-[#E1E4EA] bg-white p-5">
                 <h3 className="text-lg font-bold text-[#171A24]">Fechas e hitos del proceso</h3>
@@ -495,7 +509,7 @@ function ListingDetailModal({
                   <div key={idx} className="relative space-y-0.5">
                     <span className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-1 ${item.key === 'FechaCierre' ? 'bg-[#5636D9]' : 'bg-gray-300'}`} />
                     <span className="font-semibold text-[#171A24]">{item.label}</span>
-                    <p className="text-[#5D6472]">{item.value ? dateTimeFmt(String(item.value)) : listing._detailStatus === 'pending' || listing._detailStatus === 'running' ? 'Aún no cargado en la copia local' : 'No informado por Mercado Público'}</p>
+                    <p className="text-[#5D6472]">{item.value ? dateTimeFmt(String(item.value)) : detailMissingLabel(listing)}</p>
                   </div>
                 ))}
               </div>

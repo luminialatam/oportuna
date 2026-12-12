@@ -39,9 +39,16 @@ export function officialBuyerFacts(buyer: Record<string, unknown> = {}) {
 
 export function missingOfficialSections(listing: Record<string, any>) {
   const docs = ['Documentos', 'Archivos', 'Anexos', 'Adjuntos'].some((key) => Array.isArray(listing[key]) && listing[key].length);
-  const missingStatus = listing._detailStatus === 'pending' || listing._detailStatus === 'running'
-    ? 'aún no cargado en la copia local'
-    : 'no disponible en la API';
+  const status = listing._detailStatus ?? (listing._source === 'mercadopublico' ? 'completed' : null);
+  const missingStatus = status === 'pending' || status === 'running'
+    ? 'aún no cargado en la copia local (pendiente de carga)'
+    : status === 'empty'
+      ? 'no informado por Mercado Público'
+      : status === 'failed'
+        ? 'consulta a Mercado Público fallida'
+        : status === 'completed'
+          ? 'no disponible en la API de Mercado Público'
+          : 'origen sin verificar';
   return [
     ...(!docs ? [`Bases y anexos: ${missingStatus}.`] : []),
     ...(!listing.CriteriosEvaluacion ? [`Criterios de evaluación: ${missingStatus}.`] : []),
