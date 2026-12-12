@@ -5,10 +5,12 @@ import './styles.css';
 import './visual-system.css';
 import { BrowserRouter } from 'react-router';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <BrowserRouter basename="/app">
-      <App />
-    </BrowserRouter>
-  </React.StrictMode>
-);
+const isOpportunityCardsPreview = (import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV
+  && window.location.pathname === '/app/__preview/cards';
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+
+if (isOpportunityCardsPreview) {
+  import('./OpportunityCardsPreview').then(({ default: Preview }) => root.render(<Preview />));
+} else {
+  root.render(<React.StrictMode><BrowserRouter basename="/app"><App /></BrowserRouter></React.StrictMode>);
+}
