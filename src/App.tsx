@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 32016)
-Total output lines: 2365
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -1021,7 +1018,203 @@ function App() {
   const refresh = useCallback(async () => {
     if (authState !== 'authenticated') return;
     try {
-      const [h, …2016 tokens truncated…SummarySearch = (event: React.FormEvent<HTMLFormElement>) => {
+      const [h, s] = await Promise.all([api<Health>('/api/health'), api<Summary>('/api/resumen')]);
+      setHealth(h);
+      setSummary(s);
+      if (section === 'Configuración' && auth?.activeCompanyId && isAdmin) {
+        setConfig(await api<any>('/api/configuracion'));
+      }
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo conectar con el servidor.');
+    }
+  }, [authState, auth?.activeCompanyId, isAdmin, section]);
+
+  useEffect(() => {
+    if (authState === 'authenticated') void refresh();
+  }, [authState, refresh]);
+
+  // Load Alerts
+  const loadAlerts = useCallback(async (f = 'all') => {
+    setAlertsLoading(true);
+    setAlertsError('');
+    try {
+      await api('/api/alerts/evaluate', { method: 'POST' });
+      const [res, overview] = await Promise.all([
+        api<{ items: AlertItem[]; counts: { total: number; unread: number; pendingMatches: number } }>(`/api/alerts?filter=${f}`),
+        api<AlertOverview>('/api/alerts/overview'),
+      ]);
+      setAlerts(res.items);
+      setAlertCounts(res.counts);
+      setAlertOverview(overview);
+    } catch (e) {
+      setAlertsError(e instanceof Error ? e.message : 'No se pudieron cargar las alertas.');
+    } finally {
+      setAlertsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === 'Alertas' && authState === 'authenticated' && auth?.activeCompanyId) {
+      void loadAlerts(alertsFilter);
+    }
+  }, [section, authState, auth?.activeCompanyId, alertsFilter, loadAlerts]);
+
+  const refreshAlertCounts = useCallback(async () => {
+    if (authState !== 'authenticated' || !auth?.activeCompanyId) return;
+    try {
+      const counts = await api<{ total: number; unread: number; pendingMatches: number }>('/api/alerts/count');
+      setAlertCounts(counts);
+    } catch {
+      /* ignore */
+    }
+  }, [authState, auth?.activeCompanyId]);
+
+  useEffect(() => {
+    if (authState !== 'authenticated' || !auth?.activeCompanyId) return;
+    void refreshAlertCounts();
+    const timer = window.setInterval(() => {
+      void api('/api/alerts/evaluate', { method: 'POST' }).then(refreshAlertCounts).catch(() => {});
+    }, ALERT_CHECK_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [authState, auth?.activeCompanyId, refreshAlertCounts]);
+
+  const openDetail = async (code: string, updateRoute = true) => {
+    const targetPath = `/oportunidades/${encodeURIComponent(code)}`;
+    const returnTo = detailRouteCode
+      ? (location.state as { returnTo?: string } | null)?.returnTo ?? '/buscar'
+      : location.pathname;
+    if (updateRoute && location.pathname !== targetPath) {
+      navigate(targetPath, { state: { returnTo } });
+    }
+    setSelected({ loading: true, _requestedCode: code });
+    setSelectedSaved(null);
+    setDetailSaving(false);
+    setDetailLoading(true);
+    setAnalysis(null);
+    try {
+      const [localResult, tracking] = await Promise.all([
+        api<{ listing: any; detailAvailable: boolean; storageUpdatedAt?: string | null; detailRetrievedAt?: string | null; detailUpdatedAt?: string | null; detailStatus?: string | null }>(`/api/licitaciones/${encodeURIComponent(code)}/local`).catch(() => null),
+        api<{ saved: boolean }>(`/api/company/tracking/lookup?codigo=${encodeURIComponent(code)}`).catch(() => ({ saved: false })),
+      ]);
+      let selectedListing: any = localResult?.listing ?? null;
+      let metadata: Record<string, any> = localResult ? { _source: 'local', _storageUpdatedAt: localResult.storageUpdatedAt, _detailUpdatedAt: localResult.detailUpdatedAt, _detailStatus: localResult.detailStatus } : {};
+      const hasOfficialDetail = (value: any) => Boolean(value?.Descripcion || value?.Comprador?.NombreOrganismo || value?.Comprador?.NombreUnidad || value?.Items?.Listado?.length || value?.Documentos?.length || value?.Adjuntos?.length);
+      if (!hasOfficialDetail(selectedListing)) {
+        try {
+          const official = await api<{ listing: any; sourceRetrievedAt: string }>(`/api/licitaciones/${encodeURIComponent(code)}/oficial`, { cache: 'no-store' });
+          selectedListing = official.listing;
+          metadata = { _source: 'mercadopublico', _sourceRetrievedAt: official.sourceRetrievedAt, _storageUpdatedAt: localResult?.storageUpdatedAt ?? null };
+        } catch (officialError) {
+          if (!selectedListing) throw officialError;
+          metadata = { ...metadata, _detailError: officialError instanceof Error ? officialError.message : 'Mercado Público no respondió; se muestra la copia local.' };
+        }
+      }
+      if (!selectedListing) throw new Error('No se encontró la licitación en Mercado Público ni en la copia local.');
+      setSelected({ ...selectedListing, ...metadata });
+      setSelectedSaved(tracking.saved);
+      void api(`/api/company/opportunities/${encodeURIComponent(code)}/read`, { method: 'POST' })
+        .then(() => window.dispatchEvent(new Event('oportuna:refresh-opportunities')))
+        .catch(() => {});
+    } catch (e) {
+      setSelected({ error: e instanceof Error ? e.message : 'No se encontró el detalle local.' });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (authState !== 'authenticated' || !auth?.activeCompanyId || !detailRouteCode) return;
+    if (
+      selected?._requestedCode === detailRouteCode ||
+      selected?.CodigoExterno === detailRouteCode ||
+      selected?.codigo_externo === detailRouteCode
+    ) return;
+    void openDetail(detailRouteCode, false);
+  }, [authState, auth?.activeCompanyId, detailRouteCode]);
+
+  useEffect(() => {
+    if (!detailRouteCode && selected) {
+      setSelected(null);
+      setSelectedSaved(null);
+      setAnalysis(null);
+    }
+  }, [detailRouteCode]);
+
+  const closeDetail = () => {
+    setSelected(null);
+    setSelectedSaved(null);
+    setAnalysis(null);
+    if (detailRouteCode) {
+      const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+      navigate(returnTo && PATH_SECTIONS[returnTo] ? returnTo : '/buscar');
+    }
+  };
+
+  const analyzeListing = async (code: string) => {
+    setAnalysisLoading(true);
+    try {
+      const res = await api<any>(`/api/buscador/analysis/${encodeURIComponent(code)}`, { method: 'POST' });
+      setAnalysis(res);
+    } catch (e) {
+      setAnalysis({ error: e instanceof Error ? e.message : 'No se pudo analizar esta licitación.' });
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
+
+  const saveOpportunity = async (code: string) => {
+    try {
+      const res = await api<{ estado: string; created: boolean }>(`/api/company/tracking`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codigo: code }),
+      });
+      setToast(
+        res.created ? `Licitación ${code} guardada en Seguimiento.` : `Licitación ${code} ya estaba en Seguimiento.`
+      );
+      void refreshAlertCounts();
+      setSelectedSaved(true);
+      return true;
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'No se pudo guardar.');
+      return false;
+    }
+  };
+
+  const runSearch = async (q = search, p = 1) => {
+    if (q.trim().length < 2) {
+      setToast('Escribe al menos 2 caracteres para buscar oportunidades.');
+      return;
+    }
+    setSearchLoading(true);
+    try {
+      const res = await api<any>('/api/buscador/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: q,
+          page: p,
+          pageSize: 10,
+          states: stateFilter ? [Number(stateFilter)] : [],
+          matchLevel: matchLevelFilter || undefined,
+          region: regionFilter || null,
+          modality: modalityFilter || null,
+          closeAfter: closeAfterFilter || null,
+          closeBefore: closeBeforeFilter || null,
+        }),
+      });
+      setSearch(q);
+      setPage(p);
+      setSearchResults(res);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'Error al buscar.');
+    } finally {
+      setSearchLoading(false);
+    }
+  };
+
+  const beginSummarySearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = search.trim();
     if (query.length < 2) {
