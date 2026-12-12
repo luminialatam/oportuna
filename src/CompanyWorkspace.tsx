@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { companyWebsiteSeedFamilies, countUniqueCompanyTerms, getCompanySeedBulkActionLabel, getCompanySeedGroupSelection, getCompanySeedGroupSummary, mergeCompanyTerms, normalizeCompanyTerm, toggleCompanySeedGroupSelection } from './companyWebsiteSeeds';
 import {
   ArrowRight,
+  Bookmark,
+  BookmarkCheck,
   Building2,
   ArrowUpRight,
   ChevronDown,
@@ -20,7 +22,6 @@ import {
   Sparkles,
   Tag,
   Trash2,
-  ThumbsDown,
   X,
   LayoutDashboard,
   List,
@@ -1208,7 +1209,7 @@ export function CompanyWorkspace({
 
 function MatchLoadingSkeleton() {
   return (
-    <div role="status" aria-live="polite" aria-label="Buscando oportunidades relacionadas con tu empresa" className="space-y-3 py-2">
+    <div role="status" aria-live="polite" aria-label="Buscando oportunidades relacionadas con tu empresa" className="match-loading-skeleton space-y-3 py-2">
       <span className="sr-only">Buscando oportunidades relacionadas con los productos y palabras clave de tu empresa…</span>
       <div className="flex items-center gap-2 text-xs font-medium text-[#5D6472]">
         <span className="inline-flex h-2 w-2 rounded-full bg-[#5636D9] animate-pulse" />
@@ -1222,14 +1223,16 @@ function MatchLoadingSkeleton() {
           </div>
         ))}
       </div>
-      <div className="overflow-hidden rounded-lg border border-[#E1E4EA]">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="grid grid-cols-[minmax(0,2fr)_1fr_0.8fr] gap-4 border-b last:border-b-0 border-[#E1E4EA] p-3 animate-pulse">
-            <div className="space-y-2"><div className="h-3 w-4/5 rounded bg-[#E1E4EA]" /><div className="h-3 w-2/5 rounded bg-[#ECEEF2]" /></div>
-            <div className="h-3 w-3/4 rounded bg-[#ECEEF2] self-center" />
-            <div className="h-3 w-2/3 rounded bg-[#ECEEF2] self-center" />
+      <div className="match-list-skeletons" aria-hidden="true">
+        {[0, 1, 2].map((row) => <div key={row} className="match-list-skeleton-card animate-pulse">
+          <div className="match-list-skeleton-top"><i/><i/><em/></div>
+          <div className="match-list-skeleton-main">
+            <div className="match-list-skeleton-identity"><b/><i/><i/></div>
+            <div className="match-list-skeleton-facts"><i/><b/><i/><b/></div>
+            <div className="match-list-skeleton-evidence"><i/><b/><b/></div>
+            <div className="match-list-skeleton-action"><i/><i/></div>
           </div>
-        ))}
+        </div>)}
       </div>
     </div>
   );
@@ -1271,12 +1274,16 @@ export function CompanyOpportunities({
   const [errorReference, setErrorReference] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [dismissingCode, setDismissingCode] = useState('');
+  const [trackingIds, setTrackingIds] = useState<Record<string, number>>({});
+  const [trackingBusyCode, setTrackingBusyCode] = useState('');
   const [actionNotice, setActionNotice] = useState('');
+  const [actionNoticeIsError, setActionNoticeIsError] = useState(false);
   const [summaryView, setSummaryView] = useState<'list' | 'board'>('list');
 
   const dismissMatch = async (code: string) => {
     setDismissingCode(code);
     setActionNotice('');
+    setActionNoticeIsError(false);
     setError('');
     try {
       await request('/api/company/matches/dismiss', {
@@ -1293,6 +1300,34 @@ export function CompanyOpportunities({
     }
   };
 
+  const toggleTracking = async (code: string) => {
+    const trackingId = trackingIds[code];
+    setTrackingBusyCode(code);
+    setActionNotice('');
+    setActionNoticeIsError(false);
+    try {
+      if (trackingId) {
+        await request(`/api/company/tracking/${trackingId}`, { method: 'DELETE' }, csrfToken);
+        setTrackingIds((current) => { const next = { ...current }; delete next[code]; return next; });
+        setActionNotice(`Quitaste ${code} de Seguimiento.`);
+      } else {
+        const saved = await request<{ id: number }>('/api/company/tracking', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ codigo: code }),
+        }, csrfToken);
+        if (saved.id) setTrackingIds((current) => ({ ...current, [code]: saved.id }));
+        setActionNotice(`Guardaste ${code} en Seguimiento.`);
+      }
+      window.dispatchEvent(new Event('oportuna:refresh-opportunities'));
+    } catch (cause) {
+      setActionNotice(cause instanceof Error ? cause.message : 'No se pudo actualizar Seguimiento.');
+      setActionNoticeIsError(true);
+    } finally {
+      setTrackingBusyCode('');
+    }
+  };
+
   useEffect(() => {
     let live = true;
     const controller = new AbortController();
@@ -1300,10 +1335,14 @@ export function CompanyOpportunities({
     setLoading(true);
     setError('');
     setErrorReference('');
-    request<any>('/api/company/matches?view=board', { signal: controller.signal })
-      .then((val) => {
+    Promise.all([
+      request<any>('/api/company/matches?view=board', { signal: controller.signal }),
+      request<{ items: Array<{ id: number; codigo: string }> }>('/api/company/tracking', { signal: controller.signal }).catch(() => ({ items: [] })),
+    ])
+      .then(([val, tracked]) => {
         if (live) {
           setData(val);
+          setTrackingIds(Object.fromEntries(tracked.items.map((entry) => [entry.codigo, entry.id])));
           onDataLoaded?.(val);
           setVisibleCount(board ? 30 : 6);
         }
@@ -1374,7 +1413,7 @@ export function CompanyOpportunities({
         </div>
       </div>
 
-      {actionNotice && <p role="status" aria-live="polite" className="rounded-lg border border-[#DED8FF] bg-[#FAF9FF] px-3 py-2 text-xs text-[#5636D9]">{actionNotice}</p>}
+      {actionNotice && <p role={actionNoticeIsError ? 'alert' : 'status'} aria-live="polite" className={`match-action-notice${actionNoticeIsError ? ' is-error' : ''}`}>{actionNotice}</p>}
       {loading ? (
         <MatchLoadingSkeleton />
       ) : error ? (
@@ -1497,7 +1536,7 @@ export function CompanyOpportunities({
                         </div>
                         <div className="summary-recommended-list-actions">
                           {onOpenListing ? <button type="button" className="summary-match-action" onClick={() => onOpenListing(item.codigo_externo)} aria-label={`${actionLabel}: ${item.nombre || item.codigo_externo}`} title={actionLabel}><Search size={16} aria-hidden="true"/><span>{actionLabel}</span></button> : null}
-                          <button type="button" className="summary-match-dismiss" disabled={Boolean(dismissingCode)} onClick={() => void dismissMatch(item.codigo_externo)} aria-label={`Descartar ${item.nombre || item.codigo_externo} y mostrar la siguiente coincidencia`} title="Descartar y ver la siguiente">{dismissingCode === item.codigo_externo ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true"/> : <ThumbsDown size={16} aria-hidden="true"/>}<span className="sr-only">{dismissingCode === item.codigo_externo ? 'Actualizando coincidencias' : 'Descartar y ver la siguiente'}</span></button>
+                          <button type="button" className={`summary-match-save${trackingIds[item.codigo_externo] ? ' is-saved' : ''}`} disabled={trackingBusyCode === item.codigo_externo} onClick={() => void toggleTracking(item.codigo_externo)} aria-pressed={Boolean(trackingIds[item.codigo_externo])} aria-label={`${trackingIds[item.codigo_externo] ? 'Quitar de' : 'Guardar en'} Seguimiento: ${item.nombre || item.codigo_externo}`} title={trackingIds[item.codigo_externo] ? 'Quitar de Seguimiento' : 'Guardar en Seguimiento'}>{trackingBusyCode === item.codigo_externo ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true"/> : trackingIds[item.codigo_externo] ? <BookmarkCheck size={17} aria-hidden="true"/> : <Bookmark size={17} aria-hidden="true"/>}<span className="sr-only">{trackingIds[item.codigo_externo] ? 'Guardada en Seguimiento' : 'Guardar en Seguimiento'}</span></button>
                         </div>
                       </div>
                     </article>;
@@ -1544,17 +1583,7 @@ export function CompanyOpportunities({
                                 <span className="sr-only">{actionLabel}</span>
                               </button>
                             ) : null}
-                            <button
-                              type="button"
-                              className="summary-match-dismiss"
-                              disabled={Boolean(dismissingCode)}
-                              onClick={() => void dismissMatch(item.codigo_externo)}
-                              aria-label={`Descartar ${item.nombre || item.codigo_externo} y mostrar la siguiente coincidencia`}
-                              title="Descartar y ver la siguiente"
-                            >
-                              {dismissingCode === item.codigo_externo ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <ThumbsDown size={16} aria-hidden="true" />}
-                              <span className="sr-only">{dismissingCode === item.codigo_externo ? 'Actualizando coincidencias' : 'No me sirve; descartar y ver la siguiente'}</span>
-                            </button>
+                            <button type="button" className={`summary-match-save${trackingIds[item.codigo_externo] ? ' is-saved' : ''}`} disabled={trackingBusyCode === item.codigo_externo} onClick={() => void toggleTracking(item.codigo_externo)} aria-pressed={Boolean(trackingIds[item.codigo_externo])} aria-label={`${trackingIds[item.codigo_externo] ? 'Quitar de' : 'Guardar en'} Seguimiento: ${item.nombre || item.codigo_externo}`} title={trackingIds[item.codigo_externo] ? 'Quitar de Seguimiento' : 'Guardar en Seguimiento'}>{trackingBusyCode === item.codigo_externo ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true"/> : trackingIds[item.codigo_externo] ? <BookmarkCheck size={17} aria-hidden="true"/> : <Bookmark size={17} aria-hidden="true"/>}<span className="sr-only">{trackingIds[item.codigo_externo] ? 'Guardada en Seguimiento' : 'Guardar en Seguimiento'}</span></button>
                           </div>
                         </td>
                       </tr>

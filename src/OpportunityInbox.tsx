@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArrowRight, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
+import { Archive, ArrowRight, Bookmark, BookmarkCheck, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
 import { matchesOpportunitySearch } from './opportunitySearch.js';
 import { OPPORTUNITY_FEED_FILTERS, opportunityAmountLabel, opportunityPrimaryFacts } from './opportunityPresentation';
 
@@ -31,6 +31,7 @@ type Item = {
   dismissedAt?: string | null;
   firstRecommendedAt?: string | null;
   trackingCreatedAt?: string | null;
+  trackingId?: number | null;
   trackingState?: string | null;
 };
 type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; items: Item[] };
@@ -248,10 +249,23 @@ export function OpportunityInbox({
     }
   };
 
-  const save = async (code: string) => {
+  const toggleTracking = async (item: Item) => {
+    const code = item.codigo_externo;
     setSavingCode(code);
-    try { if (await onSave(code)) await load(); }
-    finally { setSavingCode(''); }
+    setError('');
+    try {
+      if (item.trackingId) {
+        const response = await fetch(`/api/company/tracking/${item.trackingId}`, { method: 'DELETE', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrfToken } });
+        const body = response.status === 204 ? {} : await response.json();
+        if (!response.ok) throw new Error(body.error || 'No se pudo quitar de Seguimiento.');
+      } else if (!await onSave(code)) return;
+      window.dispatchEvent(new Event('oportuna:refresh-opportunities'));
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar Seguimiento.');
+    } finally {
+      setSavingCode('');
+    }
   };
 
   const runBulk = async (action: 'read' | 'discard' | 'restore' | 'assign') => {
@@ -278,7 +292,7 @@ export function OpportunityInbox({
 
   const loadingSkeleton = <div role="status" aria-live="polite" aria-label="Cargando oportunidades" className={`opportunity-skeletons ${view === 'list' ? 'is-list' : 'is-board'}`}>
     <span className="sr-only">Cargando licitaciones</span>
-    {Array.from({ length: 5 }, (_, index) => view === 'list' ? <div className="opportunity-skeleton-row" key={index} aria-hidden="true"><i/><span><b/><b/><b/></span><em/><em/></div> : <div className="opportunity-skeleton-card" key={index} aria-hidden="true"><b/><i/><i/><span/><span/><em/></div>)}
+    {Array.from({ length: 5 }, (_, index) => view === 'list' ? <div className="opportunity-skeleton-row" key={index} aria-hidden="true"><i/><span><b/><b/><b/></span><div className="opportunity-skeleton-meta"><em/><em/></div><div className="opportunity-skeleton-actions"><em/><em/></div></div> : <div className="opportunity-skeleton-card" key={index} aria-hidden="true"><b/><i/><i/><span/><span/><em/></div>)}
   </div>;
 
   return <section className="opportunity-inbox" aria-labelledby="opportunities-title">
@@ -386,18 +400,18 @@ export function OpportunityInbox({
               <div className="opportunity-card-actions">
                 {filter === 'discarded' ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, true)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />} Recuperar</button> : isUnread ? <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void markRead(item)}>{busyCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Marcar leída</button> : <button type="button" className="opportunity-read-action" disabled title="Esta oportunidad ya está marcada como leída"><Check size={14} /> Leída</button>}
                 {filter !== 'discarded' && <button type="button" className="opportunity-secondary-action" disabled={busyCode === item.codigo_externo} onClick={() => void setDiscarded(item, false)}><Archive size={14} /> Descartar</button>}
-                <button type="button" className="opportunity-secondary-action" disabled={savingCode === item.codigo_externo || Boolean(item.trackingCreatedAt)} onClick={() => void save(item.codigo_externo)}>{savingCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : <ArrowRight size={14} />} {item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar en Seguimiento'}</button>
+                <button type="button" className="opportunity-secondary-action" disabled={savingCode === item.codigo_externo} onClick={() => void toggleTracking(item)}>{savingCode === item.codigo_externo ? <LoaderCircle size={14} className="spin" /> : item.trackingId ? <BookmarkCheck size={14} /> : <Bookmark size={14} />} {item.trackingId ? 'Quitar de Seguimiento' : 'Guardar en Seguimiento'}</button>
                 <button type="button" className="opportunity-primary-action" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14} /></button>
               </div>
             </article>;
           })}
         </div> : <div className="opportunity-list-view">
-          {visibleItems.map(item => <article className="opportunity-list-row" key={item.codigo_externo}>
+          {visibleItems.map(item => <article className={`opportunity-list-row${canManage ? ' has-select' : ''}`} key={item.codigo_externo}>
             {canManage && <input type="checkbox" aria-label={`Seleccionar ${item.codigo_externo}`} checked={selectedCodes.includes(item.codigo_externo)} onChange={event => setSelectedCodes(current => event.target.checked ? [...new Set([...current, item.codigo_externo])] : current.filter(code => code !== item.codigo_externo))}/>}
             <div className="opportunity-list-main"><b>{item.nombre || 'Nombre no informado'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small>{item.evidence?.[0] ? <small><b>{item.evidence[0].source}:</b> “{item.evidence[0].text}”</small> : null}</div>
-            <span className="opportunity-match-badge">{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
+            <span className="opportunity-match-badge opportunity-list-badge">{typeof item.score === 'number' ? `${Math.round(item.score)} pts · ` : ''}{levelFor(item)}</span>
             <span className="opportunity-list-close">{item.fecha_cierre ? chileDate(item.fecha_cierre) : 'Cierre no informado'}{item.monto_estado || item.monto_estimado != null ? <small>{opportunityAmountLabel(item)}</small> : null}</span>
-            <div className="opportunity-list-actions"><button type="button" onClick={() => void save(item.codigo_externo)} disabled={Boolean(item.trackingCreatedAt)}>{item.trackingCreatedAt ? 'En Seguimiento' : 'Guardar'}</button><button type="button" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14}/></button></div>
+            <div className="opportunity-list-actions"><button type="button" className={`opportunity-list-save${item.trackingId ? ' is-saved' : ''}`} onClick={() => void toggleTracking(item)} disabled={savingCode === item.codigo_externo} aria-pressed={Boolean(item.trackingId)} aria-label={`${item.trackingId ? 'Quitar de Seguimiento' : 'Guardar en Seguimiento'}: ${item.nombre || item.codigo_externo}`} title={item.trackingId ? 'Quitar de Seguimiento' : 'Guardar en Seguimiento'}>{savingCode === item.codigo_externo ? <LoaderCircle size={17} className="spin" /> : item.trackingId ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}</button><button type="button" onClick={() => onOpen(item.codigo_externo)}>Ver ficha <ArrowRight size={14}/></button></div>
           </article>)}
         </div>}
       </>}

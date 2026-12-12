@@ -79,7 +79,7 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     const globallyOrderedVisible = preserveMatchOrder(eligible, visibleCodes);
     const trackingByCode = new Map<string, any>();
     if (codes.length) {
-      const [trackedRows] = await connection.query<any[]>(`SELECT codigo_externo,created_at trackingCreatedAt,estado trackingState
+      const [trackedRows] = await connection.query<any[]>(`SELECT id trackingId,codigo_externo,created_at trackingCreatedAt,estado trackingState
         FROM company_opportunity_tracking WHERE company_id=? AND codigo_externo IN (${codes.map(() => '?').join(',')})`, [companyId, ...codes]);
       for (const tracked of trackedRows) trackingByCode.set(String(tracked.codigo_externo), tracked);
     }
