@@ -1,17 +1,55 @@
-/* Keep recommendation list cards balanced at desktop widths. */
+/* Keep recommendation list cards balanced and improve ficha readability. */
 .summary-recommended-list-card-main {
   grid-template-columns: minmax(290px, 1.35fr) minmax(235px, 1.05fr) minmax(235px, 1fr) auto;
 }
 
-.summary-recommended-list-identity > button {
-  font-size: 20px;
+.summary-recommended-list-card {
+  min-height: 190px;
+  padding: 22px 24px;
+}
+
+.recommendation-command-center.is-list-view .summary-recommended-list-identity > button {
+  font-size: 14px !important;
   line-height: 1.3;
   letter-spacing: -0.01em;
 }
 
-.summary-recommended-list-facts dd {
+.summary-recommended-title-rule {
+  width: 42px;
+  height: 2px;
+  margin: 7px 0 9px;
+}
+
+.summary-recommended-list-identity > code {
+  margin-bottom: 8px;
   font-size: 13px;
-  line-height: 1.45;
+}
+
+.summary-recommended-list-identity > p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.summary-recommended-list-facts {
+  gap: 18px 16px;
+}
+
+.summary-recommended-list-facts dt {
+  font-size: 11px;
+}
+
+.summary-recommended-list-facts dd {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.summary-recommended-list-evidence > span {
+  font-size: 11px;
+}
+
+.summary-recommended-list-evidence > p {
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 @media (max-width: 1150px) {
@@ -21,7 +59,16 @@
 }
 
 @media (max-width: 700px) {
-  .summary-recommended-list-identity > button {
-    font-size: 18px;
+  .recommendation-command-center.is-list-view .summary-recommended-list-card {
+    min-height: 0;
+    padding: 17px 16px;
+  }
+
+  .recommendation-command-center.is-list-view .summary-recommended-list-identity > button {
+    font-size: 13px !important;
+  }
+
+  .summary-recommended-list-facts dd {
+    font-size: 14px;
   }
 }
