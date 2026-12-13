@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import './visual-system.css';
+import './opportunity-list-fix.css';
 import { BrowserRouter } from 'react-router';
 
 const isOpportunityCardsPreview = (import.meta as ImportMeta & { env: { DEV: boolean } }).env.DEV
