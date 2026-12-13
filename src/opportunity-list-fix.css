@@ -72,3 +72,13 @@
     font-size: 14px;
   }
 }
+
+
+/* Compact status chip, with full wording retained for accessibility. */
+.opportunity-state-chip{width:max-content;max-width:100%;white-space:nowrap;font-size:11px!important;line-height:1.2}
+/* The white frame ends at the recommendation controls; cards stay on the page canvas. */
+.recommendation-command-center.is-list-view .recommendation-content-frame{gap:14px}
+/* Reduce secondary date, amount, region, and publication fields by about 25%. */
+.summary-recommended-list-facts dt{font-size:8.5px}
+.summary-recommended-list-facts dd{font-size:11px;line-height:1.45}
+@media(max-width:700px){.summary-recommended-list-facts dt{font-size:8px}.summary-recommended-list-facts dd{font-size:10.5px}}
