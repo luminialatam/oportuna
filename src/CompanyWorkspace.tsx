@@ -1459,6 +1459,8 @@ export function CompanyOpportunities({
             <div><span>Exploratorias</span><b>{Number(data.exploratory || 0).toLocaleString('es-CL')}</b></div>
             <div><span>Cierran en 14 días</span><b>{Number(data.closingSoon || 0).toLocaleString('es-CL')}</b></div>
           </div>
+
+          </div>
           {summaryCards && data.items?.length > 0 && <div className="summary-recommended-toolbar">
             <span>Mostrando {Math.min(visibleCount, data.items.length)} de {data.total} oportunidades</span>
             <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades recomendadas">
@@ -1466,7 +1468,6 @@ export function CompanyOpportunities({
               <button type="button" aria-pressed={summaryView === 'list'} onClick={() => setSummaryView('list')}><List size={16}/>Lista</button>
             </div>
           </div>}
-          </div>
           {data.items?.length ? (
             <>
             {summaryCards && summaryView === 'board' ? <div className="summary-recommended-cards">

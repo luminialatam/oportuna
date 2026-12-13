@@ -82,3 +82,8 @@
 .summary-recommended-list-facts dt{font-size:8.5px}
 .summary-recommended-list-facts dd{font-size:11px;line-height:1.45}
 @media(max-width:700px){.summary-recommended-list-facts dt{font-size:8px}.summary-recommended-list-facts dd{font-size:10.5px}}
+
+
+/* Keep Tablero/Lista anchored to the card canvas, immediately above the cards. */
+.recommendation-command-center.is-list-view .summary-recommended-toolbar{min-height:44px;margin:0;align-items:center;flex:0 0 44px}
+.recommendation-command-center.is-list-view .summary-recommended-toolbar .opportunity-view-toggle{flex:0 0 auto}
