@@ -801,6 +801,7 @@ function App() {
   const [modalityFilter, setModalityFilter] = useState('');
   const [closeAfterFilter, setCloseAfterFilter] = useState('');
   const [closeBeforeFilter, setCloseBeforeFilter] = useState('');
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const [searchView, setSearchView] = useState<'list' | 'board'>('list');
   const [page, setPage] = useState(1);
   const [searchResults, setSearchResults] = useState<any>(null);
@@ -1915,13 +1916,14 @@ function App() {
                       setModalityFilter('');
                       setCloseAfterFilter('');
                       setCloseBeforeFilter('');
+                      setMoreFiltersOpen(false);
                     }}
                   >
                     Limpiar filtros
                   </button>
                 </div>
 
-                <div className="opportunity-filter-grid">
+                <div className="opportunity-filter-grid" aria-label="Filtros rápidos">
                   <div className="opportunity-filter-field">
                     <label htmlFor="opportunity-match-level">Nivel de coincidencia</label>
                     <select
@@ -1943,29 +1945,44 @@ function App() {
                     </select>
                   </div>
                   <div className="opportunity-filter-field">
-                    <label htmlFor="opportunity-region">Región</label>
-                    <input
-                      id="opportunity-region"
-                      value={regionFilter}
-                      onChange={(e) => setRegionFilter(e.target.value)}
-                      placeholder="Ej. Metropolitana"
-                    />
-                  </div>
-                  <div className="opportunity-filter-field">
                     <label htmlFor="opportunity-modality">Tipo de proceso</label>
                     <select id="opportunity-modality" value={modalityFilter} onChange={(e) => setModalityFilter(e.target.value)}>
                       {SEARCH_FILTER_OPTIONS.modalities.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                   </div>
-                  <div className="opportunity-filter-field">
-                    <label htmlFor="opportunity-close-after">Cierre desde</label>
-                    <input id="opportunity-close-after" type="date" value={closeAfterFilter} onChange={(e) => setCloseAfterFilter(e.target.value)} />
+                  <div className="opportunity-filter-field opportunity-region-filter">
+                    <label htmlFor="opportunity-region">Región</label>
+                    <input
+                      id="opportunity-region"
+                      value={regionFilter}
+                      onChange={(e) => setRegionFilter(e.target.value)}
+                      placeholder="Todas"
+                    />
                   </div>
-                  <div className="opportunity-filter-field">
-                    <label htmlFor="opportunity-close-before">Cierre hasta</label>
-                    <input id="opportunity-close-before" type="date" value={closeBeforeFilter} onChange={(e) => setCloseBeforeFilter(e.target.value)} />
-                  </div>
+                  <button
+                    type="button"
+                    className="opportunity-more-filters"
+                    aria-expanded={moreFiltersOpen}
+                    aria-controls="opportunity-advanced-filters"
+                    onClick={() => setMoreFiltersOpen(open => !open)}
+                  >
+                    <Filter size={16} /> {moreFiltersOpen ? 'Menos filtros' : 'Más filtros'}
+                    {(closeAfterFilter || closeBeforeFilter) && <span className="opportunity-more-count">{Number(Boolean(closeAfterFilter)) + Number(Boolean(closeBeforeFilter))}</span>}
+                  </button>
                 </div>
+
+                {(moreFiltersOpen || closeAfterFilter || closeBeforeFilter) && (
+                  <div id="opportunity-advanced-filters" className="opportunity-advanced-filters" aria-label="Más filtros">
+                    <div className="opportunity-filter-field">
+                      <label htmlFor="opportunity-close-after">Cierre desde</label>
+                      <input id="opportunity-close-after" type="date" value={closeAfterFilter} onChange={(e) => setCloseAfterFilter(e.target.value)} />
+                    </div>
+                    <div className="opportunity-filter-field">
+                      <label htmlFor="opportunity-close-before">Cierre hasta</label>
+                      <input id="opportunity-close-before" type="date" value={closeBeforeFilter} onChange={(e) => setCloseBeforeFilter(e.target.value)} />
+                    </div>
+                  </div>
+                )}
 
                 {(matchLevelFilter || stateFilter || regionFilter.trim() || modalityFilter || closeAfterFilter || closeBeforeFilter) && (
                   <div className="opportunity-active-chips" aria-label="Filtros activos">
@@ -1980,7 +1997,7 @@ function App() {
                 )}
 
                 <div className="opportunity-filter-footer">
-                  <span><span className="opportunity-info-mark">i</span> El tipo de proceso y el rango de cierre se aplican al buscar.</span>
+                  <span><span className="opportunity-info-mark">i</span> Los filtros se aplican al buscar.</span>
                   <button
                     type="button"
                     onClick={() => void runSearch(search, 1)}
