@@ -6,20 +6,20 @@ export const OPPORTUNITY_FEED_FILTERS = [
 
 export const SEARCH_FILTER_OPTIONS = {
   matchLevels: [
-    { value: '', label: 'Todos los niveles' },
+    { value: '', label: 'Todos' },
     { value: 'high', label: 'Alta' },
     { value: 'medium', label: 'Media' },
     { value: 'exploratory', label: 'Exploratoria' },
   ],
   states: [
-    { value: '', label: 'Todos los estados' },
+    { value: '', label: 'Todos' },
     { value: '5', label: 'Publicada' },
     { value: '6', label: 'Cerrada' },
     { value: '8', label: 'Adjudicada' },
     { value: '7', label: 'Desierta' },
   ],
   modalities: [
-    { value: '', label: 'Todos los tipos' },
+    { value: '', label: 'Todos' },
     { value: 'public', label: 'Licitación pública' },
     { value: 'private', label: 'Licitación privada' },
     { value: 'agile', label: 'Compra Ágil' },
