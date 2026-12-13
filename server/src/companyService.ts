@@ -10,6 +10,7 @@ type ProfileInput = {
   actividad: string | null; rubros: string[]; regiones: string[]; sitioWeb: string | null;
   palabrasClave: string[]; terminosExcluidos: string[]; estados: number[];
   emailContacto?: string|null; telefono?: string|null; direccion?: string|null; comuna?: string|null; regionPrincipal?: string|null; descripcionComercial?: string|null;
+  contactRole?: string|null; organismosObjetivo?: string[]; modalidades?: string[];
 };
 type ProductInput = {
   nombre: string; categoria: string | null; descripcion: string | null;
@@ -113,13 +114,13 @@ export async function getCompanyWorkspace() {
   const companyId = await companyContext();
   const [[companies], [profiles], [preferences], [products]] = await Promise.all([
     pool.query<any[]>('SELECT id,nombre_comercial,representation_status FROM companies WHERE id=?', [companyId]),
-    pool.query<any[]>('SELECT razon_social,rut,email_contact,phone,address,commune,primary_region,business_description,actividad,rubros,regiones,sitio_web,palabras_clave,terminos_excluidos,updated_at FROM commercial_profiles WHERE company_id=?', [companyId]),
-    pool.query<any[]>('SELECT estados,regiones,updated_at FROM company_search_preferences WHERE company_id=?', [companyId]),
+    pool.query<any[]>('SELECT razon_social,rut,email_contact,contact_role,target_organisms,phone,address,commune,primary_region,business_description,actividad,rubros,regiones,sitio_web,palabras_clave,terminos_excluidos,updated_at FROM commercial_profiles WHERE company_id=?', [companyId]),
+    pool.query<any[]>('SELECT estados,regiones,modalidades,updated_at FROM company_search_preferences WHERE company_id=?', [companyId]),
     pool.query<any[]>('SELECT id,nombre,categoria,descripcion,palabras_clave,sinonimos,terminos_relacionados,aplicaciones,exclusiones,tipos_comerciales,activo,created_at,updated_at FROM company_products WHERE company_id=? ORDER BY updated_at DESC,id DESC LIMIT 200', [companyId]),
   ]);
   const company = companies[0]; const profile = profiles[0]; const preferencesRow = preferences[0];
   return {
-    profile: { nombreComercial: company?.nombre_comercial ?? '', razonSocial: profile?.razon_social ?? '', rut: profile?.rut ?? '', emailContacto: profile?.email_contact ?? '', telefono: profile?.phone ?? '', direccion: profile?.address ?? '', comuna: profile?.commune ?? '', regionPrincipal: profile?.primary_region ?? '', descripcionComercial: profile?.business_description ?? '', actividad: profile?.actividad ?? '', rubros: jsonList(profile?.rubros), regiones: jsonList(profile?.regiones), sitioWeb: profile?.sitio_web ?? '', palabrasClave: jsonList(profile?.palabras_clave), terminosExcluidos: jsonList(profile?.terminos_excluidos), estados: jsonNumberList(preferencesRow?.estados), updatedAt: profile?.updated_at ?? null },
+    profile: { nombreComercial: company?.nombre_comercial ?? '', razonSocial: profile?.razon_social ?? '', rut: profile?.rut ?? '', emailContacto: profile?.email_contact ?? '', contactRole: profile?.contact_role ?? '', organismosObjetivo: jsonList(profile?.target_organisms), telefono: profile?.phone ?? '', direccion: profile?.address ?? '', comuna: profile?.commune ?? '', regionPrincipal: profile?.primary_region ?? '', descripcionComercial: profile?.business_description ?? '', actividad: profile?.actividad ?? '', rubros: jsonList(profile?.rubros), regiones: jsonList(profile?.regiones), sitioWeb: profile?.sitio_web ?? '', palabrasClave: jsonList(profile?.palabras_clave), terminosExcluidos: jsonList(profile?.terminos_excluidos), estados: jsonNumberList(preferencesRow?.estados), modalidades: jsonList(preferencesRow?.modalidades), updatedAt: profile?.updated_at ?? null },
     representationStatus: company?.representation_status ?? 'unverified',
     products: products.map((row: any) => ({ id: Number(row.id), nombre: row.nombre, categoria: row.categoria ?? '', descripcion: row.descripcion ?? '', palabrasClave: jsonList(row.palabras_clave), sinonimos: jsonList(row.sinonimos), terminosRelacionados: jsonList(row.terminos_relacionados), aplicaciones: jsonList(row.aplicaciones), exclusiones: jsonList(row.exclusiones), tiposComerciales: commercialOfferTypeList(row.tipos_comerciales), activo: Boolean(row.activo), updatedAt: row.updated_at })),
   };
@@ -137,10 +138,10 @@ export async function saveCompanyProfile(profile: ProfileInput) {
     if (!normalizedRut && companies[0].rut_normalized) throw new Error('El RUT de una empresa registrada no se puede dejar vacío.');
     const changedRut = String(companies[0].rut_normalized ?? '') !== String(normalizedRut ?? '');
     await conn.execute('UPDATE companies SET nombre_comercial=?,rut_normalized=?,representation_status=IF(?=1,\'unverified\',representation_status) WHERE id=?', [profile.nombreComercial, normalizedRut, changedRut ? 1 : 0, id]);
-    await conn.execute(`INSERT INTO commercial_profiles (company_id,razon_social,rut,email_contact,phone,address,commune,primary_region,business_description,actividad,rubros,regiones,sitio_web,palabras_clave,terminos_excluidos)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE razon_social=VALUES(razon_social),rut=VALUES(rut),email_contact=VALUES(email_contact),phone=VALUES(phone),address=VALUES(address),commune=VALUES(commune),primary_region=VALUES(primary_region),business_description=VALUES(business_description),actividad=VALUES(actividad),rubros=VALUES(rubros),regiones=VALUES(regiones),sitio_web=VALUES(sitio_web),palabras_clave=VALUES(palabras_clave),terminos_excluidos=VALUES(terminos_excluidos)`,
-      [id, profile.razonSocial, normalizedRut ? formatChileanRut(normalizedRut) : null, profile.emailContacto??null, profile.telefono??null, profile.direccion??null, profile.comuna??null, profile.regionPrincipal??null, profile.descripcionComercial??null, profile.actividad, safeJson(profile.rubros), safeJson(profile.regiones), profile.sitioWeb, safeJson(profile.palabrasClave), safeJson(profile.terminosExcluidos)]);
-    await conn.execute('INSERT INTO company_search_preferences (company_id,estados,regiones) VALUES (?,?,?) ON DUPLICATE KEY UPDATE estados=VALUES(estados),regiones=VALUES(regiones)', [id, JSON.stringify(profile.estados.length ? profile.estados : [5]), safeJson(profile.regiones)]);
+    await conn.execute(`INSERT INTO commercial_profiles (company_id,razon_social,rut,email_contact,contact_role,phone,address,commune,primary_region,business_description,actividad,rubros,regiones,sitio_web,palabras_clave,terminos_excluidos,target_organisms)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?) ON DUPLICATE KEY UPDATE razon_social=VALUES(razon_social),rut=VALUES(rut),email_contact=VALUES(email_contact),contact_role=VALUES(contact_role),phone=VALUES(phone),address=VALUES(address),commune=VALUES(commune),primary_region=VALUES(primary_region),business_description=VALUES(business_description),actividad=VALUES(actividad),rubros=VALUES(rubros),regiones=VALUES(regiones),sitio_web=VALUES(sitio_web),palabras_clave=VALUES(palabras_clave),terminos_excluidos=VALUES(terminos_excluidos),target_organisms=VALUES(target_organisms)`,
+      [id, profile.razonSocial, normalizedRut ? formatChileanRut(normalizedRut) : null, profile.emailContacto??null, profile.contactRole??null, profile.telefono??null, profile.direccion??null, profile.comuna??null, profile.regionPrincipal??null, profile.descripcionComercial??null, profile.actividad, safeJson(profile.rubros), safeJson(profile.regiones), profile.sitioWeb, safeJson(profile.palabrasClave), safeJson(profile.terminosExcluidos), safeJson(profile.organismosObjetivo??[])]);
+    await conn.execute('INSERT INTO company_search_preferences (company_id,estados,regiones,modalidades) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE estados=VALUES(estados),regiones=VALUES(regiones),modalidades=VALUES(modalidades)', [id, JSON.stringify(profile.estados.length ? profile.estados : [5]), safeJson(profile.regiones), safeJson(profile.modalidades??[])]);
     await conn.commit();
   } catch (error) {
     await conn.rollback();
@@ -165,22 +166,24 @@ export async function saveCompanyKeywords(keywords: string[]) {
   return { palabrasClave: cleaned };
 }
 
-export async function saveCompanyCoverage(regions: string[], excludedTerms: string[]) {
+export async function saveCompanyCoverage(regions: string[], excludedTerms: string[], targetOrganizations: string[] = [], modalities: string[] = []) {
   const id = await companyContext();
   const cleanRegions = cleanList(regions);
   const cleanExcludedTerms = cleanList(excludedTerms);
+  const cleanTargetOrganizations = cleanList(targetOrganizations).slice(0,30);
+  const cleanModalities = [...new Set(modalities.filter(value => ['licitacion','compra_agil','convenio_marco'].includes(value)))];
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     await connection.execute(
-      `INSERT INTO commercial_profiles (company_id,rubros,regiones,palabras_clave,terminos_excluidos)
-       VALUES (?,JSON_ARRAY(),?,JSON_ARRAY(),?)
-       ON DUPLICATE KEY UPDATE regiones=VALUES(regiones),terminos_excluidos=VALUES(terminos_excluidos)`,
-      [id, safeJson(cleanRegions), safeJson(cleanExcludedTerms)]
+      `INSERT INTO commercial_profiles (company_id,rubros,regiones,palabras_clave,terminos_excluidos,target_organisms)
+       VALUES (?,JSON_ARRAY(),?,JSON_ARRAY(),?,?)
+       ON DUPLICATE KEY UPDATE regiones=VALUES(regiones),terminos_excluidos=VALUES(terminos_excluidos),target_organisms=VALUES(target_organisms)`,
+      [id, safeJson(cleanRegions), safeJson(cleanExcludedTerms), safeJson(cleanTargetOrganizations)]
     );
     await connection.execute(
-      'INSERT INTO company_search_preferences (company_id,estados,regiones) VALUES (?,JSON_ARRAY(5),?) ON DUPLICATE KEY UPDATE regiones=VALUES(regiones)',
-      [id, safeJson(cleanRegions)]
+      'INSERT INTO company_search_preferences (company_id,estados,regiones,modalidades) VALUES (?,JSON_ARRAY(5),?,?) ON DUPLICATE KEY UPDATE regiones=VALUES(regiones),modalidades=VALUES(modalidades)',
+      [id, safeJson(cleanRegions), safeJson(cleanModalities)]
     );
     await connection.commit();
   } catch (error) {
@@ -190,7 +193,7 @@ export async function saveCompanyCoverage(regions: string[], excludedTerms: stri
     connection.release();
   }
   matchCache.clear();
-  return { regiones: cleanRegions, terminosExcluidos: cleanExcludedTerms };
+  return { regiones: cleanRegions, terminosExcluidos: cleanExcludedTerms, organismosObjetivo: cleanTargetOrganizations, modalidades: cleanModalities };
 }
 
 export async function searchCompanyProducts(query: string) {
@@ -264,8 +267,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const query = (sql: string, values: unknown[] = []) => { queryCount++; return pool.query<any[]>(sql, values); };
   const companyId = await companyContext();
   const [[profileRows], [preferenceRows], [productRows], [listingVersion], [trackingVersion], [indexRows], [discardedRows], [syncRows]] = await Promise.all([
-    query('SELECT actividad,rubros,regiones,palabras_clave,terminos_excluidos,updated_at FROM commercial_profiles WHERE company_id=?', [companyId]),
-    query('SELECT estados,regiones,updated_at FROM company_search_preferences WHERE company_id=?', [companyId]),
+    query('SELECT actividad,rubros,regiones,palabras_clave,terminos_excluidos,target_organisms,updated_at FROM commercial_profiles WHERE company_id=?', [companyId]),
+    query('SELECT estados,regiones,modalidades,updated_at FROM company_search_preferences WHERE company_id=?', [companyId]),
     query('SELECT id,nombre,categoria,descripcion,palabras_clave,sinonimos,terminos_relacionados,aplicaciones,exclusiones,tipos_comerciales FROM company_products WHERE company_id=? AND activo=1 ORDER BY updated_at DESC LIMIT 200', [companyId]),
     query('SELECT MAX(last_synced_at) version FROM licitaciones'),
     query('SELECT MAX(updated_at) version FROM company_opportunity_tracking WHERE company_id=?', [companyId]),
@@ -277,6 +280,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const products = matchingProducts(productRows, profile);
   const states = jsonNumberList(preference?.estados);
   const regions = jsonList(preference?.regiones).map(normalize).filter(Boolean);
+  const modalities = jsonList(preference?.modalidades);
+  const targetOrganizations = jsonList(profile?.target_organisms).map(normalize).filter(Boolean);
   const matchingBasis = productRows.length ? 'catalog' : 'profile_keywords';
   const profileKeywordCount = jsonList(profile?.palabras_clave).length;
   const indexStatus = { totalListings: Number(indexRows[0]?.total ?? 0), discardedListings: Number(discardedRows[0]?.total ?? 0), lastSuccessfulSyncAt: syncRows[0]?.finishedAt ?? null, lastSuccessfulSyncDate: syncRows[0]?.checkedDate ?? null };
@@ -292,7 +297,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const evaluationLimit = options.evaluationLimit == null ? null : Math.max(1, Math.min(800, Math.trunc(options.evaluationLimit) || 800));
   // Both the board and the inbox consume the same full scored result. Keep
   // presentation options out of the computation key so parallel requests share it.
-  const key = createHash('sha256').update(JSON.stringify({ companyId, products, profileUpdated: profile?.updated_at, preferenceUpdated: preference?.updated_at, listingVersion: listingVersion[0]?.version, trackingVersion: trackingVersion[0]?.version, states, regions, evaluationLimit, commercialClassification: options.commercialClassification !== false })).digest('hex');
+  const key = createHash('sha256').update(JSON.stringify({ companyId, products, profileUpdated: profile?.updated_at, preferenceUpdated: preference?.updated_at, listingVersion: listingVersion[0]?.version, trackingVersion: trackingVersion[0]?.version, states, regions, modalities, targetOrganizations, evaluationLimit, commercialClassification: options.commercialClassification !== false })).digest('hex');
   const visibleMatches = (result: CacheValue['value']) =>
     options.board || options.includeAllItems ? result : { ...result, items: result.items.slice(0, 6) };
   const cached = matchCache.get(key);
@@ -324,6 +329,9 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
     evaluatedListings += candidateRows.length;
     for (const row of candidateRows) {
       const title = String(row.nombre ?? ''); const description = String(row.official_description ?? ''); const items = String(row.item_text ?? '');
+      const code = String(row.codigo_externo ?? '').toUpperCase();
+      const procurementMode = /(?:^|-)COT\d*$/.test(code) ? 'compra_agil' : /(?:^|-)CM\d*$/.test(code) ? 'convenio_marco' : 'licitacion';
+      if (modalities.length && !modalities.includes(procurementMode)) continue;
       const text = `${title} ${description} ${items}`;
       const intent = options.commercialClassification === false ? [] : classifyCommercialIntent(title, description, items);
       if (globalExclusions.some((phrase: string) => matchesCommercialExclusion(text, phrase))) continue;
@@ -347,6 +355,8 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       const evidenceTerms = [...new Set(reasonTerms.flatMap((value: string) => commercialTerms(value, true)))];
       const evidence = extractCommercialEvidence(title, description, items, evidenceTerms);
       const matchReasons = [`Coincide con «${best.productName}» en ${source}${reasonTerms.length ? `: ${reasonTerms.join(', ')}.` : '.'}`];
+      const targetOrganization = row.organismo && targetOrganizations.some((target: string) => normalize(String(row.organismo)).includes(target));
+      if (targetOrganization) matchReasons.push('El organismo comprador está entre los objetivos indicados; este dato no modifica el puntaje de coincidencia.');
       if (best.categoryHits.length) matchReasons.push(`Categoría del catálogo: ${best.categoryHits.join(', ')}.`);
       if (best.relatedHits.length) matchReasons.push(`Conceptos relacionados validados: ${best.relatedHits.join(', ')}.`);
       if (best.applicationHits.length) matchReasons.push(`Aplicación registrada: ${best.applicationHits.join(', ')}.`);
@@ -373,10 +383,10 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       if (daysToClose != null && daysToClose >= 0 && daysToClose <= 14) closingSoon++;
       if (items.trim()) indexed++; else limited++;
       const evidenceStrength = best.exactPhrase ? 2 : best.nameTerms.length ? 1 : 0;
-      topResults.push({ codigo_externo: row.codigo_externo, nombre: title, codigo_estado: row.codigo_estado, fecha_cierre: row.fecha_cierre, fecha_publicacion: row.fecha_publicacion, organismo: row.organismo, monto_estimado: row.monto_estimado, monto_estado: tenderAmountStatus(row.monto_estimado,row.amount_visibility), moneda: row.moneda, region: row.region, score: best.score, level: best.level, matchKind, explanation, matchedTerms: literalTerms, matchedCategories: best.categoryHits, matchedProfileTerms: best.profileHits, preferredRegion, exclusionsChecked: true, exclusionTermsChecked: best.exclusionTermsChecked, evidenceStrength, evidence, productName: best.productName, contractingTypes: [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))], coverageStatus: items.trim() ? 'indexed' : 'limited', evidenceSources: best.matchedSources, matchReasons, daysToClose });
+      topResults.push({ codigo_externo: row.codigo_externo, nombre: title, codigo_estado: row.codigo_estado, fecha_cierre: row.fecha_cierre, fecha_publicacion: row.fecha_publicacion, organismo: row.organismo, organismoObjetivo: Boolean(targetOrganization), monto_estimado: row.monto_estimado, monto_estado: tenderAmountStatus(row.monto_estimado,row.amount_visibility), moneda: row.moneda, region: row.region, score: best.score, level: best.level, matchKind, explanation, matchedTerms: literalTerms, matchedCategories: best.categoryHits, matchedProfileTerms: best.profileHits, preferredRegion, exclusionsChecked: true, exclusionTermsChecked: best.exclusionTermsChecked, evidenceStrength, evidence, productName: best.productName, contractingTypes: [...new Set(intent.map(item => commercialOfferTypeLabels[item.type]))], coverageStatus: items.trim() ? 'indexed' : 'limited', evidenceSources: best.matchedSources, matchReasons, daysToClose });
       // Agrupa primero relevancia alta, media y exploratoria, manteniendo la evidencia más directa arriba dentro de cada grupo.
       const levelRank = (level: string) => level === 'high' ? 0 : level === 'medium' ? 1 : 2;
-      topResults.sort((a, b) => levelRank(a.level) - levelRank(b.level) || b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
+      topResults.sort((a, b) => levelRank(a.level) - levelRank(b.level) || Number(b.organismoObjetivo) - Number(a.organismoObjetivo) || b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
       if (!options.board && !options.includeAllItems && topResults.length > MATCH_BOARD_LIMIT) topResults.pop();
     }
   };

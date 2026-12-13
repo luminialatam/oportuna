@@ -246,6 +246,17 @@ html body:has(#faqSearchInput) main>div>section:nth-of-type(5)>div{box-sizing:bo
 @media(max-width:900px){html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:600px){html body:has(#faqSearchInput) main section:nth-of-type(2) .grid{grid-template-columns:minmax(0,1fr)!important}html body:has(#faqSearchInput) main>div>section:nth-of-type(3),html body:has(#faqSearchInput) main>div>section:nth-of-type(4){padding-inline:16px!important}}
 
+/* Shared hero language across public routes: neutral surfaces and readable titles. */
+main h1{max-width:22ch!important;color:#171a24!important;font-size:clamp(30px,3.2vw,40px)!important;line-height:1.18!important;letter-spacing:-.035em!important;font-weight:700!important;text-wrap:balance!important}
+main section:has(h1){background-color:#f7f8fa!important;background-image:none!important;color:#171a24!important;border-bottom:1px solid #e7e9ee}
+main section:has(h1) .text-on-primary,main section:has(h1) .text-on-primary-container,main section:has(h1) .text-white{color:#4f596a!important}
+main section:has(h1) .bg-primary-container,main section:has(h1) .bg-primary{background-color:#5844c8!important;color:#fff!important}
+main section:has(h1) .bg-white{background-color:#fff!important;color:#292f3b!important}
+main section:has(h1) p{max-width:66ch;line-height:1.65!important}
+main section:has(h1) .flex{min-width:0}
+@media(max-width:1023px){main h1{font-size:clamp(30px,5.5vw,38px)!important}}
+@media(max-width:600px){main h1{max-width:20ch!important;font-size:clamp(29px,8vw,35px)!important}main section:has(h1){padding-top:clamp(28px,8vw,48px)!important;padding-bottom:clamp(28px,8vw,48px)!important}main section:has(h1) .flex.flex-row{flex-wrap:wrap;gap:10px!important}main section:has(h1) a,main section:has(h1) button{max-width:100%;white-space:normal}}
+
 /* Calm, readable hierarchy for the public landing heroes. */
 .leasy-quiet-heading{max-width:16ch!important;color:#171a24!important;font-size:clamp(2rem,3.3vw,3.1rem)!important;font-weight:680!important;line-height:1.12!important;letter-spacing:-.035em!important;text-wrap:balance}
 .leasy-quiet-lead{max-width:62ch!important;color:#4f5c70!important;font-size:clamp(1rem,1.25vw,1.15rem)!important;line-height:1.7!important}

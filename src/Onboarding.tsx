@@ -14,6 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { splitOnboardingList, validateOnboardingStep } from './onboardingValidation.js';
 
 type AuthSession = {
   authenticated: true;
@@ -47,6 +48,13 @@ const regions = [
   'Aysén del General Carlos Ibáñez del Campo',
   'Magallanes y de la Antártica Chilena',
 ];
+
+function formatCompanyRut(value: string) {
+  const compact = value.trim().toUpperCase().replace(/[.\-\s]/g, '');
+  if (!/^\d{7,8}[0-9K]$/.test(compact)) return value;
+  return `${compact.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${compact.slice(-1)}`;
+}
+
 
 const request = async <T,>(url: string, options: RequestInit = {}, csrfToken = ''): Promise<T> => {
   const headers = new Headers(options.headers);
@@ -83,17 +91,33 @@ export function NoCompanyOnboarding({
   const [rubroPrincipal, setRubroPrincipal] = useState('');
   const [region, setRegion] = useState('');
   const [emailContacto, setEmailContacto] = useState(session.email);
-  const [telefono, setTelefono] = useState('');
   const [sitioWeb, setSitioWeb] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [comuna, setComuna] = useState('');
   const [descripcionComercial, setDescripcionComercial] = useState('');
   const [regionesOperacion, setRegionesOperacion] = useState('');
   const [productosPrincipales, setProductosPrincipales] = useState('');
   const [requestRole, setRequestRole] = useState<'collaborator' | 'read_only'>('read_only');
+  const [step, setStep] = useState(0);
+  const [contactRole, setContactRole] = useState('');
+  const [organismosObjetivo, setOrganismosObjetivo] = useState('');
+  const [modalidades, setModalidades] = useState<string[]>([]);
+  const [palabrasClave, setPalabrasClave] = useState('');
+  const [terminosExcluidos, setTerminosExcluidos] = useState('');
+  const [useWebsiteAi, setUseWebsiteAi] = useState(false);
+  const [pendingSession, setPendingSession] = useState<AuthSession | null>(null);
+  const [websiteSuggestions, setWebsiteSuggestions] = useState<string[]>([]);
+  const [suggestionDraft, setSuggestionDraft] = useState('');
+  const [suggestionError, setSuggestionError] = useState('');
+
+  const moveStep = (next: number) => {
+    setError('');
+    const validationMessage = validateOnboardingStep(step, { contactRole, rut, razonSocial, nombreComercial, rubroPrincipal, emailContacto, sitioWeb });
+    if (validationMessage) { setError(validationMessage); return; }
+    setStep(next);
+  };
 
   const submitCompany = async (event: FormEvent) => {
     event.preventDefault();
+    if (step !== 3) { moveStep(Math.min(3, step + 1)); return; }
     setBusy(true);
     setError('');
     setNotice('');
@@ -109,11 +133,9 @@ export function NoCompanyOnboarding({
             nombreComercial,
             rubroPrincipal,
             region,
+            contactRole,
             emailContacto,
-            telefono: telefono || null,
             sitioWeb: sitioWeb || null,
-            direccion: direccion || null,
-            comuna: comuna || null,
             descripcionComercial: descripcionComercial || null,
             regionesOperacion: regionesOperacion
               .split(/[\n,;]/)
@@ -123,16 +145,51 @@ export function NoCompanyOnboarding({
               .split(/[\n,;]/)
               .map((v) => v.trim())
               .filter(Boolean),
+            organismosObjetivo: splitOnboardingList(organismosObjetivo),
+            modalidades,
+            palabrasClave: splitOnboardingList(palabrasClave),
+            terminosExcluidos: splitOnboardingList(terminosExcluidos),
           }),
         },
         session.csrfToken
       );
-      onAuthenticated(next);
+      if (useWebsiteAi && sitioWeb.trim()) {
+        setPendingSession(next);
+        setSuggestionError('');
+        setStep(4);
+        try {
+          const response = await request<{ suggestions: { keywords: string[]; industries: string[]; products: string[] } }>(
+            '/api/company/website-analysis',
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: sitioWeb.trim() }) },
+            next.csrfToken
+          );
+          const proposed = [...new Set([...response.suggestions.keywords, ...response.suggestions.products, ...response.suggestions.industries])].slice(0, 30);
+          setWebsiteSuggestions(proposed);
+          setSuggestionDraft(proposed.join('\n'));
+        } catch {
+          setSuggestionError('No pudimos generar propuestas desde el sitio. Tu perfil se guardó; puedes continuar y configurarlo después.');
+        }
+      } else {
+        setPendingSession(next);
+        setStep(4);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la empresa.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const finishOnboarding = async (saveSuggestions: boolean) => {
+    if (!pendingSession) return;
+    setBusy(true); setError('');
+    try {
+      const approved = saveSuggestions ? splitOnboardingList(suggestionDraft) : [];
+      if (approved.length) await request('/api/company/keywords', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palabrasClave: [...new Set([...splitOnboardingList(palabrasClave), ...approved])] }) }, pendingSession.csrfToken);
+      onAuthenticated(pendingSession);
+    } catch {
+      setError('No pudimos guardar las propuestas. Revísalas en Mi empresa o continúa sin ellas.');
+    } finally { setBusy(false); }
   };
 
   const submitAccess = async (event: FormEvent) => {
@@ -222,156 +279,60 @@ export function NoCompanyOnboarding({
 
         {mode === 'company' ? (
           <form onSubmit={submitCompany} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">RUT Empresa</label>
-                <input
-                  required
-                  maxLength={30}
-                  value={rut}
-                  onChange={(e) => setRut(e.target.value)}
-                  placeholder="76.123.456-0"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Razón Social</label>
-                <input
-                  required
-                  maxLength={255}
-                  value={razonSocial}
-                  onChange={(e) => setRazonSocial(e.target.value)}
-                  placeholder="Constructora Andes SpA"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Nombre Comercial</label>
-                <input
-                  required
-                  maxLength={255}
-                  value={nombreComercial}
-                  onChange={(e) => setNombreComercial(e.target.value)}
-                  placeholder="Andes Construcciones"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Rubro Principal</label>
-                <input
-                  required
-                  maxLength={160}
-                  value={rubroPrincipal}
-                  onChange={(e) => setRubroPrincipal(e.target.value)}
-                  placeholder="Ej. Obras Civiles y Edificación"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Región Principal</label>
-                <select
-                  required
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
-                >
-                  <option value="">Selecciona una región</option>
-                  {regions.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Email de Contacto</label>
-                <input
-                  required
-                  type="email"
-                  value={emailContacto}
-                  onChange={(e) => setEmailContacto(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Teléfono (opcional)</label>
-                <input
-                  value={telefono}
-                  onChange={(e) => setTelefono(e.target.value)}
-                  placeholder="+56 9 1234 5678"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Sitio Web (opcional)</label>
-                <input
-                  value={sitioWeb}
-                  onChange={(e) => setSitioWeb(e.target.value)}
-                  placeholder="https://ejemplo.cl"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Dirección (opcional)</label>
-                <input
-                  value={direccion}
-                  onChange={(e) => setDireccion(e.target.value)}
-                  placeholder="Av. Providencia 1234, Of. 501"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-[#5D6472] mb-1">Comuna (opcional)</label>
-                <input
-                  value={comuna}
-                  onChange={(e) => setComuna(e.target.value)}
-                  placeholder="Providencia"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block font-semibold text-[#5D6472] mb-1">Regiones de Operación (opcional, separadas por coma)</label>
-                <input
-                  value={regionesOperacion}
-                  onChange={(e) => setRegionesOperacion(e.target.value)}
-                  placeholder="Metropolitana de Santiago, Valparaíso, Biobío"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block font-semibold text-[#5D6472] mb-1">Productos o Servicios Principales (opcional, separados por coma)</label>
-                <input
-                  value={productosPrincipales}
-                  onChange={(e) => setProductosPrincipales(e.target.value)}
-                  placeholder="Insumos médicos, Reactivos, Equipos de esterilización"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block font-semibold text-[#5D6472] mb-1">Descripción Comercial (opcional)</label>
-                <textarea
-                  rows={2}
-                  value={descripcionComercial}
-                  onChange={(e) => setDescripcionComercial(e.target.value)}
-                  placeholder="Resumen del alcance o capacidades de la empresa..."
-                  className="w-full p-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] focus:outline-none focus:border-[#5636D9]"
-                />
-              </div>
+            <div className="mb-3" aria-label="Progreso del registro">
+              <div className="flex items-center justify-between text-xs text-[#5D6472]"><span>Paso {Math.min(step + 1, 4)} de 4</span><span>{['Tu función', 'Empresa', 'Qué ofreces', 'Preferencias'][Math.min(step, 3)]}</span></div>
+              <div className="mt-2 h-1.5 rounded-full bg-[#ECEEF2]" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={Math.min(step + 1, 4)}><div className="h-full rounded-full bg-[#5636D9] transition-all" style={{ width: `${Math.min(step + 1, 4) * 25}%` }} /></div>
             </div>
-
+            {step === 0 && <fieldset className="space-y-4" aria-labelledby="onboarding-step-title">
+              <legend id="onboarding-step-title" className="text-lg font-semibold text-[#202536]">Primero, sobre ti</legend>
+              <p className="text-sm text-[#5D6472]">Tu cuenta ya está identificada como {session.firstName} {session.lastName} ({session.email}). El rol ayuda a adaptar el espacio.</p>
+              <label className="block text-xs font-semibold text-[#5D6472]">¿Cuál es tu función en la empresa?<input required maxLength={120} value={contactRole} onChange={event => setContactRole(event.target.value)} placeholder="Ventas, administración, dueño/a…" className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+            </fieldset>}
+            {step === 1 && <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs" aria-labelledby="onboarding-step-title">
+              <legend id="onboarding-step-title" className="sm:col-span-2 text-lg font-semibold text-[#202536]">Identifica tu empresa</legend>
+              <label className="block font-semibold text-[#5D6472]">RUT de empresa<input required maxLength={30} value={rut} onChange={event => setRut(event.target.value)} onBlur={() => setRut(formatCompanyRut(rut))} placeholder="RUT de empresa" autoComplete="off" className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" aria-describedby="rut-note" /></label>
+              <label className="block font-semibold text-[#5D6472]">Razón social<input required maxLength={255} value={razonSocial} onChange={event => setRazonSocial(event.target.value)} autoComplete="organization" className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block font-semibold text-[#5D6472]">Nombre comercial<input required maxLength={255} value={nombreComercial} onChange={event => setNombreComercial(event.target.value)} className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block font-semibold text-[#5D6472]">Rubro principal<input required maxLength={160} value={rubroPrincipal} onChange={event => setRubroPrincipal(event.target.value)} placeholder="Ej. equipamiento gastronómico" className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block font-semibold text-[#5D6472]">Región principal <span className="font-normal">(opcional)</span><select value={region} onChange={event => setRegion(event.target.value)} className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] bg-white text-sm"><option value="">Prefiero no indicar</option>{regions.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+              <p id="rut-note" className="sm:col-span-2 text-xs text-[#687184]">Comprobamos el formato y el dígito verificador. Esta validación matemática no confirma que la empresa exista ni acredita representación ante SII o Mercado Público.</p>
+            </fieldset>}
+            {step === 2 && <fieldset className="space-y-3" aria-labelledby="onboarding-step-title">
+              <legend id="onboarding-step-title" className="text-lg font-semibold text-[#202536]">¿Qué vende o presta tu empresa?</legend>
+              <p className="text-sm text-[#5D6472]">Agrega los productos o servicios que quieras usar para encontrar coincidencias. Puedes editarlo después.</p>
+              <label className="block text-xs font-semibold text-[#5D6472]">Productos o servicios, uno por línea<textarea rows={3} value={productosPrincipales} onChange={event => setProductosPrincipales(event.target.value)} placeholder="Equipamiento de cocina
+Mantención de equipos" className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block text-xs font-semibold text-[#5D6472]">Describe brevemente tus capacidades <span className="font-normal">(opcional)</span><textarea rows={3} maxLength={3000} value={descripcionComercial} onChange={event => setDescripcionComercial(event.target.value)} placeholder="Qué entregas y en qué tipo de proyectos trabajas…" className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block text-xs font-semibold text-[#5D6472]">Sitio web de la empresa <span className="font-normal">(opcional)</span><input type="url" value={sitioWeb} onChange={event => setSitioWeb(event.target.value)} placeholder="https://tuempresa.cl" className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block text-xs font-semibold text-[#5D6472]">Email de contacto<input type="email" required value={emailContacto} onChange={event => setEmailContacto(event.target.value)} className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+            </fieldset>}
+            {step === 3 && <fieldset className="space-y-4" aria-labelledby="onboarding-step-title">
+              <legend id="onboarding-step-title" className="text-lg font-semibold text-[#202536]">¿Qué oportunidades te interesan?</legend>
+              <p className="text-sm text-[#5D6472]">Estas preferencias ayudan a configurar tus coincidencias. Puedes dejarlas vacías y cambiarlas más adelante.</p>
+              <label className="block text-xs font-semibold text-[#5D6472]">Regiones donde operas<textarea rows={2} value={regionesOperacion} onChange={event => setRegionesOperacion(event.target.value)} placeholder="Una por línea o separada por coma" className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block text-xs font-semibold text-[#5D6472]">Organismos o clientes objetivo<textarea rows={2} value={organismosObjetivo} onChange={event => setOrganismosObjetivo(event.target.value)} placeholder="Nombre de organismos, separados por línea" className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <fieldset><legend className="text-xs font-semibold text-[#5D6472]">Modalidades de compra</legend><div className="mt-2 flex flex-wrap gap-2">{[['licitacion','Licitaciones'],['compra_agil','Compra Ágil'],['convenio_marco','Convenio Marco']].map(([id,label]) => <label key={id} className="inline-flex items-center gap-2 rounded-lg border border-[#E1E4EA] px-3 py-2 text-xs"><input type="checkbox" checked={modalidades.includes(id)} onChange={event => setModalidades(current => event.target.checked ? [...current,id] : current.filter(value => value!==id))}/>{label}</label>)}</div></fieldset>
+              <label className="block text-xs font-semibold text-[#5D6472]">Palabras clave iniciales<textarea rows={2} value={palabrasClave} onChange={event => setPalabrasClave(event.target.value)} placeholder="Una por línea" className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="block text-xs font-semibold text-[#5D6472]">Términos que quieres excluir <span className="font-normal">(opcional)</span><textarea rows={2} value={terminosExcluidos} onChange={event => setTerminosExcluidos(event.target.value)} placeholder="Una por línea" className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>
+              <label className="flex items-start gap-2 text-xs text-[#4f596a]"><input type="checkbox" checked={useWebsiteAi} disabled={!sitioWeb.trim()} onChange={event => setUseWebsiteAi(event.target.checked)} className="mt-0.5"/><span>Autorizo a Leasy IA a leer el contenido público de este sitio para proponer palabras clave. Revisaré y confirmaré cualquier propuesta antes de guardarla. La IA puede equivocarse.</span></label>
+            </fieldset>}
+            {step === 4 && pendingSession && <section className="space-y-4" aria-labelledby="onboarding-finish-title">
+              <h2 id="onboarding-finish-title" className="text-lg font-semibold text-[#202536]">Tu espacio quedó creado</h2>
+              <p className="text-sm text-[#5D6472]">Tu empresa comienza con el plan Crece gratuito. No hay una prueba de pago activada; puedes revisar los planes desde la aplicación. Las oportunidades aparecerán según el índice disponible y tus preferencias.</p>
+              {websiteSuggestions.length > 0 && <label className="block text-xs font-semibold text-[#5D6472]">Propuestas de IA, edítalas antes de guardar<textarea rows={6} value={suggestionDraft} onChange={event => setSuggestionDraft(event.target.value)} className="mt-1 w-full p-3 rounded-xl border border-[#E1E4EA] text-sm" /></label>}
+              {suggestionError && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{suggestionError}</p>}
+              {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-800">{error}</p>}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={busy} onClick={() => void finishOnboarding(false)} className="h-11 rounded-xl border border-[#E1E4EA] px-4 text-sm font-semibold">Continuar sin propuestas</button><button type="button" disabled={busy} onClick={() => void finishOnboarding(websiteSuggestions.length>0)} className="h-11 rounded-xl bg-[#5636D9] px-4 text-sm font-semibold text-white">{busy ? 'Guardando…' : websiteSuggestions.length ? 'Confirmar y abrir Leasy' : 'Abrir Leasy'}</button></div>
+            </section>}
+            {step < 4 && <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+              {step > 0 ? <button type="button" onClick={() => setStep(current => current - 1)} className="h-11 rounded-xl border border-[#E1E4EA] px-4 text-sm font-semibold">Volver</button> : <span />}
+              {step < 3 ? <button type="button" onClick={() => moveStep(step + 1)} className="h-11 rounded-xl bg-[#5636D9] px-4 text-sm font-semibold text-white">Continuar</button> : <button type="submit" disabled={busy} className="h-11 rounded-xl bg-[#5636D9] px-4 text-sm font-semibold text-white">{busy ? 'Creando espacio…' : 'Guardar perfil y buscar oportunidades'}</button>}
+            </div>}
             <p className="text-[11px] text-[#8A92A6] bg-[#F8F9FA] p-3 rounded-lg border border-[#E1E4EA]">
               La primera cuenta administrará provisionalmente este espacio. La representación legal
               se acredita en los procesos oficiales de Mercado Público.
             </p>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full h-11 bg-[#5636D9] hover:bg-[#4b2ec7] text-white font-semibold rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
-            >
-              {busy ? <LoaderCircle size={18} className="spin" /> : <Building2 size={18} />}
-              {busy ? 'Registrando…' : 'Registrar Empresa y Continuar'}
-            </button>
           </form>
         ) : (
           <form onSubmit={submitAccess} className="space-y-4">

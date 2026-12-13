@@ -170,3 +170,19 @@
   .analytics-pipeline-values { grid-template-columns: minmax(0,1fr); }
   .analytics-bar-row { grid-template-columns: minmax(85px,1fr) minmax(45px,.8fr) 38px; gap: 7px; }
 }
+
+.analytics-provider-overview{min-width:0;padding:clamp(16px,2.2vw,24px);border:1px solid var(--analytics-border);border-radius:16px;background:linear-gradient(145deg,#fff,#fafaff);box-shadow:0 3px 10px rgb(24 31 50 / 4%)}
+.analytics-provider-overview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+.analytics-provider-overview-heading h2{margin:0;color:#1a1d29;font-size:17px;font-weight:700}
+.analytics-provider-overview-heading p{margin:5px 0 0;color:var(--analytics-muted);font-size:12px;line-height:1.55}
+.analytics-provider-overview-heading>span{flex:none;color:#687184;font-size:11px;font-variant-numeric:tabular-nums}
+.analytics-provider-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.analytics-provider-overview-grid article{display:flex;min-width:0;min-height:128px;flex-direction:column;padding:14px;border:1px solid #e8eaf0;border-radius:12px;background:#fff}
+.analytics-provider-overview-grid article>span{color:#697184;font-size:11px;font-weight:650}
+.analytics-provider-overview-grid article>strong{display:block;margin-top:10px;color:#252b38;font-size:clamp(16px,1.6vw,21px);line-height:1.25;overflow-wrap:anywhere}
+.analytics-provider-overview-grid article>small{margin-top:auto;padding-top:9px;color:#7a8292;font-size:10px;line-height:1.45}
+.analytics-provider-source{margin:13px 0 0;color:#788195;font-size:10px;line-height:1.55}
+.analytics-view-opportunities{display:inline-flex;min-height:38px;align-items:center;justify-content:center;padding:0 13px;border:1px solid #d8d2f5;border-radius:9px;background:#f4f1ff;color:#4f3db4;font-size:12px;font-weight:700;white-space:nowrap}
+.analytics-view-opportunities:hover{background:#ebe6ff}
+@media(max-width:900px){.analytics-provider-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.analytics-provider-overview-heading{flex-direction:column;gap:6px}.analytics-provider-overview-grid{grid-template-columns:minmax(0,1fr)}.analytics-provider-overview-grid article{min-height:104px}.analytics-heading-actions{flex-wrap:wrap}.analytics-heading-actions>*{flex:1 1 auto}.analytics-view-opportunities{min-height:42px}}

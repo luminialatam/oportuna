@@ -5,6 +5,7 @@
   const REGISTER_URL = '/app/login?intent=register';
   const DEMO_URL = 'mailto:contacto@leasy.cl?subject=Solicitud%20de%20demo%20Leasy';
   let PLAN_CATALOG = [];
+  let TRIAL_DAYS = 0;
 
   const ROUTES = [
     ['comparar', '/inteligencia/competencia/comparar/'],
@@ -137,7 +138,7 @@
           <p class="leasy-price">${plan.priceUf === 0 ? 'Gratis' : `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(plan.priceUf)} UF <small>+ IVA / mes</small>`}</p>
           <p>${plan.description}</p>
           <ul>${plan.benefits.map((feature) => `<li>${feature}</li>`).join('')}</ul>
-          <a class="leasy-button ${index === 1 ? '' : 'leasy-button-secondary'}" href="${APP_URL}?plan=${encodeURIComponent(plan.id)}&intent=register">${plan.priceUf === 0 ? 'Comenzar gratis' : 'Probar 30 días gratis'}</a>
+          <a class="leasy-button ${index === 1 ? '' : 'leasy-button-secondary'}" href="${APP_URL}?plan=${encodeURIComponent(plan.id)}&intent=register">${plan.priceUf === 0 ? 'Comenzar gratis' : TRIAL_DAYS > 0 ? `Probar ${TRIAL_DAYS} días` : 'Ver plan en la app'}</a>
         </article>`).join('')}</div>`;
     });
   }
@@ -149,6 +150,7 @@
       const catalog = await response.json();
       if (!Array.isArray(catalog.plans) || catalog.plans.length !== 3) throw new Error('invalid catalog');
       PLAN_CATALOG = catalog.plans;
+      TRIAL_DAYS = Number.isInteger(catalog.trialDays) && catalog.trialDays > 0 ? catalog.trialDays : 0;
     } catch {
       PLAN_CATALOG = [];
     }

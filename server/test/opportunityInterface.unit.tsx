@@ -3,12 +3,18 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OpportunityInbox } from '../../src/OpportunityInbox.js';
+import { CompanyOpportunities } from '../../src/CompanyWorkspace.js';
 import { OPPORTUNITY_FEED_FILTERS, SEARCH_FILTER_OPTIONS, opportunityAmountLabel, opportunityPrimaryFacts } from '../../src/opportunityPresentation.js';
 
 const html = renderToStaticMarkup(React.createElement(OpportunityInbox, { csrfToken: '', onOpen: () => {}, onSave: async () => true }));
 assert.match(html, /aria-label="Cargando oportunidades"/);
 assert.equal((html.match(/class="opportunity-skeleton-row"/g) ?? []).length, 5, 'the default list view renders five Facebook-style loading skeletons');
 assert.match(html, /Filtrar oportunidades/);
+const summaryMarkup = renderToStaticMarkup(React.createElement(CompanyOpportunities, { onConfigure: () => {}, csrfToken: '', summaryCards: true }));
+assert.match(summaryMarkup, /Cargando oportunidades/);
+assert.match(summaryMarkup, /aria-label="Vista de oportunidades recomendadas"/);
+assert.ok(summaryMarkup.indexOf('class="summary-recommended-toolbar"') < summaryMarkup.indexOf('class="match-loading-skeleton'), 'summary view selector row renders before the result loading state');
+assert.match(readFileSync('src/opportunity-list-fix.css', 'utf8'), /grid-template-columns:minmax\(0,1fr\) auto/);
 assert.deepEqual(OPPORTUNITY_FEED_FILTERS.map((filter) => filter.id), ['recommended', 'unread', 'discarded']);
 assert.deepEqual(SEARCH_FILTER_OPTIONS.states.map((option) => option.value), ['', '5', '6', '8', '7']);
 assert.deepEqual(SEARCH_FILTER_OPTIONS.matchLevels.map((option) => option.value), ['', 'high', 'medium', 'exploratory']);

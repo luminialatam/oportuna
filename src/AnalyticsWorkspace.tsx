@@ -21,8 +21,6 @@ type Analytics = {
   methodology: { source: string; period: string; amount: string; categories: string; competitors: string; performance: string };
 };
 type SavedView = { id: number; name: string; filters: Filters; createdAt: string; updatedAt: string };
-type MarketOverview = { ultimaSincronizacion?: any; ultimasLicitaciones?: { codigo_externo: string; nombre: string | null; organismo: string | null }[] };
-type MatchOverview = { items: any[] };
 
 const today = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
 const initialFilters = (): Filters => ({ dateFrom: `${new Date().getFullYear()}-01-01`, dateTo: today(), modality: '', product: '', organism: '', region: '', state: '' });
@@ -81,7 +79,7 @@ function DataPanel({ title, subtitle, icon: Icon, className = '', children }: { 
   return <section className={`analytics-panel ${className}`.trim()}><header><div className="analytics-panel-icon"><Icon size={17} /></div><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></header>{children}</section>;
 }
 
-export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOpportunities }: { request: Request; csrfToken: string; onOpenListing: (code: string) => void; onViewOpportunities: () => void }) {
+export function AnalyticsWorkspace({ request, csrfToken, onViewOpportunities }: { request: Request; csrfToken: string; onViewOpportunities: () => void }) {
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [applied, setApplied] = useState<Filters>(initialFilters);
   const [data, setData] = useState<Analytics | null>(null);
@@ -93,9 +91,6 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [marketOverview, setMarketOverview] = useState<MarketOverview | null>(null);
-  const [matchOverview, setMatchOverview] = useState<MatchOverview | null>(null);
-  const [overviewLoading, setOverviewLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -107,20 +102,6 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
   }, [applied, request]);
 
   useEffect(() => { void request<{ items: SavedView[] }>('/api/analytics/views').then((result) => setViews(result.items)).catch(() => setViews([])); }, [request]);
-
-  useEffect(() => {
-    let active = true;
-    setOverviewLoading(true);
-    Promise.all([
-      request<MarketOverview>('/api/resumen'),
-      request<MatchOverview>('/api/company/matches?view=board'),
-    ]).then(([overview, matches]) => {
-      if (active) { setMarketOverview(overview); setMatchOverview(matches); }
-    }).catch(() => {
-      if (active) { setMarketOverview(null); setMatchOverview({ items: [] }); }
-    }).finally(() => { if (active) setOverviewLoading(false); });
-    return () => { active = false; };
-  }, [request]);
 
   const currentStateRows = useMemo(() => (data?.states ?? []).map((row) => ({ label: row.state == null ? 'Sin estado' : stateNames[row.state] ?? `Estado ${row.state}`, total: row.total })), [data]);
   const modalityOptions = data?.modalities ?? [];
@@ -172,9 +153,20 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
 
   return <main className="analytics-workspace">
     <div className="analytics-heading">
-      <div><div className="analytics-eyebrow"><BarChart3 size={15} /> Inteligencia de mercado</div><h1>Analítica para decidir</h1><p>Entiende quién compra, qué categorías se mueven y cómo avanza tu equipo. Cada cifra indica su cobertura y fuente.</p></div>
-      <div className="analytics-heading-actions"><button className="analytics-refresh" type="button" onClick={() => { setError(''); setApplied((current) => ({ ...current })); }} disabled={loading}><RefreshCw size={15} className={loading ? 'analytics-spin' : ''} />{loading ? 'Actualizando…' : 'Actualizar'}</button><button className="analytics-export" type="button" title="Exporta hasta 20.000 fichas que cumplen los filtros actuales" onClick={() => void exportCsv()} disabled={exporting || loading}><ArrowDownToLine size={16} />{exporting ? 'Preparando CSV…' : 'Exportar CSV'}</button></div>
+      <div><div className="analytics-eyebrow"><BarChart3 size={15} /> Inteligencia de mercado</div><h1>Qué compra el Estado y cómo cambia</h1><p>Explora procesos y antecedentes publicados para entender qué compran los organismos, en qué período y con qué cobertura.</p></div>
+      <div className="analytics-heading-actions"><button className="analytics-view-opportunities" type="button" onClick={onViewOpportunities}>Ver oportunidades</button><button className="analytics-refresh" type="button" onClick={() => { setError(''); setApplied((current) => ({ ...current })); }} disabled={loading}><RefreshCw size={15} className={loading ? 'analytics-spin' : ''} />{loading ? 'Actualizando…' : 'Actualizar'}</button><button className="analytics-export" type="button" title="Exporta hasta 20.000 fichas que cumplen los filtros actuales" onClick={() => void exportCsv()} disabled={exporting || loading}><ArrowDownToLine size={16} />{exporting ? 'Preparando CSV…' : 'Exportar CSV'}</button></div>
     </div>
+
+    <section className="analytics-provider-overview" aria-labelledby="analytics-provider-overview-title">
+      <div className="analytics-provider-overview-heading"><div><h2 id="analytics-provider-overview-title">Resumen para proveedores</h2><p>Una lectura simple de los procesos que aparecen en el índice durante el período seleccionado.</p></div><span>{data ? `${data.filters.dateFrom} a ${data.filters.dateTo}` : `${applied.dateFrom} a ${applied.dateTo}`}</span></div>
+      {loading && !data ? <p className="analytics-empty">Cargando resumen del período…</p> : error && !data ? <p className="analytics-empty">No se pudo cargar el resumen. Revisa los filtros o vuelve a intentarlo.</p> : data ? <div className="analytics-provider-overview-grid">
+        <article><span>Procesos en el índice</span><strong>{fmt(data.summary.total)}</strong><small>Fichas que cumplen los filtros; no representan unidades compradas ni gasto total.</small></article>
+        <article><span>Organismo con más fichas</span><strong>{data.buyers[0]?.label ?? 'Sin dato suficiente'}</strong><small>{data.buyers[0] ? `${fmt(data.buyers[0].total ?? 0)} procesos indexados en el período.` : 'La fuente no permite identificar un organismo para esta selección.'}</small></article>
+        <article><span>Categoría más presente</span><strong>{data.categories[0]?.label ?? 'Sin partidas disponibles'}</strong><small>{data.categories[0] ? `${fmt(data.categories[0].listings ?? 0)} fichas con partidas relacionadas.` : 'Las partidas pueden estar pendientes de carga o no informadas.'}</small></article>
+        <article><span>Variación de fichas</span><strong>{data.trend.length > 1 ? `${data.trend[data.trend.length - 1].listings >= data.trend[data.trend.length - 2].listings ? '+' : ''}${fmt(data.trend[data.trend.length - 1].listings - data.trend[data.trend.length - 2].listings)}` : 'Aún sin comparación'}</strong><small>{data.trend.length > 1 ? 'Diferencia entre los dos últimos meses observados; no es una tendencia de ventas.' : 'Se requieren al menos dos meses con datos para comparar.'}</small></article>
+      </div> : null}
+      <p className="analytics-provider-source">Fuente: {data?.methodology.source ?? 'índice local de Leasy basado en información publicada por Mercado Público'} · Los resultados reflejan la cobertura disponible y no predicen adjudicaciones.</p>
+    </section>
 
     <form className="analytics-filter-card" onSubmit={applyFilters}>
       <div className="analytics-filter-title"><div><h2>Filtrar análisis</h2><p>El período usa la fecha de publicación; si no está disponible, usa la última sincronización local.</p></div><button type="button" className="analytics-reset" onClick={() => { const fresh = initialFilters(); setDraft(fresh); setApplied(fresh); }}>Restablecer</button></div>
@@ -190,25 +182,6 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
         <button className="analytics-apply" type="submit"><Search size={16} /> Aplicar filtros</button>
       </div>
     </form>
-
-    <section className="summary-insight-grid grid grid-cols-1 xl:grid-cols-12 gap-5" aria-label="Actividad del índice y oportunidades por modalidad">
-      <article className="summary-activity-panel xl:col-span-8">
-        <div className="summary-section-heading"><div><h2>Actividad reciente</h2><p>Sincronizaciones y registros recientes del índice local</p></div></div>
-        {marketOverview?.ultimaSincronizacion ? <div className="summary-sync-card"><div className="summary-sync-icon"><Activity size={17} /></div><div className="min-w-0 flex-1"><div className="summary-sync-title-row"><strong>Última sincronización</strong><span className={`summary-run-status ${marketOverview.ultimaSincronizacion.estado === 'completada' ? 'is-complete' : 'is-pending'}`}>{marketOverview.ultimaSincronizacion.estado || 'Sin estado'}</span></div><span>{marketOverview.ultimaSincronizacion.startedAt ? new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(marketOverview.ultimaSincronizacion.startedAt)) : 'Fecha no disponible'}</span><div className="summary-sync-stats"><span><b>{marketOverview.ultimaSincronizacion.totalRecibidos ?? '—'}</b> recibidos</span><span><b>{marketOverview.ultimaSincronizacion.totalInsertados ?? '—'}</b> incorporados</span><span><b>{marketOverview.ultimaSincronizacion.totalActualizados ?? '—'}</b> actualizados</span></div></div></div> : <div className="summary-empty-state">{overviewLoading ? 'Cargando actividad…' : 'Aún no hay sincronizaciones registradas.'}</div>}
-        <div className="summary-recent-list">{(marketOverview?.ultimasLicitaciones ?? []).slice(0, 3).map((item) => <button key={item.codigo_externo} onClick={() => onOpenListing(item.codigo_externo)} className="summary-recent-item"><span className="summary-recent-marker"><Activity size={15} /></span><span className="summary-recent-copy"><b>{item.nombre || 'Nombre no disponible'}</b><small>{item.codigo_externo} · {item.organismo || 'Organismo no informado'}</small></span><span className="summary-recent-arrow">→</span></button>)}</div>
-        <button type="button" onClick={onViewOpportunities} className="summary-text-link">Ver licitaciones <span aria-hidden="true">→</span></button>
-      </article>
-      <article className="summary-evolution-panel xl:col-span-4">
-        <div className="summary-section-heading"><div><h2>Panorama por modalidad de compra</h2><p>Coincidencias del perfil en el índice local</p></div><button onClick={onViewOpportunities} className="summary-text-link">Ver todas <span aria-hidden="true">→</span></button></div>
-        {(() => {
-          const buckets = new Map<string, { total: number; score: number }>([['Licitación Pública', { total: 0, score: 0 }], ['Compra Ágil', { total: 0, score: 0 }], ['Convenio Marco', { total: 0, score: 0 }], ['Otras modalidades', { total: 0, score: 0 }]]);
-          for (const item of matchOverview?.items ?? []) { const code = String(item.codigo_externo ?? '').toUpperCase(); const modality = /(?:^|-)COT\d*$/.test(code) ? 'Compra Ágil' : /(?:^|-)CM\d*$/.test(code) ? 'Convenio Marco' : /(?:^|-)L(?:1|E|P|Q|R|S)\d*$/.test(code) ? 'Licitación Pública' : 'Otras modalidades'; const bucket = buckets.get(modality)!; bucket.total += 1; bucket.score += Number(item.score || 0); }
-          const rows = [...buckets.entries()]; const max = Math.max(1, ...rows.map(([, value]) => value.total));
-          return matchOverview ? <div className="summary-modality-chart">{rows.map(([label, value]) => <div className="summary-modality-row" key={label}><div className="summary-modality-caption"><span>{label}</span><b>{fmt(value.total)} {value.total === 1 ? 'oportunidad' : 'oportunidades'}{value.total > 0 && <small> · Match prom. {Math.round(value.score / value.total)} pts</small>}</b></div><div className="summary-modality-track"><span style={{ width: `${value.total ? Math.max(4, value.total / max * 100) : 0}%` }} /></div></div>)}</div> : <div className="summary-empty-state">{overviewLoading ? 'Cargando coincidencias…' : 'No se pudieron cargar coincidencias.'}</div>;
-        })()}
-        <p className="summary-chart-note">Conteo de coincidencias evaluadas para la empresa. El puntaje indica evidencia textual, no probabilidad de adjudicación.</p>
-      </article>
-    </section>
 
     <div className="analytics-tabs" role="tablist" aria-label="Vistas de analítica">{tabs.map(({ id,label,icon: Icon }) => <button type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} key={id} onClick={() => setTab(id)}><Icon size={16} />{label}</button>)}</div>
 
@@ -228,7 +201,6 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
         <div className="analytics-coverage-grid"><CoverageMeter label="Comprador identificado" value={data.coverage.withBuyer} total={data.coverage.total} /><CoverageMeter label="Región identificable" value={data.coverage.withRegion} total={data.coverage.total} /><CoverageMeter label="Monto en CLP" value={data.coverage.amountClpRecords} total={data.coverage.total} /><CoverageMeter label="Con partidas indexadas" value={data.coverage.listingsWithItems} total={data.coverage.total} /></div>
         {(data.coverage.withBuyer === 0 || data.coverage.withRegion === 0 || data.coverage.listingsWithItems === 0) && <p className="analytics-coverage-note">Algunos campos no vienen informados en las fichas indexadas. Los paneles que dependen de ellos pueden aparecer vacíos; el total no significa que no existan compradores o actividad en el mercado.</p>}
       </section>
-      <div className="analytics-source-line"><span><DatabaseIcon /> Datos indexados por Leasy · {applied.dateFrom} a {applied.dateTo}</span><span>Actualizado {new Intl.DateTimeFormat('es-CL',{dateStyle:'short',timeStyle:'short'}).format(new Date(data.generatedAt))}</span></div>
 
       {tab === 'market' && <div className="analytics-dashboard-grid analytics-market-grid">
         <DataPanel className="analytics-market-trend" title="Actividad del mercado" subtitle={`Fichas observadas por mes · ${monthCoverageText}`} icon={CalendarDays}><TrendChart rows={data.trend} />{data.trend.length < 2 ? <div className="analytics-trend-insight"><b>{data.trend.length ? data.trend[0].month : 'Sin actividad registrada'}</b><span>{data.trend.length ? `${fmt(data.trend[0].listings)} fichas en el único mes con datos. Aún no hay meses suficientes para comparar una tendencia.` : 'Prueba ampliar el período o quitar filtros para ver actividad.'}</span></div> : <p className="analytics-caption">Comparación mensual de fichas por fecha de publicación; si no está disponible, se usa la última sincronización local. No es una serie de ventas.</p>}</DataPanel>
@@ -284,5 +256,4 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
   </main>;
 }
 
-function DatabaseIcon() { return <span className="analytics-source-dot" aria-hidden="true" />; }
 function InfoIcon() { return <CircleHelp size={17} aria-hidden="true" />; }

@@ -32,6 +32,9 @@ type Profile = {
   razonSocial: string;
   rut: string;
   emailContacto: string;
+  contactRole: string;
+  organismosObjetivo: string[];
+  modalidades: string[];
   telefono: string;
   direccion: string;
   comuna: string;
@@ -90,6 +93,9 @@ const blankProfile: Profile = {
   razonSocial: '',
   rut: '',
   emailContacto: '',
+  contactRole: '',
+  organismosObjetivo: [],
+  modalidades: [],
   telefono: '',
   direccion: '',
   comuna: '',
@@ -202,6 +208,7 @@ export function CompanyWorkspace({
     regiones: '',
     palabrasClave: '',
     terminosExcluidos: '',
+    organismosObjetivo: '',
   });
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -264,6 +271,7 @@ export function CompanyWorkspace({
         regiones: profileListText(loadedProfile.regiones),
         palabrasClave: profileListText(loadedProfile.palabrasClave),
         terminosExcluidos: profileListText(loadedProfile.terminosExcluidos),
+        organismosObjetivo: profileListText(loadedProfile.organismosObjetivo),
       });
       setProducts(catalog.items);
     } catch (e) {
@@ -308,6 +316,7 @@ export function CompanyWorkspace({
             regiones: profileListValue(profileListDraft.regiones),
             palabrasClave: profileListValue(profileListDraft.palabrasClave),
             terminosExcluidos: profileListValue(profileListDraft.terminosExcluidos),
+            organismosObjetivo: profileListValue(profileListDraft.organismosObjetivo),
           }),
         },
         csrfToken
@@ -319,6 +328,7 @@ export function CompanyWorkspace({
         regiones: profileListText(savedProfile.regiones),
         palabrasClave: profileListText(savedProfile.palabrasClave),
         terminosExcluidos: profileListText(savedProfile.terminosExcluidos),
+        organismosObjetivo: profileListText(savedProfile.organismosObjetivo),
       });
       setNotice('Perfil de empresa actualizado con éxito.');
       onSaved();
@@ -343,7 +353,7 @@ export function CompanyWorkspace({
     setNotice('');
     setFieldErrors({});
     try {
-      const result = await request<{ regiones: string[]; terminosExcluidos: string[] }>(
+      const result = await request<{ regiones: string[]; terminosExcluidos: string[]; organismosObjetivo: string[]; modalidades: string[] }>(
         '/api/company/coverage',
         {
           method: 'PUT',
@@ -351,12 +361,14 @@ export function CompanyWorkspace({
           body: JSON.stringify({
             regiones: profileListValue(profileListDraft.regiones),
             terminosExcluidos: profileListValue(profileListDraft.terminosExcluidos),
+            organismosObjetivo: profileListValue(profileListDraft.organismosObjetivo),
+            modalidades: profile.modalidades,
           }),
         },
         csrfToken
       );
-      setProfile((current) => ({ ...current, regiones: result.regiones, terminosExcluidos: result.terminosExcluidos }));
-      setProfileListDraft((current) => ({ ...current, regiones: profileListText(result.regiones), terminosExcluidos: profileListText(result.terminosExcluidos) }));
+      setProfile((current) => ({ ...current, regiones: result.regiones, terminosExcluidos: result.terminosExcluidos, organismosObjetivo: result.organismosObjetivo, modalidades: result.modalidades }));
+      setProfileListDraft((current) => ({ ...current, regiones: profileListText(result.regiones), terminosExcluidos: profileListText(result.terminosExcluidos), organismosObjetivo: profileListText(result.organismosObjetivo) }));
       setNotice('Cobertura y exclusiones guardadas.');
       onSaved();
     } catch (e) {
@@ -1191,6 +1203,10 @@ export function CompanyWorkspace({
           <div className="company-field"><label htmlFor="company-regions">Regiones donde opera <span>Una por línea</span></label><textarea id="company-regions" name="regiones" rows={6} value={profileListDraft.regiones} disabled={!canEditCoverage || loading || coverageBusy || busy} onChange={(e) => updateProfileListDraft('regiones', e.target.value)} aria-describedby={fieldErrors.regiones ? 'regiones-error' : undefined} />{fieldError('regiones')}</div>
           <div className="company-field"><label htmlFor="company-excluded-terms">Términos excluidos <span>Una por línea</span></label><textarea id="company-excluded-terms" name="terminosExcluidos" rows={6} value={profileListDraft.terminosExcluidos} disabled={!canEditCoverage || loading || coverageBusy || busy} onChange={(e) => updateProfileListDraft('terminosExcluidos', e.target.value)} aria-describedby={fieldErrors.terminosExcluidos ? 'terminosExcluidos-error' : undefined} /><p className="company-field-hint">Las oportunidades que contengan estos términos podrán excluirse del match.</p>{fieldError('terminosExcluidos')}</div>
         </div>
+        <div className="company-field-grid">
+          <div className="company-field"><label htmlFor="company-target-organisms">Organismos objetivo <span>Una por línea</span></label><textarea id="company-target-organisms" rows={4} value={profileListDraft.organismosObjetivo} disabled={!canEditCoverage || loading || coverageBusy || busy} onChange={(event) => updateProfileListDraft('organismosObjetivo', event.target.value)} /><p className="company-field-hint">Ayuda a ordenar coincidencias por comprador; no modifica el puntaje de evidencia.</p></div>
+          <fieldset className="company-field"><legend>Modalidades de compra</legend><div className="flex flex-wrap gap-2">{[['licitacion','Licitaciones'],['compra_agil','Compra Ágil'],['convenio_marco','Convenio Marco']].map(([id,label]) => <label key={id} className="inline-flex items-center gap-2 rounded-lg border border-[#E1E4EA] px-3 py-2 text-xs"><input type="checkbox" checked={profile.modalidades.includes(id)} disabled={!canEditCoverage || loading || coverageBusy || busy} onChange={(event) => updateProfile('modalidades', event.target.checked ? [...profile.modalidades,id] : profile.modalidades.filter(value => value!==id))} />{label}</label>)}</div><p className="company-field-hint">Las recomendaciones filtrarán por las modalidades que selecciones.</p></fieldset>
+        </div>
         {canEditCoverage && <div className="company-form-footer"><span>La cobertura y las exclusiones afectan las recomendaciones de oportunidades.</span><button type="submit" className="company-primary-button" disabled={busy || coverageBusy || loading}>{busy || coverageBusy ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} {busy || coverageBusy ? 'Guardando…' : 'Guardar cobertura'}</button></div>}
       </form>}
       </main>
@@ -1414,6 +1430,13 @@ export function CompanyOpportunities({
       </div>
 
       {actionNotice && <p role={actionNoticeIsError ? 'alert' : 'status'} aria-live="polite" className={`match-action-notice${actionNoticeIsError ? ' is-error' : ''}`}>{actionNotice}</p>}
+      {summaryCards && <div className="summary-recommended-toolbar" aria-live="polite">
+        <span>{loading ? 'Cargando oportunidades…' : error ? 'No se pudo actualizar el contador' : data?.items?.length ? `Mostrando ${Math.min(visibleCount, data.items.length)} de ${data.total} oportunidades` : 'Sin oportunidades para mostrar'}</span>
+        <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades recomendadas">
+          <button type="button" aria-pressed={summaryView === 'board'} onClick={() => setSummaryView('board')}><LayoutDashboard size={16}/>Tablero</button>
+          <button type="button" aria-pressed={summaryView === 'list'} onClick={() => setSummaryView('list')}><List size={16}/>Lista</button>
+        </div>
+      </div>}
       {loading ? (
         <MatchLoadingSkeleton />
       ) : error ? (
@@ -1461,13 +1484,6 @@ export function CompanyOpportunities({
           </div>
 
           </div>
-          {summaryCards && data.items?.length > 0 && <div className="summary-recommended-toolbar">
-            <span>Mostrando {Math.min(visibleCount, data.items.length)} de {data.total} oportunidades</span>
-            <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades recomendadas">
-              <button type="button" aria-pressed={summaryView === 'board'} onClick={() => setSummaryView('board')}><LayoutDashboard size={16}/>Tablero</button>
-              <button type="button" aria-pressed={summaryView === 'list'} onClick={() => setSummaryView('list')}><List size={16}/>Lista</button>
-            </div>
-          </div>}
           {data.items?.length ? (
             <>
             {summaryCards && summaryView === 'board' ? <div className="summary-recommended-cards">

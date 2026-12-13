@@ -31,7 +31,7 @@
   let typing = false;
 
   const quickAnswers = {
-    'Ver planes': 'Planes informados en el sitio:\n• Crece: gratis.\n• Escala: 1,2 UF + IVA al mes.\n• Pro: 1,9 UF + IVA al mes.\nEscala y Pro ofrecen 30 días de prueba sin tarjeta. Puedes revisar el detalle en la sección Planes y Precios.',
+    'Ver planes': 'Crece es gratis. Escala y Pro son planes de pago cuyos valores y condiciones vigentes puedes revisar en la aplicación. No hay una prueba gratuita habilitada por ahora.',
     'Cómo funciona': 'Leasy acompaña un flujo sencillo: describes lo que ofrece tu empresa, exploras oportunidades disponibles y revisas la evidencia de afinidad. Después puedes organizar el seguimiento y preparar ofertas dentro de la aplicación.',
     'Quiero una demo': 'Si quieres conocer Leasy, puedes solicitar una demo escribiendo a contacto@leasy.cl. Es completamente opcional. Este prototipo no envía correos ni registra solicitudes, y no necesitas compartir datos aquí.'
   };

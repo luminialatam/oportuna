@@ -21,6 +21,7 @@ import {
   MailPlus,
   Menu,
   Puzzle,
+  RefreshCw,
   Search,
   Settings,
   Sparkles,
@@ -36,7 +37,6 @@ import { TrackingWorkspace } from './TrackingWorkspace';
 import { AlertNotificationPanel, AlertsPage, type AlertItem, type AlertOverview } from './AlertCenter';
 import { AuthGate, EmailVerificationGate, LegacyClaim, type AuthResult } from './AuthGate';
 import { CompanyTeamManagement, NoCompanyOnboarding } from './Onboarding';
-import { MarketAnalytics } from './MarketAnalytics';
 import { SandboxCenter } from './SandboxCenter';
 import { EnrichmentAdmin } from './EnrichmentAdmin';
 import { ProfilePage, SecurityPage } from './AccountSettings';
@@ -47,6 +47,7 @@ import { MarketPublicoBridge } from './MarketPublicoBridge';
 import { OfferPreparationPanel } from './OfferPreparationPanel';
 import { PriceBookWorkspace } from './PriceBookWorkspace';
 import { AnalyticsWorkspace } from './AnalyticsWorkspace';
+import { OpportunityUpdateStatus } from './OpportunityUpdateStatus';
 import { RevenueDesk } from './RevenueDesk';
 import { AIAgentsWorkspace } from './AIAgentsWorkspace';
 import { BrandLogo } from './BrandLogo';
@@ -102,7 +103,6 @@ const SECTION_PATHS: Record<string, string> = {
   'Mercado Público': '/mercado-publico',
   'Agentes IA': '/agentes',
   'Inteligencia de mercado': '/inteligencia-mercado',
-  'Analítica': '/inteligencia-mercado/analitica',
   Seguimiento: '/seguimiento',
   Calendario: '/calendario',
   Alertas: '/alertas',
@@ -115,10 +115,12 @@ const SECTION_PATHS: Record<string, string> = {
   Seguridad: '/seguridad',
   'Centro de Pruebas': '/centro-de-pruebas',
   'Enriquecimiento de búsqueda': '/herramientas/enriquecimiento',
+  'Administración de sincronización': '/admin/sincronizacion',
 };
 const PATH_SECTIONS = Object.fromEntries(
   Object.entries(SECTION_PATHS).map(([name, path]) => [path, name])
 ) as Record<string, string>;
+PATH_SECTIONS['/inteligencia-mercado/analitica'] = 'Inteligencia de mercado';
 let csrfToken = '';
 
 function hasStoredSessionMarker() {
@@ -795,7 +797,6 @@ function App() {
   const [companyPlan, setCompanyPlan] = useState<any>(null);
   const [companyPlanCompanyId, setCompanyPlanCompanyId] = useState<number | null>(null);
   const [config, setConfig] = useState<any>(null);
-  const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
   // Search State
@@ -878,7 +879,7 @@ function App() {
     }
     if (detailRouteCode) return;
     const routeSection = PATH_SECTIONS[location.pathname];
-    if (!routeSection || ((routeSection === 'Equipo y accesos' || routeSection === 'Configuración') && !isAdmin) || ((routeSection === 'Cuentas de usuario' || routeSection === 'Centro de Pruebas' || routeSection === 'Enriquecimiento de búsqueda') && !isPlatformAdmin)) {
+    if (!routeSection || ((routeSection === 'Equipo y accesos' && !isAdmin) || (routeSection === 'Configuración' && !auth?.activeCompanyId)) || ((routeSection === 'Cuentas de usuario' || routeSection === 'Centro de Pruebas' || routeSection === 'Enriquecimiento de búsqueda' || routeSection === 'Administración de sincronización') && !isPlatformAdmin)) {
       navigate('/', { replace: true });
       return;
     }
@@ -986,7 +987,6 @@ function App() {
     setStoredSessionMarker(true);
     setAuth(session);
     setAuthState('authenticated');
-    setError('');
     setSessionNotice('');
   };
 
@@ -1041,14 +1041,13 @@ function App() {
       const [h, s] = await Promise.all([api<Health>('/api/health'), api<Summary>('/api/resumen')]);
       setHealth(h);
       setSummary(s);
-      if (section === 'Configuración' && auth?.activeCompanyId && isAdmin) {
+      if (section === 'Administración de sincronización' && isPlatformAdmin) {
         setConfig(await api<any>('/api/configuracion'));
       }
-      setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo conectar con el servidor.');
+      setToast(e instanceof Error ? e.message : 'No se pudo conectar con el servidor.');
     }
-  }, [authState, auth?.activeCompanyId, isAdmin, section]);
+  }, [authState, auth?.activeCompanyId, isPlatformAdmin, section]);
 
   useEffect(() => {
     if (authState === 'authenticated') void refresh();
@@ -1353,8 +1352,7 @@ function App() {
         { name: 'Buscar oportunidades', label: 'Licitaciones', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
         { name: 'Agentes IA', icon: FileSearch },
-        { name: 'Inteligencia de mercado', label: 'Analítica de Mercado', icon: BarChart3 },
-        { name: 'Analítica', label: 'Panel analítico', icon: BarChart3, subItem: true },
+        { name: 'Inteligencia de mercado', label: 'Inteligencia de mercado', icon: BarChart3 },
       ],
     },
     {
@@ -1370,10 +1368,11 @@ function App() {
       items: [
         { name: 'Mi empresa', label: 'Mi Empresa', icon: Building2 },
         { name: 'Precios base', label: 'Catálogo de Productos', icon: Calculator },
+        { name: 'Configuración', label: 'Actualización de oportunidades', icon: RefreshCw },
         ...(isPlatformAdmin ? [{ name: 'Cuentas de usuario', icon: Users }] : []),
       ],
     },
-    ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }, { name: 'Enriquecimiento de búsqueda', icon: Database }] }] : []),
+    ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Administración de sincronización', icon: Settings }, { name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }, { name: 'Enriquecimiento de búsqueda', icon: Database }] }] : []),
   ];
   const activeNavItem = navGroups.flatMap((group) => group.items).find((item) => item.name === section);
   const activeSectionLabel = activeNavItem && 'label' in activeNavItem && activeNavItem.label ? activeNavItem.label : section;
@@ -1679,14 +1678,6 @@ function App() {
                       >
                         <Users size={15} /> Equipo y accesos
                       </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => { setUserMenuOpen(false); goToSection('Configuración'); }}
-                        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-[#5D6472] hover:bg-[#F8F9FA]"
-                      >
-                        <Settings size={15} /> Configuración
-                      </button>
                     </>
                   )}
                   <button
@@ -1737,12 +1728,12 @@ function App() {
                     Aquí tienes el estado de las licitaciones indexadas y las coincidencias para tu empresa.
                   </p>
                 </div>
-                {isAdmin && (
+                {isPlatformAdmin && (
                   <button
-                    onClick={() => goToSection('Configuración')}
+                    onClick={() => goToSection('Administración de sincronización')}
                     className="summary-config-link shrink-0"
                   >
-                    <Settings size={15} /> Gestionar integraciones
+                    <Settings size={15} /> Administración de datos
                   </button>
                 )}
               </section>
@@ -2208,25 +2199,12 @@ function App() {
             />
           )}
 
-          {/* SECTION: INTELIGENCIA DE MERCADO (Stitch 4) */}
+          {/* Una sola vista combina el resumen de mercado y los análisis detallados. */}
           {section === 'Inteligencia de mercado' && (
-            <MarketAnalytics
-              summary={summary}
-              health={health}
-              error={error}
-              onOpenListing={(code) => void openDetail(code)}
-              onViewListings={() => goToSection('Buscar oportunidades')}
-              onOpenAnalytics={() => goToSection('Analítica')}
-              onRetry={() => void refresh()}
-            />
-          )}
-
-          {section === 'Analítica' && (
-              <AnalyticsWorkspace
+            <AnalyticsWorkspace
               key={auth.activeCompanyId}
               request={api}
               csrfToken={auth.csrfToken}
-              onOpenListing={(code) => void openDetail(code)}
               onViewOpportunities={() => goToSection('Oportunidades')}
             />
           )}
@@ -2314,7 +2292,11 @@ function App() {
           )}
 
           {/* SECTION: CONFIGURACION GENERAL */}
-          {section === 'Configuración' && (
+          {section === 'Configuración' && auth.activeCompanyId && (
+            <OpportunityUpdateStatus request={api} />
+          )}
+
+          {section === 'Administración de sincronización' && isPlatformAdmin && (
             <div className="space-y-6">
               <div className="border-b border-[#E1E4EA] pb-3">
                 <div className="text-[11px] font-bold text-[#5636D9] uppercase tracking-wider mb-1">
@@ -2322,7 +2304,7 @@ function App() {
                 </div>
                 <h1 className="text-2xl font-bold text-[#171A24]">Configuración de Sincronización</h1>
                 <p className="text-xs text-[#5D6472] mt-0.5">
-                  Gestión del recolector diario y conexión oficial a ChileCompra.
+                  Vista interna restringida para la administración de la plataforma.
                 </p>
               </div>
 
@@ -2353,16 +2335,16 @@ function App() {
                     <Database size={17} className="text-[#5636D9]" /> Base de Datos y API
                   </h3>
                   <div className="space-y-2 text-xs text-[#5D6472]">
-                    <p>Las credenciales del ticket API de Mercado Público residen en el archivo .env del servidor.</p>
+                    <p>Las credenciales y secretos se administran fuera de la aplicación y nunca se muestran aquí.</p>
                     <div className="p-3 rounded-lg bg-[#F8F9FA] border border-[#E1E4EA] space-y-1">
                       <div className="flex justify-between">
-                        <span>Conexión MySQL:</span>
+                        <span>Servicio de datos:</span>
                         <b className="text-[#5636D9]">Conectada</b>
                       </div>
                       <div className="flex justify-between">
-                        <span>Ticket API Mercado Público:</span>
+                        <span>Fuente de Mercado Público:</span>
                         <b className={health?.apiConfigured ? 'text-[#5636D9]' : 'text-amber-700'}>
-                          {health?.apiConfigured ? 'Válido' : 'Requiere ticket en .env'}
+                          {health?.apiConfigured ? 'Configurada' : 'No configurada'}
                         </b>
                       </div>
                     </div>

@@ -4,9 +4,9 @@ import { formatChileanRut, normalizeChileanRut } from './chileanRut.js';
 import { assertCanActivateMember } from './subscriptionService.js';
 
 export type CompanyOnboardingInput = {
-  rut: string; razonSocial: string; nombreComercial: string; rubroPrincipal: string; region: string; emailContacto: string;
+  rut: string; razonSocial: string; nombreComercial: string; rubroPrincipal: string; region: string; emailContacto: string; contactRole?: string|null;
   telefono?: string|null; sitioWeb?: string|null; direccion?: string|null; comuna?: string|null; descripcionComercial?: string|null;
-  regionesOperacion?: string[]; productosPrincipales?: string[];
+  regionesOperacion?: string[]; productosPrincipales?: string[]; organismosObjetivo?: string[]; modalidades?: string[]; palabrasClave?: string[]; terminosExcluidos?: string[];
 };
 
 export async function registerCompanyForCurrentUser(input: CompanyOnboardingInput) {
@@ -22,11 +22,11 @@ export async function registerCompanyForCurrentUser(input: CompanyOnboardingInpu
     const companyId=Number(companies.insertId);
     await connection.execute("INSERT INTO company_subscriptions (company_id,plan) VALUES (?,'crece')",[companyId]);
     const regions=[...new Set([input.region.trim(),...(input.regionesOperacion??[]).map(value=>value.trim())].filter(Boolean))].slice(0,16);
-    await connection.execute(`INSERT INTO commercial_profiles (company_id,razon_social,rut,email_contact,phone,address,commune,primary_region,business_description,actividad,rubros,regiones,sitio_web,palabras_clave,terminos_excluidos)
-      VALUES (?,?,?,?,?,?,?,?,?,?,JSON_ARRAY(?),?,?,?,?)`,[
-      companyId,input.razonSocial.trim(),formatChileanRut(rut),input.emailContacto.trim().toLowerCase(),input.telefono?.trim()||null,input.direccion?.trim()||null,input.comuna?.trim()||null,input.region.trim(),input.descripcionComercial?.trim()||null,input.rubroPrincipal.trim(),input.rubroPrincipal.trim(),JSON.stringify(regions),input.sitioWeb?.trim()||null,JSON.stringify([]),JSON.stringify([]),
+    await connection.execute(`INSERT INTO commercial_profiles (company_id,razon_social,rut,email_contact,contact_role,phone,address,commune,primary_region,business_description,actividad,rubros,regiones,sitio_web,palabras_clave,terminos_excluidos,target_organisms)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,JSON_ARRAY(?),?,?,?,?,?)`,[
+      companyId,input.razonSocial.trim(),formatChileanRut(rut),input.emailContacto.trim().toLowerCase(),input.contactRole?.trim()||null,input.telefono?.trim()||null,input.direccion?.trim()||null,input.comuna?.trim()||null,input.region.trim()||null,input.descripcionComercial?.trim()||null,input.rubroPrincipal.trim(),input.rubroPrincipal.trim(),JSON.stringify(regions),input.sitioWeb?.trim()||null,JSON.stringify(input.palabrasClave??[]),JSON.stringify(input.terminosExcluidos??[]),JSON.stringify(input.organismosObjetivo??[]),
     ]);
-    await connection.execute('INSERT INTO company_search_preferences (company_id,estados,regiones) VALUES (?,JSON_ARRAY(5),?)',[companyId,JSON.stringify(regions)]);
+    await connection.execute('INSERT INTO company_search_preferences (company_id,estados,regiones,modalidades) VALUES (?,JSON_ARRAY(5),?,?)',[companyId,JSON.stringify(regions),JSON.stringify(input.modalidades??[])]);
     await connection.execute("INSERT INTO company_memberships (user_id,company_id,role,status) VALUES (?,?,'admin','active')",[context.userId,companyId]);
     for(const product of [...new Set((input.productosPrincipales??[]).map(value=>value.trim()).filter(Boolean))].slice(0,20)){
       await connection.execute(`INSERT INTO company_products (company_id,nombre,categoria,descripcion,palabras_clave,sinonimos,terminos_relacionados,aplicaciones,exclusiones,activo)

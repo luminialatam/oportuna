@@ -17,11 +17,15 @@ assert.equal(publicCatalog.currency, catalog.currency);
 assert.equal(publicCatalog.billingPeriod, catalog.billingPeriod);
 assert.equal(publicCatalog.vatRate, catalog.vatRate);
 assert.equal(publicCatalog.trialDays, catalog.trialDays);
+assert.equal(catalog.trialDays, 0, 'a trial is not advertised until the backend supports a bounded, non-repeatable entitlement');
 assert.equal('legacyMapping' in publicCatalog, false);
 assert.match(publicPage, /data-leasy-plan-catalog/);
 assert.match(publicPage, /Valores mensuales en UF más IVA/);
+assert.doesNotMatch(publicPage, /Escala y Pro incluyen 30 días de prueba/i);
+assert.match(publicPage, /Por ahora no hay una prueba gratis habilitada/);
 assert.ok(globalScript.includes("fetch('/plan-catalog.json'"));
 assert.ok(globalScript.includes('?plan=${encodeURIComponent(plan.id)}&intent=register'));
+assert.match(globalScript, /TRIAL_DAYS > 0/);
 for (const plan of catalog.plans) {
   for (const benefit of plan.benefits) assert.ok(JSON.stringify(publicCatalog).includes(benefit), 'public catalog omits ' + benefit);
 }
