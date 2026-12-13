@@ -1439,7 +1439,6 @@ export function CompanyOpportunities({
       ) : (
         <>
           <div className={summaryCards ? 'recommendation-content-frame' : undefined}>
-          <div className={summaryCards ? 'recommendation-content-frame' : undefined}>
           <p className={`text-xs text-[#5D6472]${summaryCards ? ' recommendation-scope' : ''}`}>
             {data.matchingBasis === 'profile_keywords'
               ? `Coincidencia automática usando ${Number(data.profileKeywordCount || 0)} palabras clave guardadas en Mi empresa. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`
