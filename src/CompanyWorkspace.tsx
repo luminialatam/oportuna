@@ -1413,7 +1413,6 @@ export function CompanyOpportunities({
         </div>
       </div>
 
-      <div className={summaryCards ? 'recommendation-content-frame' : undefined}>
       {actionNotice && <p role={actionNoticeIsError ? 'alert' : 'status'} aria-live="polite" className={`match-action-notice${actionNoticeIsError ? ' is-error' : ''}`}>{actionNotice}</p>}
       {loading ? (
         <MatchLoadingSkeleton />
@@ -1439,6 +1438,7 @@ export function CompanyOpportunities({
         </div>
       ) : (
         <>
+          <div className={summaryCards ? 'recommendation-content-frame' : undefined}>
           <p className={`text-xs text-[#5D6472]${summaryCards ? ' recommendation-scope' : ''}`}>
             {data.matchingBasis === 'profile_keywords'
               ? `Coincidencia automática usando ${Number(data.profileKeywordCount || 0)} palabras clave guardadas en Mi empresa. Se evaluaron ${Number(data.candidatesEvaluated || 0).toLocaleString('es-CL')} licitaciones vigentes del índice local.`
@@ -1468,6 +1468,7 @@ export function CompanyOpportunities({
                 <button type="button" aria-pressed={summaryView === 'list'} onClick={() => setSummaryView('list')}><List size={16}/>Lista</button>
               </div>
             </div>}
+            </div>
             {summaryCards && summaryView === 'board' ? <div className="summary-recommended-cards">
               {visibleMatches.map((item: any) => {
                 const code = String(item.codigo_externo ?? '').toUpperCase();
@@ -1517,7 +1518,8 @@ export function CompanyOpportunities({
                     const publishedLabel = publishedAt && Number.isFinite(publishedAt.getTime())
                       ? new Intl.DateTimeFormat('es-CL', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'America/Santiago' }).format(publishedAt)
                       : 'Fecha no disponible';
-                    const regionLabel = String(item.region || '').trim() || 'Región no indicada';
+                    const rawRegion = String(item.region || '').trim();
+                    const regionLabel = /^(?:regi[oó]n\s+)?metropolitana(?:\s+de)?\s+santiago$/i.test(rawRegion) ? 'RM Santiago' : rawRegion || 'Región no indicada';
                     const score = Number(item.score || 0);
                     return <article className="summary-recommended-list-card" key={item.codigo_externo}>
                       <div className="summary-recommended-list-card-top">
@@ -1620,7 +1622,6 @@ export function CompanyOpportunities({
           {data.disclaimer && <p className="summary-match-disclaimer">{data.disclaimer}</p>}
         </>
       )}
-      </div>
     </section>
   );
 }
