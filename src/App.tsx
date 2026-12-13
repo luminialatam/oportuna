@@ -182,7 +182,8 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 function StatusBadge({ state, availabilityLabel, availabilityStatus }: { state: number | null; availabilityLabel?: string | null; availabilityStatus?: string | null }) {
-  const name = availabilityLabel || (state == null ? 'Sin estado' : statusNames[state] ?? `Estado ${state}`);
+  const fullName = availabilityLabel || (state == null ? 'Sin estado' : statusNames[state] ?? `Estado ${state}`);
+  const name = availabilityStatus === 'open' ? 'Publicada · En plazo' : fullName;
   const style =
     availabilityStatus === 'expired'
       ? 'bg-[#FFEBEE] text-[#B42332]'
@@ -197,7 +198,11 @@ function StatusBadge({ state, availabilityLabel, availabilityStatus }: { state: 
       : 'bg-gray-100 text-[#5D6472]';
 
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${style}`}>
+    <span
+      className={`opportunity-state-chip inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${style}`}
+      title={fullName}
+      aria-label={fullName}
+    >
       <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
       {name}
     </span>
