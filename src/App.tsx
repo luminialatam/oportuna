@@ -1426,31 +1426,6 @@ function App() {
             </button>
           </div>
 
-          {/* Active Company Selector Pill */}
-          <div className={`rounded-xl bg-[#F8F9FA] border border-[#E1E4EA] flex flex-col items-stretch ${sidebarCollapsed ? 'p-2 lg:items-center lg:p-2' : 'p-2.5'}`} title={sidebarCollapsed ? (auth.memberships.find((m) => m.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa') : undefined}>
-            <div className={`flex min-w-0 ${sidebarCollapsed ? 'items-center justify-center' : 'items-center gap-2'}`}>
-              <Building2 size={16} className="text-[#5636D9] shrink-0" />
-              <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-                <span className="text-[10px] uppercase font-bold text-[#8A92A6] block">Empresa activa</span>
-                <span className="font-semibold text-xs text-[#171A24] truncate block">
-                  {auth.memberships.find((m) => m.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa'}
-                </span>
-              </div>
-            </div>
-            {auth.memberships.length > 1 && (
-              <DropdownSelect
-                aria-label="Empresa activa"
-                value={auth.activeCompanyId ?? ''}
-                onChange={(e) => void changeCompany(Number(e.target.value))}
-                className="lg:hidden mt-2 h-8 w-full min-w-0 px-2 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] bg-white"
-              >
-                {auth.memberships.map((membership) => (
-                  <option key={membership.companyId} value={membership.companyId}>{membership.companyName}</option>
-                ))}
-              </DropdownSelect>
-            )}
-          </div>
-
           {/* Primary navigation, grouped by the work each section supports */}
           <nav aria-label="Navegación principal" className="space-y-4">
             {navGroups.map((group) => (
@@ -1559,9 +1534,9 @@ function App() {
             >
               {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
             </button>
-            <div className="flex items-center gap-2 text-xs text-[#5D6472]">
+            {section !== 'Resumen' && <div className="flex items-center gap-2 text-xs text-[#5D6472]">
               <span className="font-semibold text-[#5636D9]">{activeSectionLabel}</span>
-            </div>
+            </div>}
           </div>
 
           <form className="summary-topbar-search" onSubmit={beginSummarySearch} role="search">
@@ -1580,8 +1555,8 @@ function App() {
             <button type="button" onClick={browseAgile} className="summary-agile-action inline-flex h-8 w-8 items-center justify-center gap-2 rounded-lg border border-[#DCD5FF] bg-[#F7F5FF] px-0 font-semibold text-[#5636D9] shadow-[0_1px_2px_rgba(86,54,217,0.06)] transition-colors hover:border-[#BEB0FF] hover:bg-[#F0ECFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0] sm:h-9 sm:w-auto sm:px-3" title="Explorar compras ágiles vigentes" aria-label="Buscar compras ágiles">
               <Search size={14} aria-hidden="true" /> <span className="hidden sm:inline">Compra Ágil</span>
             </button>
-            <button type="button" onClick={() => goToSection('Mercado Público')} className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white px-3 font-semibold text-[#5D6472] hover:border-[#5636D9] hover:text-[#5636D9]"><Puzzle size={14}/> Mercado Público</button>
-            <button type="button" onClick={() => goToSection('Plan y suscripción')} className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#5636D9] px-3 font-semibold text-white hover:bg-[#4b2ec7]"><CreditCard size={14}/> Ver planes</button>
+            <button type="button" onClick={() => goToSection('Mercado Público')} className="summary-topbar-public-link hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white px-3 font-semibold text-[#5D6472] hover:border-[#5636D9] hover:text-[#5636D9]" title="Mercado Público"><Puzzle size={14}/><span>Mercado Público</span></button>
+            <button type="button" onClick={() => goToSection('Plan y suscripción')} className="summary-topbar-plans-link hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#5636D9] px-3 font-semibold text-white hover:bg-[#4b2ec7]" title="Ver planes"><CreditCard size={14}/><span>Ver planes</span></button>
             <button
               type="button"
               onClick={() => goToSection('Buscar oportunidades')}
@@ -1595,20 +1570,21 @@ function App() {
               {todayLabel}
             </span>
 
-            {auth.memberships.length > 1 && (
-              <DropdownSelect
-                aria-label="Empresa activa"
-                value={auth.activeCompanyId ?? ''}
-                onChange={(e) => void changeCompany(Number(e.target.value))}
-                className="hidden sm:block h-8 w-16 min-w-0 px-1 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] bg-white sm:w-auto sm:max-w-[160px]"
-              >
-                {auth.memberships.map((m) => (
-                  <option key={m.companyId} value={m.companyId}>
-                    {m.companyName}
-                  </option>
-                ))}
-              </DropdownSelect>
-            )}
+            <div className="summary-company-selector" title={`Empresa activa: ${auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa'}`}>
+              <Building2 size={15} aria-hidden="true" />
+              {auth.memberships.length > 1 ? (
+                <DropdownSelect
+                  aria-label="Empresa activa"
+                  value={auth.activeCompanyId ?? ''}
+                  onChange={(e) => void changeCompany(Number(e.target.value))}
+                  className="summary-company-select"
+                >
+                  {auth.memberships.map((membership) => (
+                    <option key={membership.companyId} value={membership.companyId}>{membership.companyName}</option>
+                  ))}
+                </DropdownSelect>
+              ) : <span className="summary-company-name">{auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa'}</span>}
+            </div>
 
             <button
               onClick={() => void acceptInvitationPrompt()}
@@ -1773,7 +1749,6 @@ function App() {
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-bold text-[#171A24] tracking-tight flex items-center gap-2">
                     Buenos días, {greetingName}
-                    <span role="img" aria-label="saludo" className="text-2xl select-none">👋</span>
                   </h1>
                   <p className="text-sm text-[#5D6472] mt-1">
                     Aquí tienes el estado de las licitaciones indexadas y las coincidencias para tu empresa.
