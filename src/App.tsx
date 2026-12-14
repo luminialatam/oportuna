@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -1437,7 +1438,7 @@ function App() {
               </div>
             </div>
             {auth.memberships.length > 1 && (
-              <select
+              <DropdownSelect
                 aria-label="Empresa activa"
                 value={auth.activeCompanyId ?? ''}
                 onChange={(e) => void changeCompany(Number(e.target.value))}
@@ -1446,7 +1447,7 @@ function App() {
                 {auth.memberships.map((membership) => (
                   <option key={membership.companyId} value={membership.companyId}>{membership.companyName}</option>
                 ))}
-              </select>
+              </DropdownSelect>
             )}
           </div>
 
@@ -1595,7 +1596,7 @@ function App() {
             </span>
 
             {auth.memberships.length > 1 && (
-              <select
+              <DropdownSelect
                 aria-label="Empresa activa"
                 value={auth.activeCompanyId ?? ''}
                 onChange={(e) => void changeCompany(Number(e.target.value))}
@@ -1606,7 +1607,7 @@ function App() {
                     {m.companyName}
                   </option>
                 ))}
-              </select>
+              </DropdownSelect>
             )}
 
             <button
@@ -1983,29 +1984,29 @@ function App() {
                 <div className="opportunity-filter-grid" aria-label="Filtros rápidos">
                   <div className="opportunity-filter-field">
                     <label htmlFor="opportunity-match-level">Nivel de coincidencia</label>
-                    <select
+                    <DropdownSelect
                       id="opportunity-match-level"
                       value={matchLevelFilter}
                       onChange={(e) => setMatchLevelFilter(e.target.value)}
                     >
                       {SEARCH_FILTER_OPTIONS.matchLevels.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
+                    </DropdownSelect>
                   </div>
                   <div className="opportunity-filter-field">
                     <label htmlFor="opportunity-status">Estado</label>
-                    <select
+                    <DropdownSelect
                       id="opportunity-status"
                       value={stateFilter}
                       onChange={(e) => setStateFilter(e.target.value)}
                     >
                       {SEARCH_FILTER_OPTIONS.states.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
+                    </DropdownSelect>
                   </div>
                   <div className="opportunity-filter-field">
                     <label htmlFor="opportunity-modality">Tipo de proceso</label>
-                    <select id="opportunity-modality" value={modalityFilter} onChange={(e) => setModalityFilter(e.target.value)}>
+                    <DropdownSelect id="opportunity-modality" value={modalityFilter} onChange={(e) => setModalityFilter(e.target.value)}>
                       {SEARCH_FILTER_OPTIONS.modalities.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
+                    </DropdownSelect>
                   </div>
                   <div className="opportunity-filter-field opportunity-region-filter">
                     <label htmlFor="opportunity-region">Región</label>
