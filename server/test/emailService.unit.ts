@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Duplex } from 'node:stream';
-import { appBaseUrl, emailMode, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, sendSmtp, smtpConfigurationStatus } from '../src/emailService.js';
+import { appBaseUrl, emailMode, emailVerificationUrl, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, sendSmtp, smtpConfigurationStatus } from '../src/emailService.js';
 
 class FakeSmtpSocket extends Duplex {
   private dataMode=false;
@@ -45,6 +45,8 @@ const smtpTestConfig={...smtpBase,SMTP_PORT:'465',SMTP_SECURE:'true'};
 const fakeConnect=async()=>new FakeSmtpSocket() as any;
 const smtpLink='https://example.invalid/?verifyEmail=fake-token';
 assert.equal(appBaseUrl({ CLIENT_ORIGIN: 'https://leasy.cl,https://tailflow.pro' } as NodeJS.ProcessEnv), 'https://leasy.cl', 'email links use the first canonical origin');
+assert.equal(emailVerificationUrl('qa-token', undefined, { CLIENT_ORIGIN: 'https://leasy.cl' } as NodeJS.ProcessEnv), 'https://leasy.cl/app/login?verifyEmail=qa-token', 'verification links open the app login route rather than the public homepage');
+assert.equal(emailVerificationUrl('qa-token', 'qa-invitation', { CLIENT_ORIGIN: 'https://leasy.cl' } as NodeJS.ProcessEnv), 'https://leasy.cl/app/login?verifyEmail=qa-token&invitation=qa-invitation', 'verification preserves an invitation token when present');
 const smtpMessage={to:'qa@example.invalid',purpose:'verification' as const,subject:'QA verify',text:`Open ${smtpLink}`,link:smtpLink};
 const acceptedLogs:string[]=[];const originalConsoleInfo=console.info;console.info=(line?:unknown)=>acceptedLogs.push(String(line));
 try { assert.equal(await sendSmtp(smtpMessage,smtpTestConfig,fakeConnect),'accepted','a local SMTP server accepting DATA confirms SMTP acceptance'); }

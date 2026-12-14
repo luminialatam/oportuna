@@ -25,7 +25,7 @@ export type AuthResult = {
   lastName: string;
   platformRole: 'user' | 'admin';
   emailVerified: boolean;
-  emailDelivery?: 'smtp' | 'simulated' | 'failed';
+  emailDelivery?: 'accepted' | 'simulated' | 'failed';
   activeCompanyId: number | null;
   role: 'admin' | 'collaborator' | 'read_only' | null;
   memberships: {
@@ -660,7 +660,7 @@ export function EmailVerificationGate({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'No se pudo reenviar el enlace.');
       setMessage(
-        result.delivery === 'smtp'
+        result.delivery === 'accepted'
           ? 'El servidor de correo aceptó el mensaje para envío. Revisa tu bandeja y spam.'
           : result.delivery === 'simulated'
           ? 'Se creó un correo de prueba. Ábrelo desde el buzón local.'
@@ -736,7 +736,7 @@ export function EmailVerificationGate({
                 No pudimos confirmar el envío a <b>{session.email}</b>. Puedes solicitar otro enlace
                 desde aquí.
               </>
-            ) : session.emailDelivery === 'smtp' ? (
+            ) : session.emailDelivery === 'accepted' ? (
               <>El servidor de correo aceptó el mensaje para envío a <b>{session.email}</b>. Revisa tu bandeja y spam; puedes solicitar otro enlace si no aparece.</>
             ) : session.emailDelivery === 'simulated' ? (
               <>Se creó un mensaje de prueba para <b>{session.email}</b>. Abre el buzón local para continuar.</>

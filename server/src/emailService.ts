@@ -183,3 +183,14 @@ export function appBaseUrl(env: NodeJS.ProcessEnv = process.env) {
   const origin = env.CLIENT_ORIGIN?.split(',')[0]?.trim() || 'http://127.0.0.1:5180';
   return origin.replace(/\/$/, '');
 }
+
+export function emailVerificationUrl(
+  token: string,
+  invitationToken?: string,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const url = new URL('/app/login', appBaseUrl(env));
+  url.searchParams.set('verifyEmail', token);
+  if (invitationToken) url.searchParams.set('invitation', invitationToken);
+  return url.toString();
+}
