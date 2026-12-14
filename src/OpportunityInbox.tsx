@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowRight, Bookmark, BookmarkCheck, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
 import { matchesOpportunitySearch } from './opportunitySearch.js';
@@ -342,7 +343,7 @@ export function OpportunityInbox({
           <label><input type="checkbox" checked={visibleItems.length > 0 && visibleItems.slice(0, 100).every(item => selectedCodes.includes(item.codigo_externo))} onChange={event => setSelectedCodes(event.target.checked ? [...new Set([...selectedCodes, ...visibleItems.slice(0, 100).map(item => item.codigo_externo)])].slice(0, 100) : selectedCodes.filter(code => !visibleItems.slice(0, 100).some(item => item.codigo_externo === code)))}/> Seleccionar visibles, máx. 100 ({selectedCodes.filter(code => visibleItems.some(item => item.codigo_externo === code)).length})</label>
           <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('read')}>Marcar leídas</button>
           {filter === 'discarded' ? <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('restore')}>Recuperar</button> : <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('discard')}>Descartar</button>}
-          <select aria-label="Responsable para asignación masiva" value={assignmentUserId} onFocus={() => { if (!teamMembers.length) void loadTeamMembers(); }} onChange={event => setAssignmentUserId(event.target.value)}><option value="">Sin responsable</option>{teamMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select>
+          <DropdownSelect aria-label="Responsable para asignación masiva" value={assignmentUserId} onFocus={() => { if (!teamMembers.length) void loadTeamMembers(); }} onChange={event => setAssignmentUserId(event.target.value)}><option value="">Sin responsable</option>{teamMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</DropdownSelect>
           <button type="button" disabled={!selectedCodes.length || bulkBusy} onClick={() => void runBulk('assign')}>Asignar</button>
           {bulkBusy && <span role="status">Procesando {selectedCodes.length} oportunidades…</span>}
           {bulkError && <span role="alert">{bulkError}</span>}

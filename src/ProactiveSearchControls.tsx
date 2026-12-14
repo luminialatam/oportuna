@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { useEffect, useState } from 'react';
 import { BellRing, LoaderCircle, Mail } from 'lucide-react';
 
@@ -39,7 +40,7 @@ export function ProactiveSearchControls({csrfToken,canManageCompany}:{csrfToken:
     {error&&<p className="mt-4 text-sm text-red-700" role="alert">{error}</p>}
     {value&&<>
       <div className="mt-4 flex flex-wrap items-end gap-4">
-        <label className="grid gap-1 text-sm font-medium text-[#4C5568]">Frecuencia<select value={value.frequency} disabled={!canManageCompany||saving} onChange={event=>void save({frequency:event.target.value as Preferences['frequency']})} className="h-10 rounded-lg border border-[#DCE1EA] bg-white px-3"><option value="hourly">Cada hora</option><option value="daily">Diaria</option><option value="weekly">Semanal</option></select></label>
+        <label className="grid gap-1 text-sm font-medium text-[#4C5568]">Frecuencia<DropdownSelect value={value.frequency} disabled={!canManageCompany||saving} onChange={event=>void save({frequency:event.target.value as Preferences['frequency']})} className="h-10 rounded-lg border border-[#DCE1EA] bg-white px-3"><option value="hourly">Cada hora</option><option value="daily">Diaria</option><option value="weekly">Semanal</option></DropdownSelect></label>
         <label className="flex min-h-10 items-center gap-2 text-sm font-semibold text-[#303747]"><input type="checkbox" checked={value.enabled} disabled={!canManageCompany||saving} onChange={event=>void save({enabled:event.target.checked})}/>{saving?'Guardando…':value.enabled?'Activa':'Pausada'}</label>
         {value.configuredProfiles===0&&<span className="text-sm text-[#8A5D12]">Para recibir coincidencias, agrega palabras clave comerciales a Mi empresa o crea productos con términos relacionados en el catálogo.</span>}
       </div>

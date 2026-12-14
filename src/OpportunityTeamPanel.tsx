@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, LoaderCircle, Users } from 'lucide-react';
 
@@ -52,7 +53,7 @@ export function OpportunityTeamPanel({ code, csrfToken, canEdit = true }: { code
   return <section className="rounded-xl border border-[#E1E4EA] bg-white p-4" aria-label="Equipo e historial de oportunidad">
     <h3 className="flex items-center gap-2 font-semibold text-[#171A24]"><Users size={17} className="text-[#5636D9]"/>Equipo responsable</h3>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-      <label className="grid gap-1 text-sm font-medium text-[#344054]">Responsable<select className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2.5" value={assignedUserId} disabled={!canEdit} onChange={event => setAssignedUserId(event.target.value)}><option value="">Sin asignar</option>{members.map(member => <option key={member.id} value={member.id}>{member.name} · {member.role}</option>)}</select></label>
+      <label className="grid gap-1 text-sm font-medium text-[#344054]">Responsable<DropdownSelect className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2.5" value={assignedUserId} disabled={!canEdit} onChange={event => setAssignedUserId(event.target.value)}><option value="">Sin asignar</option>{members.map(member => <option key={member.id} value={member.id}>{member.name} · {member.role}</option>)}</DropdownSelect></label>
       <fieldset className="rounded-lg border border-[#E1E4EA] p-3" disabled={!canEdit}><legend className="px-1 text-xs font-semibold text-[#667085]">Participantes</legend>{members.length ? <div className="max-h-32 space-y-1 overflow-auto">{members.map(member => <label key={member.id} className="flex items-center gap-2 text-sm text-[#344054]"><input type="checkbox" checked={participantIds.includes(member.id)} onChange={event => setParticipantIds(current => event.target.checked ? [...new Set([...current, member.id])] : current.filter(id => id !== member.id))}/>{member.name}<span className="text-xs text-[#667085]">{member.role}</span></label>)}</div> : <p className="text-xs text-[#667085]">No hay integrantes activos para asignar.</p>}</fieldset>
     </div>
     {canEdit && <button type="button" disabled={saving} onClick={() => void save()} className="mt-3 rounded-lg bg-[#5636D9] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Guardando…' : 'Guardar equipo'}</button>}

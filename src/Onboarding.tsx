@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -269,7 +270,7 @@ export function NoCompanyOnboarding({
               </div>
               <div>
                 <label className="block font-semibold text-[#5D6472] mb-1">Región Principal</label>
-                <select
+                <DropdownSelect
                   required
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
@@ -281,7 +282,7 @@ export function NoCompanyOnboarding({
                       {r}
                     </option>
                   ))}
-                </select>
+                </DropdownSelect>
               </div>
               <div>
                 <label className="block font-semibold text-[#5D6472] mb-1">Email de Contacto</label>
@@ -397,14 +398,14 @@ export function NoCompanyOnboarding({
                 <label className="block text-xs font-semibold text-[#5D6472] mb-1">
                   Rol de acceso solicitado
                 </label>
-                <select
+                <DropdownSelect
                   value={requestRole}
                   onChange={(e) => setRequestRole(e.target.value as typeof requestRole)}
                   className="w-full h-10 px-3 rounded-xl border border-[#E1E4EA] text-sm text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
                 >
                   <option value="collaborator">Editor de oportunidades</option>
                   <option value="read_only">Consulta y edición de palabras clave</option>
-                </select>
+                </DropdownSelect>
               </div>
             </div>
 
@@ -667,7 +668,7 @@ export function CompanyTeamManagement({
                 <label className="block text-xs font-semibold text-[#5D6472] mb-1">
                   Rol asignado
                 </label>
-                <select
+                <DropdownSelect
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value as typeof inviteRole)}
                   className="w-full h-10 px-3 rounded-lg border border-[#E1E4EA] text-xs text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
@@ -675,7 +676,7 @@ export function CompanyTeamManagement({
                   <option value="collaborator">Editor de oportunidades</option>
                   <option value="admin">Administrador</option>
                   <option value="read_only">Consulta y edición de palabras clave</option>
-                </select>
+                </DropdownSelect>
               </div>
 
               <button
@@ -741,7 +742,7 @@ export function CompanyTeamManagement({
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <select
+                    <DropdownSelect
                       value={member.role}
                       onChange={(e) => void changeRole(member.id, e.target.value as Member['role'])}
                       className="h-8 px-2.5 rounded-lg border border-[#E1E4EA] text-xs font-semibold text-[#171A24] bg-white focus:outline-none focus:border-[#5636D9]"
@@ -749,7 +750,7 @@ export function CompanyTeamManagement({
                       <option value="admin">Administrador</option>
                       <option value="collaborator">Editor de oportunidades</option>
                       <option value="read_only">Consulta y edición de palabras clave</option>
-                    </select>
+                    </DropdownSelect>
                   </div>
                 </div>
               ))}
@@ -898,14 +899,14 @@ function AccessRequestRow({
         <span className="text-[#5D6472] block">{item.email}</span>
       </div>
       <div className="flex items-center gap-2 self-end sm:self-auto">
-        <select
+        <DropdownSelect
           value={role}
           onChange={(e) => setRole(e.target.value as typeof role)}
           className="h-8 px-2 rounded-lg border border-[#E1E4EA] text-xs bg-white"
         >
           <option value="collaborator">Editor de oportunidades</option>
           <option value="read_only">Consulta y edición de palabras clave</option>
-        </select>
+        </DropdownSelect>
         <button
           type="button"
           onClick={() => onReview(item.id, 'reject', role)}
