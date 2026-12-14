@@ -44,8 +44,8 @@
 
 html { background: var(--color-canvas); }
 body { background: var(--color-canvas); color: var(--color-text); font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
-button, input, select, textarea { accent-color: var(--color-primary); }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+button, input, .leasy-dropdown-trigger, textarea { accent-color: var(--color-primary); }
+button:focus-visible, a:focus-visible, input:focus-visible, .leasy-dropdown-trigger:focus-visible, textarea:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
   outline-offset: 2px;
 }
@@ -78,7 +78,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .metric-icon.green { background: var(--color-positive-soft); color: var(--color-positive); }
 .quiet-pill, .filter-select, .date-chip, .smart-examples button { border-color: var(--color-border); color: var(--color-secondary); }
 .nav-caption { color: var(--color-secondary); letter-spacing: 0.05em; text-transform: uppercase; font-size: var(--type-badge); font-weight: 700; }
-input:focus, select:focus, textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+input:focus, .leasy-dropdown-trigger:focus, textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
 table th { color: var(--color-secondary); border-bottom-color: var(--color-border); font-size: var(--type-meta); }
 table td { border-bottom-color: var(--color-border); }
 .badge { border-radius: 6px; font-weight: 600; font-size: var(--type-badge); }
@@ -89,7 +89,7 @@ table td { border-bottom-color: var(--color-border); }
 .connection-pill.connected, .status-dot { color: var(--color-positive); }
 .connection-pill.connected i, .status-dot i { background: var(--color-positive); }
 .help-card { border-color: var(--color-border); }
-.top-actions select { border-color: var(--color-border); color: var(--color-text); }
+.top-actions .leasy-dropdown-trigger { border-color: var(--color-border); color: var(--color-text); }
 .detail-modal, .detail-content .detail-item, .settings-card, .company-panel, .tracking-panel, .alert-panel { border-color: var(--color-border); }
 .form-note, .setting-description, .candidate-data-note { color: var(--color-secondary); }
 .form-note, .setting-description, .candidate-data-note { background-color: var(--color-subtle); }
