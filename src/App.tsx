@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BarChart3,
   Bell,
+  BookOpen,
   Building2,
   CalendarDays,
   Calculator,
@@ -1736,6 +1737,13 @@ function App() {
                   <p className="text-sm text-[#5D6472] mt-1">
                     Aquí tienes el estado de las licitaciones indexadas y las coincidencias para tu empresa.
                   </p>
+                  <a
+                    href="/recursos/#noticias-mercado-publico"
+                    className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#E1E4EA] bg-white px-3 py-2 text-sm font-semibold text-[#5636D9] transition-colors hover:border-[#DCD5FF] hover:bg-[#F8F6FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5636D9]"
+                  >
+                    <BookOpen size={15} aria-hidden="true" /> Noticias de Mercado Público
+                    <ExternalLink size={13} aria-hidden="true" />
+                  </a>
                 </div>
                 {isAdmin && (
                   <button

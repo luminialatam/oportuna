@@ -23,3 +23,4 @@ const publicCatalog = {
 };
 await writeFile(resolve(root, 'Leasy.cl/dist/plan-catalog.json'), JSON.stringify(publicCatalog, null, 2) + '\n', 'utf8');
 console.log('Catálogo público sincronizado desde shared/planCatalog.json.');
+await import('./buildLeasyNewsArticles.mjs');

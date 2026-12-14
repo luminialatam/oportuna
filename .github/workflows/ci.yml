@@ -57,6 +57,7 @@ jobs:
           set -euo pipefail
           for test_name in \
             test:script-targets \
+            test:leasy-news \
             test:app-routes \
             test:plan-pages \
             test:subscription-page-load \

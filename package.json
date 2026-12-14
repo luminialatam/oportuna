@@ -16,6 +16,7 @@
     "start": "node dist-server/server/src/index.js",
     "test:app-routes": "node --import tsx src/appRoutes.unit.ts",
     "test:public-routes": "node --import tsx server/test/publicPageRoutes.unit.ts",
+    "test:leasy-news": "node server/test/leasyNewsResources.unit.mjs",
     "typecheck": "npm run typecheck:server",
     "typecheck:server": "tsc -p tsconfig.server.json",
     "start:server": "tsx server/src/index.ts",
