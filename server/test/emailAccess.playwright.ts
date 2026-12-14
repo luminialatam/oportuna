@@ -48,6 +48,8 @@ try {
   assert.equal(blocked, 403, 'unverified users cannot register or access a company');
   const firstInbox = await desktop.request.get(`${origin}/api/auth/local-outbox?email=${encodeURIComponent(pendingEmail)}&purpose=verification`);
   const firstMail = (await firstInbox.json() as any).messages[0];
+  assert.equal(new URL(firstMail.link).pathname, '/app/login', 'verification email opens the app route, not the public homepage');
+  assert.ok(new URL(firstMail.link).searchParams.has('verifyEmail'));
   const firstToken = new URL(firstMail.link).searchParams.get('verifyEmail');
   await desktop.getByRole('button', { name: 'Reenviar enlace' }).click();
   await desktop.getByText(/Se creó un correo de prueba/).waitFor({ timeout: 5000 }).catch(async () => { throw new Error((await desktop.locator('body').innerText()).slice(0, 1000)); });
@@ -62,6 +64,7 @@ try {
   await desktop.getByRole('button', { name: 'Buzón local de prueba' }).click();
   const newInbox = await desktop.request.get(`${origin}/api/auth/local-outbox?email=${encodeURIComponent(pendingEmail)}&purpose=verification`);
   const newMail = (await newInbox.json() as any).messages[0];
+  assert.equal(new URL(newMail.link).pathname, '/app/login', 'resent verification email keeps the app route');
   const crossDevice = await browser.newPage({ viewport: { width: 375, height: 667 } });
   await crossDevice.goto(newMail.link);
   await crossDevice.getByRole('button', { name: 'Confirmar verificación' }).click();
