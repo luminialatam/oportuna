@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { TrackingCalendar } from './TrackingCalendar';
 import { OpportunityTeamPanel } from './OpportunityTeamPanel';
@@ -435,7 +436,7 @@ export function TrackingWorkspace({
                         <label className="block text-[10px] text-[#8A92A6] mb-1 font-semibold uppercase">
                           Mover etapa:
                         </label>
-                        <select
+                        <DropdownSelect
                           value={item.estado}
                           disabled={busy === item.id}
                           onChange={(e) => void update(item.id, { estado: e.target.value })}
@@ -446,7 +447,7 @@ export function TrackingWorkspace({
                               {s.label}
                             </option>
                           ))}
-                        </select>
+                        </DropdownSelect>
                       </div>
 
                       {/* Notes & Actions */}
@@ -544,7 +545,7 @@ export function TrackingWorkspace({
                     </td>
                     <td className="py-3 px-4 text-[#5D6472]">{dateLabel(item.listing.fechaCierre)}</td>
                     <td className="py-3 px-4">
-                      <select
+                      <DropdownSelect
                         value={item.estado}
                         disabled={busy === item.id}
                         onChange={(e) => void update(item.id, { estado: e.target.value })}
@@ -555,7 +556,7 @@ export function TrackingWorkspace({
                             {s.label}
                           </option>
                         ))}
-                      </select>
+                      </DropdownSelect>
                     </td>
                     <td className="tracking-actions py-3 px-4 text-right">
                       <button type="button" onClick={() => setActiveTeamCode(activeTeamCode === item.codigo ? null : item.codigo)} className="text-[#5636D9] font-semibold hover:underline">Equipo</button>
