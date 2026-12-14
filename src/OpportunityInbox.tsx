@@ -60,6 +60,42 @@ const dateTime = (value: string | null | undefined) => {
   return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'medium', timeStyle: 'short' }).format(date) : 'Fecha no disponible';
 };
 
+export function OpportunityResultsToolbar({
+  loading,
+  error,
+  count,
+  total,
+  indexedMode,
+  empty,
+  view,
+  onViewChange,
+}: {
+  loading: boolean;
+  error: string;
+  count: number;
+  total: number;
+  indexedMode: boolean;
+  empty: boolean;
+  view: 'list' | 'board';
+  onViewChange: (view: 'list' | 'board') => void;
+}) {
+  const label = loading
+    ? indexedMode ? 'Buscando coincidencias…' : 'Cargando oportunidades…'
+    : error
+      ? indexedMode ? 'Búsqueda no disponible' : 'Oportunidades no disponibles'
+      : empty
+        ? 'No hay oportunidades para mostrar'
+        : `Mostrando ${count} de ${total} ${indexedMode ? 'licitaciones vigentes' : 'oportunidades'}`;
+
+  return <div className="opportunity-results-toolbar">
+    <span className="opportunity-result-count" aria-live="polite" title={label}>{label}</span>
+    <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
+      <button type="button" aria-pressed={view === 'board'} onClick={() => onViewChange('board')}><LayoutDashboard size={16}/>Tablero</button>
+      <button type="button" aria-pressed={view === 'list'} onClick={() => onViewChange('list')}><List size={16}/>Lista</button>
+    </div>
+  </div>;
+}
+
 export function OpportunityInbox({
   csrfToken,
   onOpen,
@@ -324,13 +360,16 @@ export function OpportunityInbox({
       </button>)}
     </div>}
 
-    <div className="opportunity-results-toolbar">
-      {indexedMode ? !indexedLoading && !indexedError && <span className="opportunity-result-count">Mostrando <b>{visibleItems.length}</b> de <b>{indexedTotal}</b> licitaciones vigentes del índice</span> : !loading && !error && <span className="opportunity-result-count">Mostrando <b>{visibleItems.length}</b> de <b>{counts[filter] ?? items.length}</b> oportunidades</span>}
-      <div className="opportunity-view-toggle" role="group" aria-label="Vista de oportunidades">
-        <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutDashboard size={16}/>Tablero</button>
-        <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16}/>Lista</button>
-      </div>
-    </div>
+    <OpportunityResultsToolbar
+      loading={indexedMode ? indexedLoading : loading}
+      error={indexedMode ? indexedError : error}
+      count={visibleItems.length}
+      total={indexedMode ? indexedTotal : counts[filter] ?? items.length}
+      indexedMode={indexedMode}
+      empty={!indexedLoading && !loading && !indexedError && !error && visibleItems.length === 0}
+      view={view}
+      onViewChange={setView}
+    />
 
     {(indexedMode ? indexedLoading : loading) ? loadingSkeleton
       : (indexedMode ? indexedError : error) ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>{indexedMode ? 'No pudimos buscar en el índice' : 'No pudimos cargar las oportunidades'}</b><span>{indexedMode ? indexedError : error}</span><button type="button" onClick={() => indexedMode ? setQuery(current => `${current} `) : void load()}>Reintentar</button></div>

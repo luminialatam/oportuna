@@ -59,6 +59,7 @@ jobs:
             test:script-targets \
             test:leasy-news \
             test:app-routes \
+            test:opportunity-interface \
             test:plan-pages \
             test:subscription-page-load \
             test:runtime \
