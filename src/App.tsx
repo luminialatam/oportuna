@@ -10,6 +10,8 @@ import {
   Calculator,
   Clock3,
   CreditCard,
+  ChevronLeft,
+  ChevronRight,
   Database,
   ExternalLink,
   FileSearch,
@@ -775,7 +777,13 @@ function App() {
 
   const [section, setSection] = useState(() => PATH_SECTIONS[location.pathname] ?? 'Resumen');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem('leasy.sidebar.collapsed') === 'true'; } catch { return false; }
+  });
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  useEffect(() => {
+    try { window.localStorage.setItem('leasy.sidebar.collapsed', String(sidebarCollapsed)); } catch { /* Keep the current session usable when storage is unavailable. */ }
+  }, [sidebarCollapsed]);
   useEffect(() => {
     if (!userMenuOpen) return;
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -1378,34 +1386,50 @@ function App() {
   ];
   const activeNavItem = navGroups.flatMap((group) => group.items).find((item) => item.name === section);
   const activeSectionLabel = activeNavItem && 'label' in activeNavItem && activeNavItem.label ? activeNavItem.label : section;
+  const browseAgile = () => {
+    setSearch('');
+    setPage(1);
+    setSearchResults(null);
+    setStateFilter('5');
+    setMatchLevelFilter('');
+    setRegionFilter('');
+    setModalityFilter('agile');
+    setCloseAfterFilter('');
+    setCloseBeforeFilter('');
+    setMoreFiltersOpen(false);
+    goToSection('Buscar oportunidades');
+  };
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-[#171A24] antialiased flex flex-col lg:flex-row">
       {/* SIDEBAR NAVIGATION (Desktop fixed / Mobile drawer conforming to Stitch) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-[#E1E4EA] p-5 flex flex-col justify-between gap-4 overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${
+        id="app-primary-sidebar"
+        className={`fixed inset-y-0 left-0 z-50 ${sidebarCollapsed ? 'w-[264px] p-5 lg:w-24 lg:p-3' : 'w-64 p-5'} bg-white border-r border-[#E1E4EA] flex flex-col justify-between gap-4 overflow-y-auto transition-[width,transform,padding] duration-200 lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
-        <div className="space-y-6">
+        <div className={`space-y-6 ${sidebarCollapsed ? 'lg:space-y-5' : ''}`}>
           {/* Brand header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <BrandLogo alt="Leasy.cl" className="block max-w-full object-contain" />
+          <div className={`flex items-center ${sidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
+            <div className="flex min-w-0 items-center">
+              <BrandLogo alt="Leasy.cl" className={`block max-w-full object-contain ${sidebarCollapsed ? 'sidebar-brand-logo-collapsed' : ''}`} />
             </div>
             <button
+              type="button"
               onClick={() => setMobileOpen(false)}
               className="lg:hidden p-1 text-[#5D6472] hover:bg-gray-100 rounded-lg"
+              aria-label="Cerrar navegación"
             >
               <X size={18} />
             </button>
           </div>
 
           {/* Active Company Selector Pill */}
-          <div className="p-2.5 rounded-xl bg-[#F8F9FA] border border-[#E1E4EA] flex flex-col items-stretch">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className={`rounded-xl bg-[#F8F9FA] border border-[#E1E4EA] flex flex-col items-stretch ${sidebarCollapsed ? 'p-2 lg:items-center lg:p-2' : 'p-2.5'}`} title={sidebarCollapsed ? (auth.memberships.find((m) => m.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa') : undefined}>
+            <div className={`flex min-w-0 ${sidebarCollapsed ? 'items-center justify-center' : 'items-center gap-2'}`}>
               <Building2 size={16} className="text-[#5636D9] shrink-0" />
-              <div className="min-w-0">
+              <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                 <span className="text-[10px] uppercase font-bold text-[#8A92A6] block">Empresa activa</span>
                 <span className="font-semibold text-xs text-[#171A24] truncate block">
                   {auth.memberships.find((m) => m.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa'}
@@ -1430,7 +1454,7 @@ function App() {
           <nav aria-label="Navegación principal" className="space-y-4">
             {navGroups.map((group) => (
               <div key={group.label} className="space-y-1">
-                <span className="text-[10px] uppercase font-bold text-[#8A92A6] px-3 tracking-wider block mb-1">
+                <span className={`text-[10px] uppercase font-bold text-[#8A92A6] px-3 tracking-wider block mb-1 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                   {group.label}
                 </span>
                 {group.items.map((item) => {
@@ -1440,17 +1464,19 @@ function App() {
                       key={item.name}
                       onClick={() => goToSection(item.name)}
                       aria-current={active ? 'page' : undefined}
-                      className={`w-full h-10 px-3 rounded-xl flex items-center justify-between text-xs font-semibold transition-colors ${'subItem' in item && item.subItem ? 'pl-8 h-9 text-[11px]' : ''} ${
+                      aria-label={'label' in item && item.label ? item.label : item.name}
+                      title={sidebarCollapsed ? ('label' in item && item.label ? item.label : item.name) : undefined}
+                      className={`w-full h-10 rounded-xl flex items-center justify-between text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a797ff] focus-visible:ring-offset-1 ${sidebarCollapsed ? 'px-3 lg:justify-center lg:px-0' : 'px-3'} ${'subItem' in item && item.subItem ? (sidebarCollapsed ? 'pl-8 h-9 text-[11px] lg:pl-0' : 'pl-8 h-9 text-[11px]') : ''} ${
                         active
                           ? 'bg-[#f0edff] text-[#5636D9]'
                           : 'text-[#5D6472] hover:bg-[#F8F9FA] hover:text-[#171A24]'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className={`flex min-w-0 items-center ${sidebarCollapsed ? 'lg:justify-center' : 'gap-2.5'}`}>
                         <item.icon size={17} className={active ? 'text-[#5636D9]' : 'text-[#8A92A6]'} />
-                        <span>{'label' in item && item.label ? item.label : item.name}</span>
+                        <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{'label' in item && item.label ? item.label : item.name}</span>
                       </div>
-                      {'isSandbox' in item && item.isSandbox && (
+                      {!sidebarCollapsed && 'isSandbox' in item && item.isSandbox && (
                         <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
                           Aislado
                         </span>
@@ -1464,7 +1490,7 @@ function App() {
         </div>
 
         {/* Sidebar Bottom Profile */}
-        <div className="pt-4 border-t border-[#E1E4EA] space-y-3">
+        <div className={`pt-4 border-t border-[#E1E4EA] space-y-3 ${sidebarCollapsed ? 'lg:pt-3' : ''}`}>
           <div className="grid grid-cols-2 gap-2 lg:hidden">
             <button type="button" onClick={() => goToSection('Mi perfil')} className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white text-xs font-semibold text-[#5D6472] hover:bg-[#F8F9FA]">
               <UserRound size={14} /> Mi perfil
@@ -1476,12 +1502,12 @@ function App() {
               <Shield size={14} /> Seguridad
             </button>
           </div>
-          <div className="flex items-center justify-between p-2 rounded-xl bg-[#F8F9FA] border border-[#E1E4EA]">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className={`flex items-center p-2 rounded-xl bg-[#F8F9FA] border border-[#E1E4EA] ${sidebarCollapsed ? 'justify-between lg:flex-col lg:gap-2' : 'justify-between'}`}>
+            <div className={`flex min-w-0 items-center ${sidebarCollapsed ? 'gap-2.5 lg:justify-center' : 'gap-2.5'}`}>
               <div className="w-8 h-8 rounded-full bg-[#f0edff] text-[#5636D9] font-bold text-xs flex items-center justify-center shrink-0">
                 {auth.firstName ? auth.firstName[0].toUpperCase() : auth.email[0].toUpperCase()}
               </div>
-              <div className="min-w-0">
+              <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                 <span className="font-semibold text-xs text-[#171A24] truncate block">
                   {auth.firstName ? `${auth.firstName} ${auth.lastName}` : auth.email}
                 </span>
@@ -1510,7 +1536,7 @@ function App() {
       )}
 
       {/* MAIN CONTENT AREA */}
-      <div className="min-w-0 flex-1 lg:ml-64 flex flex-col min-h-screen">
+      <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'lg:ml-24' : 'lg:ml-64'} flex flex-col min-h-screen transition-[margin] duration-200`}>
         {/* TOPBAR */}
         <header className={`summary-topbar h-14 bg-white border-b border-[#E1E4EA] px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-sm ${section === 'Resumen' ? 'summary-topbar-home' : ''}`}>
           <div className="summary-topbar-identity flex items-center gap-3">
@@ -1520,6 +1546,17 @@ function App() {
               aria-label="Abrir navegación"
             >
               <Menu size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+              className="hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#687184] transition-colors hover:bg-[#F7F5FF] hover:text-[#5636D9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0]"
+              aria-label={sidebarCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="app-primary-sidebar"
+              title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+            >
+              {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
             </button>
             <div className="flex items-center gap-2 text-xs text-[#5D6472]">
               <span className="font-semibold text-[#5636D9]">{activeSectionLabel}</span>
@@ -1539,6 +1576,9 @@ function App() {
           </form>
 
           <div className="summary-topbar-actions flex items-center gap-3 text-xs">
+            <button type="button" onClick={browseAgile} className="summary-agile-action inline-flex h-8 w-8 items-center justify-center gap-2 rounded-lg border border-[#DCD5FF] bg-[#F7F5FF] px-0 font-semibold text-[#5636D9] shadow-[0_1px_2px_rgba(86,54,217,0.06)] transition-colors hover:border-[#BEB0FF] hover:bg-[#F0ECFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0] sm:h-9 sm:w-auto sm:px-3" title="Explorar compras ágiles vigentes" aria-label="Buscar compras ágiles">
+              <Search size={14} aria-hidden="true" /> <span className="hidden sm:inline">Compra Ágil</span>
+            </button>
             <button type="button" onClick={() => goToSection('Mercado Público')} className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white px-3 font-semibold text-[#5D6472] hover:border-[#5636D9] hover:text-[#5636D9]"><Puzzle size={14}/> Mercado Público</button>
             <button type="button" onClick={() => goToSection('Plan y suscripción')} className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#5636D9] px-3 font-semibold text-white hover:bg-[#4b2ec7]"><CreditCard size={14}/> Ver planes</button>
             <button
@@ -1829,6 +1869,10 @@ function App() {
                 </div>
 
               </div>
+
+              {modalityFilter === 'agile' && <div role="status" className="rounded-xl border border-[#D9D1FF] bg-[#F7F5FF] px-4 py-3 text-sm text-[#4C3BB3]">
+                <strong>Compra Ágil seleccionada.</strong> Escribe un producto o servicio para buscar procesos publicados que estén en el índice de Leasy.
+              </div>}
 
               {/* Search and filters */}
               <div className="opportunity-search-panel">
