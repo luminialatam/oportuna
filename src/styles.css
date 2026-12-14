@@ -398,7 +398,7 @@ body { overflow-x: clip; }
 @media (min-width: 1024px) {
   .summary-topbar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(180px, min(25vw, 360px)) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, min(36vw, 520px)) minmax(0, 1fr);
     column-gap: clamp(8px, 1vw, 16px);
     justify-content: initial;
   }
@@ -406,14 +406,32 @@ body { overflow-x: clip; }
   .summary-topbar-search {
     width: 100%;
     min-width: 0;
-    max-width: 360px;
+    max-width: 520px;
+    height: 44px;
     margin: 0;
     justify-self: center;
+    border-color: #ded8ff;
+    border-radius: 12px;
+    box-shadow: inset 3px 0 0 #eeeaff, 0 2px 8px #39228b08;
+    transition: border-color .16s ease, box-shadow .16s ease;
   }
+  .summary-topbar-search:focus-within {
+    border-color: #ad9cff;
+    box-shadow: inset 3px 0 0 #c9bcff, 0 0 0 3px #5636d914, 0 3px 10px #39228b0d;
+  }
+  .summary-topbar-search input { font-size: 13px; }
+  .summary-topbar-search > svg { color: #7563c9; flex: none; }
   .summary-topbar-actions {
-    max-width: 100%;
+    width: max-content;
+    min-width: 0;
     justify-self: end;
     flex-wrap: nowrap;
+  }
+  .summary-agile-action { white-space: nowrap; }
+  .summary-topbar-identity > button[aria-label="Expandir menú lateral"],
+  .summary-topbar-identity > button[aria-label="Contraer menú lateral"] {
+    border: 1px solid #e3def8;
+    background: #fbfaff;
   }
 }
 .profile-menu {
@@ -433,8 +451,8 @@ body { overflow-x: clip; }
 }
 @media (min-width: 1024px) and (max-width: 1279px) {
   .summary-topbar { padding-right: 12px; padding-left: 12px; gap: 8px; }
-  .summary-topbar { grid-template-columns: minmax(0, 1fr) minmax(130px, min(22vw, 250px)) auto; }
-  .summary-topbar-search { width: 100%; min-width: 0; }
+  .summary-topbar { grid-template-columns: minmax(0, 1fr) minmax(250px, 32vw) minmax(0, 1fr); }
+  .summary-topbar-search { width: 100%; min-width: 0; height: 42px; }
   .summary-topbar-actions { gap: 6px; }
   .summary-topbar-profile { max-width: 112px; padding-right: 3px; padding-left: 3px; }
   .summary-topbar-profile > span:last-child { max-width: 68px; }
@@ -447,6 +465,20 @@ body { overflow-x: clip; }
 @media (max-width: 639px) {
   .summary-topbar-identity > div { font-size: 12px; }
   .summary-topbar-profile { max-width: 42px; }
+}
+
+/* Sidebar collapse keeps the official brand mark and gives search a centered, calmer frame. */
+.summary-topbar-search:focus-within { outline: none; }
+.summary-agile-action { flex: 0 0 auto; }
+.summary-topbar-identity > button[aria-label="Expandir menú lateral"],
+.summary-topbar-identity > button[aria-label="Contraer menú lateral"] { flex: 0 0 auto; }
+@media (max-width: 1279px) and (min-width: 1024px) {
+  .summary-topbar-actions { gap: 4px !important; }
+  .summary-agile-action { width: 32px; padding: 0; }
+  .summary-agile-action > span { display: none; }
+}
+@media (min-width: 1024px) {
+  .sidebar-brand-logo-collapsed { max-width: 68px !important; max-height: 42px !important; }
 }
 
 .revenue-desk{display:grid;gap:17px;padding:22px;background:linear-gradient(135deg,#fff 0%,#fbfaff 100%);border:1px solid #ded8ff;border-radius:18px;box-shadow:0 5px 20px #32206f0a}
@@ -983,7 +1015,7 @@ body { overflow-x: clip; }
 .opportunity-heading-copy{min-width:0}
 .opportunity-eyebrow{margin:0;color:#6545e8;font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
 .opportunity-heading-copy h1{margin:5px 0 0;color:#171a24;font-size:clamp(28px,3vw,36px);font-weight:750;letter-spacing:-.045em;line-height:1.15}
-.opportunity-heading-copy>p:last-child{max-width:680px;margin:10px 0 0;color:#667085;font-size:15px;line-height:1.55}
+.opportunity-heading-copy>p:not(.opportunity-eyebrow){max-width:680px;margin:10px 0 0;color:#667085;font-size:15px;line-height:1.55}
 .opportunity-search{display:flex;align-items:center;gap:11px;width:100%;min-width:0;height:48px;padding:0 12px;border:1px solid #dce1ea;border-radius:12px;background:#fff;color:#8691a3;box-shadow:0 2px 7px #18233b08;transition:border-color .15s,box-shadow .15s}
 .opportunity-search:focus-within{border-color:#765be8;box-shadow:0 0 0 4px #6545e81a}
 .opportunity-search>svg{flex:none;color:#78849a}
@@ -1053,7 +1085,7 @@ body { overflow-x: clip; }
 .opportunity-card-actions .opportunity-primary-action{border-color:#5636d9;background:#5636d9;color:#fff}
 .opportunity-card-actions .opportunity-primary-action:hover{border-color:#482cc8;background:#482cc8;color:#fff}
 @media(max-width:850px){.opportunity-page-header{grid-template-columns:minmax(0,1fr);gap:17px}.opportunity-search{max-width:none}.opportunity-card-grid{grid-template-columns:1fr}}
-@media(max-width:560px){.opportunity-inbox{gap:16px}.opportunity-heading-copy h1{font-size:29px}.opportunity-heading-copy>p:last-child{font-size:14px}.opportunity-search{height:46px}.opportunity-search input{font-size:13px}.opportunity-filter-tabs{gap:4px;padding:4px}.opportunity-filter-tabs button{gap:7px;min-height:41px;padding:0 11px;font-size:12px}.opportunity-tab-count{min-width:22px;height:21px;font-size:10px}.opportunity-state{min-height:220px;padding:28px 18px}.opportunity-results-summary{align-items:flex-start;flex-direction:column}.opportunity-card{padding:15px}.opportunity-card-heading{flex-direction:column}.opportunity-card-badges{justify-content:flex-start}.opportunity-card-actions{justify-content:stretch}.opportunity-card-actions button{flex:1 1 auto;min-height:40px}.opportunity-facts{gap:10px}}
+@media(max-width:560px){.opportunity-inbox{gap:16px}.opportunity-heading-copy h1{font-size:29px}.opportunity-heading-copy>p:not(.opportunity-eyebrow){font-size:14px}.opportunity-search{height:46px}.opportunity-search input{font-size:13px}.opportunity-filter-tabs{gap:4px;padding:4px}.opportunity-filter-tabs button{gap:7px;min-height:41px;padding:0 11px;font-size:12px}.opportunity-tab-count{min-width:22px;height:21px;font-size:10px}.opportunity-state{min-height:220px;padding:28px 18px}.opportunity-results-summary{align-items:flex-start;flex-direction:column}.opportunity-card{padding:15px}.opportunity-card-heading{flex-direction:column}.opportunity-card-badges{justify-content:flex-start}.opportunity-card-actions{justify-content:stretch}.opportunity-card-actions button{flex:1 1 auto;min-height:40px}.opportunity-facts{gap:10px}}
 .summary-modality-chart{display:grid;gap:17px;padding:7px 0 2px}
 .summary-modality-row{display:grid;gap:7px}
 .summary-modality-caption{display:flex;align-items:baseline;justify-content:space-between;gap:8px;color:#252938;font-size:13px;font-weight:600}
