@@ -1,3 +1,4 @@
+import { DropdownSelect } from './DropdownSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDownToLine, BarChart3, BookmarkPlus, Building2, CalendarDays, Check, ChevronDown, CircleHelp, Layers3, LoaderCircle, MapPin, PackageSearch, RefreshCw, Search, Trash2, Trophy } from 'lucide-react';
 import './AnalyticsWorkspace.css';
@@ -182,11 +183,11 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
       <div className="analytics-filters-grid">
         <label>Desde<input type="date" value={draft.dateFrom} max={draft.dateTo} onChange={(event) => updateDraft('dateFrom', event.target.value)} /></label>
         <label>Hasta<input type="date" value={draft.dateTo} min={draft.dateFrom} onChange={(event) => updateDraft('dateTo', event.target.value)} /></label>
-        <label>Modalidad<select value={draft.modality} onChange={(event) => updateDraft('modality', event.target.value)}><option value="">Todas</option>{modalityOptions.map((row) => <option key={row.label} value={row.label}>{row.label}</option>)}</select></label>
-        <label>Región<select value={draft.region} onChange={(event) => updateDraft('region', event.target.value)}><option value="">Todas</option>{regionOptions.map((row) => <option key={row.label} value={row.label}>{row.label}</option>)}</select></label>
+        <label>Modalidad<DropdownSelect value={draft.modality} onChange={(event) => updateDraft('modality', event.target.value)}><option value="">Todas</option>{modalityOptions.map((row) => <option key={row.label} value={row.label}>{row.label}</option>)}</DropdownSelect></label>
+        <label>Región<DropdownSelect value={draft.region} onChange={(event) => updateDraft('region', event.target.value)}><option value="">Todas</option>{regionOptions.map((row) => <option key={row.label} value={row.label}>{row.label}</option>)}</DropdownSelect></label>
         <label>Organismo<input value={draft.organism} onChange={(event) => updateDraft('organism', event.target.value)} placeholder="Buscar comprador" /></label>
         <label>Producto o categoría<input value={draft.product} onChange={(event) => updateDraft('product', event.target.value)} placeholder="Texto en partidas indexadas" /></label>
-        <label>Estado<select value={draft.state} onChange={(event) => updateDraft('state', event.target.value)}><option value="">Todos</option>{Object.entries(stateNames).map(([value,label]) => <option value={value} key={value}>{label}</option>)}</select></label>
+        <label>Estado<DropdownSelect value={draft.state} onChange={(event) => updateDraft('state', event.target.value)}><option value="">Todos</option>{Object.entries(stateNames).map(([value,label]) => <option value={value} key={value}>{label}</option>)}</DropdownSelect></label>
         <button className="analytics-apply" type="submit"><Search size={16} /> Aplicar filtros</button>
       </div>
     </form>
