@@ -1453,7 +1453,7 @@ body { overflow-x: clip; }
 }
 .app-main-shell .summary-topbar-identity { display: flex; align-items: center; min-width: 0; overflow: hidden; }
 .app-main-shell .summary-company-selector { min-width: 0; max-width: 100%; min-height: 36px; padding: 0 9px; gap: 7px; }
-.app-main-shell .summary-company-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px !important; }
+.app-main-shell .summary-company-name { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; font-size: 13px !important; }
 .app-main-shell .summary-company-select { min-width: 0; max-width: 155px; width: auto; min-height: 34px; padding: 0; font-size: 13px !important; }
 .app-main-shell .summary-topbar-search {
   display: flex; width: 100%; min-width: 0; max-width: none; height: 42px; margin: 0;
