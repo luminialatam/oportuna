@@ -45,7 +45,8 @@ assert.equal(opportunityAmountLabel({ monto_estimado: null, monto_estado: 'unver
 assert.equal(opportunityPrimaryFacts({}).amount, null, 'unknown amounts stay out of the primary card facts');
 const appSource = readFileSync('src/App.tsx', 'utf8');
 assert.doesNotMatch(appSource, /👋/u, 'dashboard greeting has no hand emoji');
-assert.match(appSource, /section !== 'Resumen' && <div className="flex items-center gap-2 text-xs text/ , 'Resumen is omitted from the breadcrumb while other sections keep context');
+assert.doesNotMatch(appSource, /section !== 'Resumen' && <div className="flex items-center gap-2 text-xs text/, 'the header has no redundant section breadcrumb');
+assert.match(appSource, /\{\/\* Primary navigation/, 'navigation remains in the sidebar');
 assert.match(appSource, /className="summary-company-selector"/, 'active company is displayed in the header');
 const sidebarMarkup = appSource.split('{/* Brand header */}')[1]?.split('{/* Primary navigation')[0] ?? '';
 assert.doesNotMatch(sidebarMarkup, /Empresa activa/, 'active company block is removed from below the logo');

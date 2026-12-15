@@ -1,5 +1,5 @@
 import { DropdownSelect } from './DropdownSelect';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -1299,10 +1299,6 @@ function App() {
     }
   };
 
-  const todayLabel = useMemo(
-    () => new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()),
-    []
-  );
   const greetingName = auth?.firstName?.trim()
     || auth?.email.split('@')[0].split(/[._-]/)[0].replace(/^./, (letter) => letter.toLocaleUpperCase('es-CL'))
     || 'Hola';
@@ -1385,8 +1381,6 @@ function App() {
     },
     ...(isPlatformAdmin ? [{ label: 'Herramientas internas', items: [{ name: 'Centro de Pruebas', icon: FlaskConical, isSandbox: true }, { name: 'Enriquecimiento de búsqueda', icon: Database }] }] : []),
   ];
-  const activeNavItem = navGroups.flatMap((group) => group.items).find((item) => item.name === section);
-  const activeSectionLabel = activeNavItem && 'label' in activeNavItem && activeNavItem.label ? activeNavItem.label : section;
   const browseAgile = () => {
     setSearch('');
     setPage(1);
@@ -1416,6 +1410,17 @@ function App() {
             <div className="flex min-w-0 items-center">
               <BrandLogo alt="Leasy.cl" className={`block max-w-full object-contain ${sidebarCollapsed ? 'sidebar-brand-logo-collapsed' : ''}`} />
             </div>
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+              className="hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#687184] transition-colors hover:bg-[#F7F5FF] hover:text-[#5636D9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0]"
+              aria-label={sidebarCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="app-primary-sidebar"
+              title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+            >
+              {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+            </button>
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
@@ -1512,7 +1517,7 @@ function App() {
       )}
 
       {/* MAIN CONTENT AREA */}
-      <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'lg:ml-24' : 'lg:ml-64'} flex flex-col min-h-screen transition-[margin] duration-200`}>
+      <div className={`app-main-shell min-w-0 flex-1 ${sidebarCollapsed ? 'lg:ml-24' : 'lg:ml-64'} flex flex-col min-h-screen transition-[margin] duration-200`}>
         {/* TOPBAR */}
         <header className={`summary-topbar h-14 bg-white border-b border-[#E1E4EA] px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-sm ${section === 'Resumen' ? 'summary-topbar-home' : ''}`}>
           <div className="summary-topbar-identity flex items-center gap-3">
@@ -1523,52 +1528,6 @@ function App() {
             >
               <Menu size={18} />
             </button>
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-              className="hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#687184] transition-colors hover:bg-[#F7F5FF] hover:text-[#5636D9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0]"
-              aria-label={sidebarCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
-              aria-expanded={!sidebarCollapsed}
-              aria-controls="app-primary-sidebar"
-              title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-            >
-              {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
-            </button>
-            {section !== 'Resumen' && <div className="flex items-center gap-2 text-xs text-[#5D6472]">
-              <span className="font-semibold text-[#5636D9]">{activeSectionLabel}</span>
-            </div>}
-          </div>
-
-          <form className="summary-topbar-search" onSubmit={beginSummarySearch} role="search">
-            <Search size={17} aria-hidden="true" />
-            <input
-              id="global-opportunity-search"
-              name="globalSearch"
-              aria-label="Búsqueda global de oportunidades"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar licitaciones, compras ágiles o palabras clave…"
-            />
-          </form>
-
-          <div className="summary-topbar-actions flex items-center gap-3 text-xs">
-            <button type="button" onClick={browseAgile} className="summary-agile-action inline-flex h-8 w-8 items-center justify-center gap-2 rounded-lg border border-[#DCD5FF] bg-[#F7F5FF] px-0 font-semibold text-[#5636D9] shadow-[0_1px_2px_rgba(86,54,217,0.06)] transition-colors hover:border-[#BEB0FF] hover:bg-[#F0ECFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0] sm:h-9 sm:w-auto sm:px-3" title="Explorar compras ágiles vigentes" aria-label="Buscar compras ágiles">
-              <Search size={14} aria-hidden="true" /> <span className="hidden sm:inline">Compra Ágil</span>
-            </button>
-            <button type="button" onClick={() => goToSection('Mercado Público')} className="summary-topbar-public-link hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white px-3 font-semibold text-[#5D6472] hover:border-[#5636D9] hover:text-[#5636D9]" title="Mercado Público"><Puzzle size={14}/><span>Mercado Público</span></button>
-            <button type="button" onClick={() => goToSection('Plan y suscripción')} className="summary-topbar-plans-link hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#5636D9] px-3 font-semibold text-white hover:bg-[#4b2ec7]" title="Ver planes"><CreditCard size={14}/><span>Ver planes</span></button>
-            <button
-              type="button"
-              onClick={() => goToSection('Buscar oportunidades')}
-              aria-label="Buscar oportunidades"
-              className="summary-mobile-search lg:hidden h-8 w-8 rounded-lg border border-[#E1E4EA] text-[#5D6472] hover:bg-[#F8F9FA] flex items-center justify-center"
-            >
-              <Search size={16} />
-            </button>
-            <span className="summary-topbar-date hidden 2xl:flex items-center gap-1.5 text-[#5D6472] bg-[#F8F9FA] px-3 py-1 rounded-full border border-[#E1E4EA]">
-              <Clock3 size={13} className="text-[#8A92A6]" />
-              {todayLabel}
-            </span>
 
             <div className="summary-company-selector" title={`Empresa activa: ${auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa'}`}>
               <Building2 size={15} aria-hidden="true" />
@@ -1585,13 +1544,32 @@ function App() {
                 </DropdownSelect>
               ) : <span className="summary-company-name">{auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Mi Empresa'}</span>}
             </div>
+          </div>
 
+          <form className="summary-topbar-search" onSubmit={beginSummarySearch} role="search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              id="global-opportunity-search"
+              name="globalSearch"
+              aria-label="Búsqueda global de oportunidades"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar oportunidades…"
+            />
+          </form>
+
+          <div className="summary-topbar-actions flex items-center gap-3 text-xs">
+            <button type="button" onClick={browseAgile} className="summary-agile-action inline-flex h-8 w-8 items-center justify-center gap-2 rounded-lg border border-[#DCD5FF] bg-[#F7F5FF] px-0 font-semibold text-[#5636D9] shadow-[0_1px_2px_rgba(86,54,217,0.06)] transition-colors hover:border-[#BEB0FF] hover:bg-[#F0ECFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B73F0] sm:h-9 sm:w-auto sm:px-3" title="Explorar compras ágiles vigentes" aria-label="Buscar compras ágiles">
+              <Search size={14} aria-hidden="true" /> <span className="hidden sm:inline">Compra Ágil</span>
+            </button>
+            <button type="button" onClick={() => goToSection('Mercado Público')} className="summary-topbar-public-link hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E1E4EA] bg-white px-3 font-semibold text-[#5D6472] hover:border-[#5636D9] hover:text-[#5636D9]" title="Mercado Público"><Puzzle size={14}/><span>Mercado Público</span></button>
+            <button type="button" onClick={() => goToSection('Plan y suscripción')} className="summary-topbar-plans-link hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#5636D9] px-3 font-semibold text-white hover:bg-[#4b2ec7]" title="Ver planes"><CreditCard size={14}/><span>Ver planes</span></button>
             <button
               onClick={() => void acceptInvitationPrompt()}
               type="button"
               aria-label="Aceptar invitación"
               title="Aceptar invitación"
-              className="hidden md:flex w-8 items-center justify-center gap-1.5 h-8 px-0 rounded-lg border border-[#E1E4EA] text-[#5D6472] hover:bg-[#F8F9FA] transition-colors 2xl:w-auto 2xl:px-3"
+              className="summary-invite-action inline-flex w-8 items-center justify-center gap-1.5 h-8 px-0 rounded-lg border border-[#E1E4EA] text-[#5D6472] hover:bg-[#F8F9FA] transition-colors"
             >
               <MailPlus size={14} />
               <span className="hidden 2xl:inline">Aceptar invitación</span>
@@ -1740,13 +1718,6 @@ function App() {
             <div className="summary-page space-y-6">
               <section className="summary-welcome flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="summary-context flex flex-wrap items-center gap-2 mb-2">
-                    <span className="summary-company-chip">
-                      <Building2 size={14} />
-                      {auth.memberships.find((membership) => membership.companyId === auth.activeCompanyId)?.companyName || 'Empresa activa'}
-                    </span>
-                    <span className="summary-date-chip"><Clock3 size={13} /> {todayLabel}</span>
-                  </div>
                   <h1 className="text-2xl sm:text-3xl font-bold text-[#171A24] tracking-tight flex items-center gap-2">
                     Buenos días, {greetingName}
                   </h1>
