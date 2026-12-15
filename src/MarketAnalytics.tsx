@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readApiJson } from './apiResponse';
 import {
   Activity,
   ArrowRight,
@@ -21,7 +22,7 @@ type Listing = {
   moneda: string | null;
 };
 
-type MarketSummary = {
+export type MarketSummary = {
   total: number;
   estados: { codigoEstado: number | null; total: number }[];
   ultimaSincronizacion: {
@@ -73,7 +74,7 @@ export function MarketAnalytics({
   useEffect(() => {
     let active = true;
     void fetch('/api/company/analytics/top-buyers', { credentials: 'same-origin', cache: 'no-store' })
-      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || 'No se pudo cargar el ranking.'); return data; })
+      .then(async (response) => { const data = await readApiJson<{ buyers?: { buyer: string; total: number }[]; error?: string }>(response); if (!response.ok) throw new Error(data.error || 'No se pudo cargar el ranking.'); return data; })
       .then((data) => { if (active) { setTopBuyers(data.buyers ?? []); setBuyersError(''); } })
       .catch((error) => { if (active) setBuyersError(error instanceof Error ? error.message : 'No se pudo cargar el ranking.'); });
     return () => { active = false; };
