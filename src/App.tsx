@@ -1,3 +1,4 @@
+import { readApiJson } from './apiResponse';
 import { DropdownSelect } from './DropdownSelect';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -123,6 +124,7 @@ const SECTION_PATHS: Record<string, string> = {
 const PATH_SECTIONS = Object.fromEntries(
   Object.entries(SECTION_PATHS).map(([name, path]) => [path, name])
 ) as Record<string, string>;
+PATH_SECTIONS['/inteligencia-mercado'] = 'Analítica';
 let csrfToken = '';
 
 function hasStoredSessionMarker() {
@@ -176,7 +178,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
     headers.set('X-CSRF-Token', csrfToken);
   }
   const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
-  const data = await response.json();
+  const data = await readApiJson<any>(response);
   if (!response.ok) {
     const message = data.error || 'No fue posible completar la solicitud.';
     const reference = typeof data.requestId === 'string' && data.requestId ? ` Referencia: ${data.requestId}.` : '';
@@ -906,10 +908,10 @@ function App() {
   }, [authState, auth?.activeCompanyId]);
 
   useEffect(() => {
-    if (location.pathname === '/inteligencia-mercado' && auth?.activeCompanyId && companyPlanCompanyId === auth.activeCompanyId && companyPlan && !companyPlan.plan?.marketAnalytics) {
-      navigate('/planes', { replace: true });
+    if (location.pathname === '/inteligencia-mercado') {
+      navigate('/inteligencia-mercado/analitica' + location.search + location.hash, { replace: true });
     }
-  }, [location.pathname, auth?.activeCompanyId, companyPlanCompanyId, companyPlan, navigate]);
+  }, [location.pathname, location.search, location.hash, navigate]);
 
   // Restore server-backed sessions after reloads. A temporary backend restart must not
   // be mistaken for an anonymous session or turn a valid cookie into a blank login.
@@ -1359,8 +1361,7 @@ function App() {
         { name: 'Buscar oportunidades', label: 'Licitaciones', icon: Search },
         { name: 'Oportunidades', icon: Sparkles },
         { name: 'Agentes IA', icon: FileSearch },
-        { name: 'Inteligencia de mercado', label: 'Analítica de Mercado', icon: BarChart3 },
-        { name: 'Analítica', label: 'Panel analítico', icon: BarChart3, subItem: true },
+        { name: 'Analítica', label: 'Analítica de Mercado', icon: BarChart3 },
       ],
     },
     {
@@ -2207,26 +2208,25 @@ function App() {
             />
           )}
 
-          {/* SECTION: INTELIGENCIA DE MERCADO (Stitch 4) */}
-          {section === 'Inteligencia de mercado' && (
-            <MarketAnalytics
-              summary={summary}
-              health={health}
-              error={error}
-              onOpenListing={(code) => void openDetail(code)}
-              onViewListings={() => goToSection('Buscar oportunidades')}
-              onOpenAnalytics={() => goToSection('Analítica')}
-              onRetry={() => void refresh()}
-            />
-          )}
-
           {section === 'Analítica' && (
-              <AnalyticsWorkspace
+            <AnalyticsWorkspace
               key={auth.activeCompanyId}
               request={api}
               csrfToken={auth.csrfToken}
               onOpenListing={(code) => void openDetail(code)}
               onViewOpportunities={() => goToSection('Oportunidades')}
+              indexOverview={companyPlanCompanyId === auth.activeCompanyId && companyPlan?.plan?.marketAnalytics ? (
+                <MarketAnalytics
+                  embedded
+                  summary={summary}
+                  health={health}
+                  error={error}
+                  onOpenListing={(code) => void openDetail(code)}
+                  onViewListings={() => goToSection('Buscar oportunidades')}
+                  onOpenAnalytics={() => goToSection('Analítica')}
+                  onRetry={() => void refresh()}
+                />
+              ) : undefined}
             />
           )}
 
