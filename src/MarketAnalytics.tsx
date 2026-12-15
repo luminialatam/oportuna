@@ -36,6 +36,7 @@ type MarketSummary = {
 };
 
 type Props = {
+  embedded?: boolean;
   summary: MarketSummary | null;
   health: { ok: boolean; apiConfigured: boolean; mysql: boolean } | null;
   error?: string;
@@ -58,6 +59,7 @@ const stateLabels: Record<number, string> = {
 const count = (value: number) => new Intl.NumberFormat('es-CL').format(value);
 
 export function MarketAnalytics({
+  embedded = false,
   summary,
   health: _health,
   error,
@@ -85,7 +87,7 @@ export function MarketAnalytics({
   return (
     <div className="space-y-6">
       {/* Header with Source Label */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {!embedded && <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[11px] font-bold text-[#5636D9] uppercase tracking-wider">
@@ -106,7 +108,7 @@ export function MarketAnalytics({
           <BarChart3 size={16} /> Abrir analítica <ArrowRight size={15} />
         </button>
 
-      </div>
+      </div>}
 
       {error && (
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center justify-between">

@@ -82,13 +82,13 @@ function DataPanel({ title, subtitle, icon: Icon, className = '', children }: { 
   return <section className={`analytics-panel ${className}`.trim()}><header><div className="analytics-panel-icon"><Icon size={17} /></div><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></header>{children}</section>;
 }
 
-export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOpportunities }: { request: Request; csrfToken: string; onOpenListing: (code: string) => void; onViewOpportunities: () => void }) {
+export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOpportunities, indexOverview }: { request: Request; csrfToken: string; onOpenListing: (code: string) => void; onViewOpportunities: () => void; indexOverview?: React.ReactNode }) {
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [applied, setApplied] = useState<Filters>(initialFilters);
   const [data, setData] = useState<Analytics | null>(null);
   const [views, setViews] = useState<SavedView[]>([]);
   const [viewName, setViewName] = useState('');
-  const [tab, setTab] = useState<(typeof tabs)[number]['id']>('market');
+  const [tab, setTab] = useState<(typeof tabs)[number]['id'] | 'index'>('market');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -171,9 +171,19 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
   const amountHeadline = data?.summary.amountComparable ? money(data.summary.amountClp) : 'No comparable';
   const monthCoverageText = data ? `${fmt(data.coverage.total)} fichas • ${fmt(data.coverage.listingsWithItems)} con partidas` : '';
 
+  const tabNavigation = <div className="analytics-tabs" role="tablist" aria-label="Vistas de analítica">
+    {tabs.map(({ id, label, icon: Icon }) => <button type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} key={id} onClick={() => setTab(id)}><Icon size={16} />{label}</button>)}
+    {indexOverview && <button type="button" role="tab" aria-selected={tab === 'index'} className={tab === 'index' ? 'is-active' : ''} onClick={() => setTab('index')}><BarChart3 size={16} />Índice general</button>}
+  </div>;
+  if (tab === 'index' && indexOverview) return <main className="analytics-workspace">
+    <div className="analytics-heading"><div><div className="analytics-eyebrow"><BarChart3 size={15} /> Inteligencia de mercado</div><h1>Analítica de Mercado</h1><p>Distribución del índice local y compradores recientes.</p></div></div>
+    {tabNavigation}
+    <section role="tabpanel">{indexOverview}</section>
+  </main>;
+
   return <main className="analytics-workspace">
     <div className="analytics-heading">
-      <div><div className="analytics-eyebrow"><BarChart3 size={15} /> Inteligencia de mercado</div><h1>Analítica para decidir</h1><p>Entiende quién compra, qué categorías se mueven y cómo avanza tu equipo. Cada cifra indica su cobertura y fuente.</p></div>
+      <div><div className="analytics-eyebrow"><BarChart3 size={15} /> Inteligencia de mercado</div><h1>Analítica de Mercado</h1><p>Entiende quién compra, qué categorías se mueven y cómo avanza tu equipo. Cada cifra indica su cobertura y fuente.</p></div>
       <div className="analytics-heading-actions"><button className="analytics-refresh" type="button" onClick={() => { setError(''); setApplied((current) => ({ ...current })); }} disabled={loading}><RefreshCw size={15} className={loading ? 'analytics-spin' : ''} />{loading ? 'Actualizando…' : 'Actualizar'}</button><button className="analytics-export" type="button" title="Exporta hasta 20.000 fichas que cumplen los filtros actuales" onClick={() => void exportCsv()} disabled={exporting || loading}><ArrowDownToLine size={16} />{exporting ? 'Preparando CSV…' : 'Exportar CSV'}</button></div>
     </div>
 
@@ -211,7 +221,7 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
       </article>
     </section>
 
-    <div className="analytics-tabs" role="tablist" aria-label="Vistas de analítica">{tabs.map(({ id,label,icon: Icon }) => <button type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} key={id} onClick={() => setTab(id)}><Icon size={16} />{label}</button>)}</div>
+    {tabNavigation}
 
     {error && <div className="analytics-message is-error" role="alert">{error}<button type="button" onClick={() => setApplied({ ...applied })}><RefreshCw size={14} /> Reintentar</button></div>}
     {notice && <div className="analytics-message is-success" role="status"><Check size={15} />{notice}</div>}
@@ -282,6 +292,7 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
 
       <footer className="analytics-methodology"><InfoIcon /><div><b>Fuente y alcance</b><p>{data.methodology.source} La cobertura de este análisis es de {fmt(data.coverage.total)} fichas en el período. {data.methodology.amount}</p></div><details><summary>Ver criterios de lectura <ChevronDown size={14} /></summary><ul><li>{data.methodology.categories}</li><li>{data.methodology.competitors}</li><li>{data.methodology.performance}</li></ul></details></footer>
     </>}
+
   </main>;
 }
 
