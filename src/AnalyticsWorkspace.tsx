@@ -1,4 +1,5 @@
 import { DropdownSelect } from './DropdownSelect';
+import type { MarketSummary } from './MarketAnalytics';
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDownToLine, BarChart3, BookmarkPlus, Building2, CalendarDays, Check, ChevronDown, CircleHelp, Layers3, LoaderCircle, MapPin, PackageSearch, RefreshCw, Search, Trash2, Trophy } from 'lucide-react';
 import './AnalyticsWorkspace.css';
@@ -82,7 +83,7 @@ function DataPanel({ title, subtitle, icon: Icon, className = '', children }: { 
   return <section className={`analytics-panel ${className}`.trim()}><header><div className="analytics-panel-icon"><Icon size={17} /></div><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></header>{children}</section>;
 }
 
-export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOpportunities, indexOverview }: { request: Request; csrfToken: string; onOpenListing: (code: string) => void; onViewOpportunities: () => void; indexOverview?: React.ReactNode }) {
+export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOpportunities, indexOverview }: { request: Request; csrfToken: string; onOpenListing: (code: string) => void; onViewOpportunities: () => void; indexOverview?: (summary: MarketSummary) => React.ReactNode }) {
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [applied, setApplied] = useState<Filters>(initialFilters);
   const [data, setData] = useState<Analytics | null>(null);
@@ -178,7 +179,13 @@ export function AnalyticsWorkspace({ request, csrfToken, onOpenListing, onViewOp
   if (tab === 'index' && indexOverview) return <main className="analytics-workspace">
     <div className="analytics-heading"><div><div className="analytics-eyebrow"><BarChart3 size={15} /> Inteligencia de mercado</div><h1>Analítica de Mercado</h1><p>Distribución del índice local y compradores recientes.</p></div></div>
     {tabNavigation}
-    <section role="tabpanel">{indexOverview}</section>
+    <p className="analytics-caption">Índice del período {applied.dateFrom} a {applied.dateTo}. Ajusta el período en Mercado.</p>
+    <section role="tabpanel">{data ? indexOverview({
+      total: data.summary.total,
+      estados: data.states.map(row => ({ codigoEstado: row.state, total: row.total })),
+      ultimaSincronizacion: null,
+      ultimasLicitaciones: [],
+    }) : error ? <div role="alert" className="analytics-message is-error">{error}<button type="button" onClick={() => setApplied({ ...applied })}>Reintentar</button></div> : <div className="analytics-loading"><LoaderCircle size={20} className="analytics-spin" /> Cargando índice…</div>}</section>
   </main>;
 
   return <main className="analytics-workspace">

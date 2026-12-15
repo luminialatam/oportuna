@@ -1724,6 +1724,7 @@ function App() {
 
           {section === 'Resumen' && (
             <div className="summary-page space-y-6">
+              {error && <div role="alert" className="analytics-message is-error">{error}<button type="button" onClick={() => void refresh()}>Reintentar</button></div>}
               <section className="summary-welcome flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="min-w-0">
                   <h1 className="text-2xl sm:text-3xl font-bold text-[#171A24] tracking-tight flex items-center gap-2">
@@ -2222,12 +2223,11 @@ function App() {
               csrfToken={auth.csrfToken}
               onOpenListing={(code) => void openDetail(code)}
               onViewOpportunities={() => goToSection('Oportunidades')}
-              indexOverview={companyPlanCompanyId === auth.activeCompanyId && companyPlan?.plan?.marketAnalytics ? (
+              indexOverview={companyPlanCompanyId === auth.activeCompanyId && companyPlan?.plan?.marketAnalytics ? (indexSummary) => (
                 <MarketAnalytics
                   embedded
-                  summary={summary}
+                  summary={indexSummary}
                   health={health}
-                  error={error}
                   onOpenListing={(code) => void openDetail(code)}
                   onViewListings={() => goToSection('Buscar oportunidades')}
                   onOpenAnalytics={() => goToSection('Analítica')}
