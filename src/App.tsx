@@ -1049,16 +1049,23 @@ function App() {
 
   const refresh = useCallback(async () => {
     if (authState !== 'authenticated') return;
-    try {
-      const [h, s] = await Promise.all([api<Health>('/api/health'), api<Summary>('/api/resumen')]);
-      setHealth(h);
-      setSummary(s);
-      if (section === 'Configuración' && auth?.activeCompanyId && isAdmin) {
-        setConfig(await api<any>('/api/configuracion'));
-      }
+    const [healthResult, summaryResult] = await Promise.allSettled([
+      api<Health>('/api/health'),
+      api<Summary>('/api/resumen'),
+    ]);
+    if (healthResult.status === 'fulfilled') setHealth(healthResult.value);
+    if (summaryResult.status === 'fulfilled') {
+      setSummary(summaryResult.value);
       setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo conectar con el servidor.');
+    } else {
+      setError('No se pudo actualizar el índice de mercado. Intenta nuevamente.');
+    }
+    if (section === 'Configuración' && auth?.activeCompanyId && isAdmin) {
+      try {
+        setConfig(await api<any>('/api/configuracion'));
+      } catch (error) {
+        setError(error instanceof Error ? error.message : 'No se pudo cargar la configuración.');
+      }
     }
   }, [authState, auth?.activeCompanyId, isAdmin, section]);
 
