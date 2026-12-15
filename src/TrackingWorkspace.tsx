@@ -1,3 +1,4 @@
+import { readApiJson } from './apiResponse';
 import { DropdownSelect } from './DropdownSelect';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { TrackingCalendar } from './TrackingCalendar';
@@ -50,7 +51,7 @@ async function request<T>(url: string, options?: RequestInit, csrfToken = ''): P
     headers.set('X-CSRF-Token', csrfToken);
   }
   const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
-  const data = await response.json();
+  const data = await readApiJson<any>(response);
   if (!response.ok) throw new Error(data.error || 'No se pudo completar la solicitud.');
   return data as T;
 }
@@ -103,6 +104,7 @@ export function TrackingWorkspace({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
@@ -115,6 +117,7 @@ export function TrackingWorkspace({
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     setError('');
     try {
       const params = new URLSearchParams();
@@ -123,10 +126,11 @@ export function TrackingWorkspace({
       const result = await request<{ items: Tracked[]; counts: Record<string, number> }>(
         `/api/company/tracking?${params}`
       );
+      if (!Array.isArray(result.items) || !result.counts || typeof result.counts !== 'object') throw new Error('El servicio devolvió un tablero incompleto. Intenta nuevamente.');
       setItems(result.items);
       setCounts(result.counts);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo cargar Seguimiento.');
+      setLoadError(e instanceof Error ? e.message : 'No se pudo cargar Seguimiento.');
     } finally {
       setLoading(false);
     }
@@ -287,6 +291,13 @@ export function TrackingWorkspace({
           <LoaderCircle size={24} className="spin mx-auto text-[#5636D9] mb-2" />
           Cargando tu tablero de seguimiento…
         </div>
+      ) : loadError ? (
+        <section role="alert" className="rounded-xl border border-[#F2C8C8] bg-white p-6 text-sm text-[#5D6472]">
+          <h2 className="font-bold text-[#171A24]">No se pudo cargar el seguimiento</h2>
+          <p className="mt-2">{loadError}</p>
+          <p className="mt-1">Tus oportunidades guardadas no se han modificado.</p>
+          <button type="button" onClick={() => void load()} className="mt-4 rounded-lg bg-[#5636D9] px-4 py-2 font-semibold text-white">Reintentar</button>
+        </section>
       ) : items.length === 0 ? (
         <section className="overflow-hidden rounded-2xl border border-[#DED8FF] bg-white shadow-sm">
           {pipelineTotal === 0 && !query && !filter ? (
