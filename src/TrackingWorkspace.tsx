@@ -1,6 +1,7 @@
 import { readApiJson } from './apiResponse';
+import { readTracking } from './trackingRead';
 import { DropdownSelect } from './DropdownSelect';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { TrackingCalendar } from './TrackingCalendar';
 import { OpportunityTeamPanel } from './OpportunityTeamPanel';
 import { OpportunityOutcomePanel, outcomeLabels, type OpportunityOutcome } from './OpportunityOutcomePanel';
@@ -112,10 +113,14 @@ export function TrackingWorkspace({
   const [activeNotesId, setActiveNotesId] = useState<number | null>(null);
   const [activeTeamCode, setActiveTeamCode] = useState<string | null>(null);
   const [activeOutcomeId, setActiveOutcomeId] = useState<number | null>(null);
+  const activeLoad = useRef<AbortController | null>(null);
   const pipelineTotal = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const exploreOpportunities = onExplore ?? (() => window.location.assign('/buscar'));
 
   const load = useCallback(async () => {
+    activeLoad.current?.abort();
+    const controller = new AbortController();
+    activeLoad.current = controller;
     setLoading(true);
     setLoadError('');
     setError('');
@@ -123,22 +128,25 @@ export function TrackingWorkspace({
       const params = new URLSearchParams();
       if (filter) params.set('estado', filter);
       if (query.trim()) params.set('q', query.trim());
-      const result = await request<{ items: Tracked[]; counts: Record<string, number> }>(
-        `/api/company/tracking?${params}`
+      const suffix = params.size ? `?${params}` : '';
+      const result = await readTracking<{ items: Tracked[]; counts: Record<string, number> }>(
+        `/api/company/tracking${suffix}`, controller.signal
       );
+      if (controller.signal.aborted) return;
       if (!Array.isArray(result.items) || !result.counts || typeof result.counts !== 'object') throw new Error('El servicio devolvió un tablero incompleto. Intenta nuevamente.');
       setItems(result.items);
       setCounts(result.counts);
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : 'No se pudo cargar Seguimiento.');
+    } catch (error) {
+      if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : 'No se pudo cargar Seguimiento.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [filter, query]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const timer = window.setTimeout(() => void load(), query.trim() ? 300 : 0);
+    return () => { window.clearTimeout(timer); activeLoad.current?.abort(); };
+  }, [load, query]);
 
   const update = async (id: number, body: unknown) => {
     setBusy(id);
