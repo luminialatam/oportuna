@@ -535,7 +535,16 @@ app.delete('/api/analytics/views/:id',requireDb,requireCompanyRole('admin','coll
 const trackedStateSchema=z.enum(trackingStates);
 const trackingOutcomeSchema=z.object({outcome:z.enum(trackingOutcomes),offerAmount:z.number().finite().nonnegative().max(9999999999999999).nullable(),awardedAmount:z.number().finite().nonnegative().max(9999999999999999).nullable(),actualCost:z.number().finite().nonnegative().max(9999999999999999).nullable(),currency:z.enum(trackingCurrencies),sourceType:z.enum(['official','company']),sourceUrl:z.string().trim().url().max(2048).refine(value=>new URL(value).protocol==='https:','La fuente debe usar HTTPS.').nullable(),decidedAt:z.string().date().nullable(),notes:z.string().trim().max(2000).nullable()}).strict();
 app.get('/api/company/tracking/lookup',requireDb,requestLimit(120,60_000),async(req,res,next)=>{try{const codigo=z.string().trim().min(1).max(100).parse(req.query.codigo);res.json(await getTrackedStatus(codigo));}catch(error){next(error);}});
-app.get('/api/company/tracking',requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{const estado=String(req.query.estado??'');const q=String(req.query.q??'').slice(0,120);const [items,counts]=await Promise.all([listTrackedOpportunities({estado,q}),getTrackedCounts()]);res.json({items,counts});}catch(error){next(error);}});
+app.get('/api/company/tracking',(_req,res,next)=>{
+  const started=Date.now();
+  res.set('Cache-Control','private, no-store');
+  res.set('X-Request-Id',String(res.locals.requestId));
+  res.on('finish',()=>{
+    const duration=Date.now()-started;
+    if(res.statusCode>=500||duration>2000) console.warn(`[tracking] read status=${res.statusCode} duration_ms=${duration} ref=${res.locals.requestId}`);
+  });
+  next();
+},requireDb,requestLimit(60,60_000),async(req,res,next)=>{try{const estado=String(req.query.estado??'');const q=String(req.query.q??'').slice(0,120);const [items,counts]=await Promise.all([listTrackedOpportunities({estado,q}),getTrackedCounts()]);res.json({items,counts});}catch(error){next(error);}});
 app.post('/api/company/tracking',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(30,60_000),async(req,res,next)=>{try{const body=z.object({codigo:z.string().trim().min(1).max(100)}).parse(req.body);const item=await saveTrackedOpportunity(body.codigo);if(!item)return res.status(404).json({error:'La licitación no existe en los registros locales.'});res.status(201).json(item);}catch(error){next(error);}});
 app.patch('/api/company/tracking/:id',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(60,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().positive().parse(req.params.id);const body=z.object({estado:trackedStateSchema.optional(),notes:z.string().trim().max(5000).nullable().optional()}).refine(value=>value.estado!==undefined||value.notes!==undefined).parse(req.body);if(!await updateTrackedOpportunity(id,body))return res.status(404).json({error:'No se encontró la oportunidad en este espacio local.'});res.json({ok:true});}catch(error){next(error);}});
 app.delete('/api/company/tracking/:id',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(30,60_000),async(req,res,next)=>{try{if(!await deleteTrackedOpportunity(z.coerce.number().int().positive().parse(req.params.id)))return res.status(404).json({error:'No se encontró la oportunidad en este espacio local.'});res.json({ok:true});}catch(error){next(error);}});
