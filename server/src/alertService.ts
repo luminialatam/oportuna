@@ -38,23 +38,20 @@ export async function evaluateAlertsForCompany(companyId:number,at = new Date())
   const [dates]=await pool.query<any[]>(`SELECT d.id,d.tracking_id,d.label,d.due_at,d.completed,t.codigo_externo,l.nombre
     FROM company_opportunity_dates d JOIN company_opportunity_tracking t ON t.id=d.tracking_id AND t.company_id=d.company_id
     JOIN licitaciones l ON l.codigo_externo=t.codigo_externo WHERE d.company_id=?`,[companyId]);
-  const add=async(input:{opportunityId:number;key:string;type:AlertType;title:string;message:string;due:Date})=>{
-    activeKeys.add(input.key);
-    const [result]=await pool.execute<any>(`INSERT IGNORE INTO company_alerts (company_id,opportunity_id,alert_type,alert_key,title,message,due_at)
-      VALUES (?,?,?,?,?,?,?)`,[companyId,input.opportunityId,input.type,input.key,input.title,input.message,sqlUtc(input.due)]);
-    created+=Number(result.affectedRows??0);
-  };
+  const opportunitiesById=new Map(opportunities.map(row=>[Number(row.id),row]));
+  const pending: {opportunityId:number;key:string;type:AlertType;title:string;message:string;due:Date}[]=[];
+  const add=(input:typeof pending[number])=>{activeKeys.add(input.key);pending.push(input);};
   for(const opportunity of opportunities){
     const id=Number(opportunity.id);const code=String(opportunity.codigo_externo);const title=String(opportunity.nombre||code);const close=asDate(opportunity.fecha_cierre);
     if(opportunity.estado!=='discarded'&&opportunity.estado!=='submitted'&&close){
       const alert=closingAlert(close,now);
-      if(alert){const due=close.toISOString();const key=`closing:${id}:${due}:${alert.threshold}`;await add({opportunityId:id,key,type:alert.type,title:alert.title,message:`${title} · ${code}. Fecha de cierre: ${displayDate.format(close)} (hora de Santiago).`,due:close});}
+      if(alert){const due=close.toISOString();const key=`closing:${id}:${due}:${alert.threshold}`;add({opportunityId:id,key,type:alert.type,title:alert.title,message:`${title} · ${code}. Fecha de cierre: ${displayDate.format(close)} (hora de Santiago).`,due:close});}
     }
   }
   const dateEventKeys=new Map<number,string>();
   for(const event of dates){
     if(Boolean(event.completed))continue;
-    const opportunity=opportunities.find(row=>Number(row.id)===Number(event.tracking_id));if(!opportunity||['discarded','submitted'].includes(String(opportunity.estado)))continue;
+    const opportunity=opportunitiesById.get(Number(event.tracking_id));if(!opportunity||['discarded','submitted'].includes(String(opportunity.estado)))continue;
     const due=asDate(event.due_at);if(!due)continue;
     let type:AlertType|null=null;let title='';
     if(due.getTime()<now.getTime()){type='followup_overdue';title='Una actividad de seguimiento está atrasada';}
@@ -62,20 +59,34 @@ export async function evaluateAlertsForCompany(companyId:number,at = new Date())
     else if(due.getTime()<=now.getTime()+72*3_600_000){type='followup_upcoming';title='Una actividad de seguimiento se acerca';}
     if(!type)continue;
     const dueIso=due.toISOString();const eventKey=`followup:${Number(event.id)}:${dueIso}`;dateEventKeys.set(Number(event.id),eventKey);
-    const key=`${eventKey}:${type}`;await add({opportunityId:Number(event.tracking_id),key,type,title,message:`${event.label} · ${event.nombre||opportunity.nombre||event.codigo_externo} (${event.codigo_externo}). Vence: ${displayDate.format(due)} (hora de Santiago).`,due});
+    const key=`${eventKey}:${type}`;add({opportunityId:Number(event.tracking_id),key,type,title,message:`${event.label} · ${event.nombre||opportunity.nombre||event.codigo_externo} (${event.codigo_externo}). Vence: ${displayDate.format(due)} (hora de Santiago).`,due});
+  }
+  // Bound SQL size and keep INSERT IGNORE semantics for existing alert keys.
+  for(let offset=0;offset<pending.length;offset+=100){
+    const batch=pending.slice(offset,offset+100);
+    const values=batch.flatMap(item=>[companyId,item.opportunityId,item.type,item.key,item.title,item.message,sqlUtc(item.due)]);
+    const [result]=await pool.execute<any>(`INSERT IGNORE INTO company_alerts (company_id,opportunity_id,alert_type,alert_key,title,message,due_at)
+      VALUES ${batch.map(()=>'(?,?,?,?,?,?,?)').join(',')}`,values);
+    created+=Number(result.affectedRows??0);
   }
   // Dismiss stale closure dates, completed/deleted dates, changed dates and superseded follow-up urgency.
   const [existing]=await pool.query<any[]>(`SELECT id,opportunity_id,alert_type,alert_key FROM company_alerts WHERE company_id=? AND dismissed_at IS NULL`,[companyId]);
   const currentClosure=new Map(opportunities.map(row=>[Number(row.id),asDate(row.fecha_cierre)?.toISOString()??null]));
   const currentDateKeys=new Map(dates.map(row=>[Number(row.id),`followup:${Number(row.id)}:${asDate(row.due_at)?.toISOString()??''}`]));
+  const dismissIds=new Set<number>();
   for(const alert of existing){
     const type=String(alert.alert_type) as AlertType;const key=String(alert.alert_key);const opportunityId=Number(alert.opportunity_id);let stale=false;
-    if(type.startsWith('closing_')){const expected=currentClosure.get(opportunityId);stale=!expected||!key.startsWith(`closing:${opportunityId}:${expected}:`)||!activeKeys.has(key)||['discarded','submitted'].includes(String(opportunities.find(row=>Number(row.id)===opportunityId)?.estado));}
+    if(type.startsWith('closing_')){const expected=currentClosure.get(opportunityId);stale=!expected||!key.startsWith(`closing:${opportunityId}:${expected}:`)||!activeKeys.has(key)||['discarded','submitted'].includes(String(opportunitiesById.get(opportunityId)?.estado));}
     else {const match=/^followup:(\d+):/.exec(key);const dateId=match?Number(match[1]):0;const expected=currentDateKeys.get(dateId);stale=!expected||!key.startsWith(`${expected}:`)||!dateEventKeys.has(dateId);}
-    if(stale)await pool.execute('UPDATE company_alerts SET dismissed_at=UTC_TIMESTAMP() WHERE id=? AND company_id=? AND dismissed_at IS NULL',[alert.id,companyId]);
+    if(stale)dismissIds.add(Number(alert.id));
   }
   // Keep only the latest urgency notification active for each follow-up event.
-  for(const alert of existing){if(!String(alert.alert_type).startsWith('followup_'))continue;const match=/^(followup:\d+:[^:]+):/.exec(String(alert.alert_key));if(match&&dateEventKeys.has(Number(match[1].split(':')[1]))&&!activeKeys.has(String(alert.alert_key)))await pool.execute('UPDATE company_alerts SET dismissed_at=UTC_TIMESTAMP() WHERE id=? AND company_id=? AND dismissed_at IS NULL',[alert.id,companyId]);}
+  for(const alert of existing){if(!String(alert.alert_type).startsWith('followup_'))continue;const match=/^(followup:\d+:[^:]+):/.exec(String(alert.alert_key));if(match&&dateEventKeys.has(Number(match[1].split(':')[1]))&&!activeKeys.has(String(alert.alert_key)))dismissIds.add(Number(alert.id));}
+  const idsToDismiss=[...dismissIds];
+  for(let offset=0;offset<idsToDismiss.length;offset+=100){
+    const ids=idsToDismiss.slice(offset,offset+100);
+    await pool.execute(`UPDATE company_alerts SET dismissed_at=UTC_TIMESTAMP() WHERE company_id=? AND dismissed_at IS NULL AND id IN (${ids.map(()=>'?').join(',')})`,[companyId,...ids]);
+  }
   return {created,evaluatedAt:now.toISOString(),timezone:ZONE};
 }
 
