@@ -3,7 +3,7 @@ import pool from '../src/db.js';
 import { runWithCompanyContext } from '../src/companyRequestContext.js';
 import { clearCompanyMatchCache, getCompanyMatches } from '../src/companyService.js';
 import { hasProfileKeywordEvidence, profileKeywordEvidence } from '../src/commercialMatching.js';
-import { preserveMatchOrder } from '../src/opportunityFeedService.js';
+import { preserveMatchOrder, writeRecommendationStates } from '../src/opportunityFeedService.js';
 
 const originalQuery = pool.query;
 const originalFetch = globalThis.fetch;
@@ -37,6 +37,21 @@ const rows = [
 };
 
 try {
+  const writes: { sql: string; values: (number | string)[] }[] = [];
+  const codes = Array.from({ length: 205 }, (_, index) => `SIM-${index}`);
+  await writeRecommendationStates(77, 7, codes, async (sql, values) => { writes.push({ sql, values }); });
+  assert.deepEqual(writes.map(write => write.values.length / 3), [100, 100, 5]);
+  assert.deepEqual(writes.flatMap(write => write.values.filter((_, index) => index % 3 === 2)), codes);
+  for (const write of writes) {
+    assert.equal((write.sql.match(/\?/g) ?? []).length, write.values.length);
+    assert.match(write.sql, /ON DUPLICATE KEY UPDATE/);
+    for (let index = 0; index < write.values.length; index += 3) {
+      assert.equal(write.values[index], 77);
+      assert.equal(write.values[index + 1], 7);
+    }
+  }
+  await writeRecommendationStates(77, 7, [], async () => { throw new Error('empty batch wrote to SQL'); });
+  await assert.rejects(writeRecommendationStates(77, 7, ['SIM'], async () => { throw new Error('SQL failed'); }), /SQL failed/);
   assert.deepEqual(
     preserveMatchOrder([{ codigo_externo: 'A' }, { codigo_externo: 'B' }, { codigo_externo: 'C' }, { codigo_externo: 'A' }], new Set(['C', 'A'])).map(item => item.codigo_externo),
     ['A', 'C'],
