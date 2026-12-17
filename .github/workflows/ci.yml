@@ -93,6 +93,16 @@ jobs:
           DB_NAME: oportuna
         run: node scripts/prepareEmailTestDatabase.mjs
 
+      - name: Verify batched recommendation writes on isolated MySQL
+        env:
+          GITHUB_ACTIONS: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: oportuna
+        run: node --import tsx server/test/recommendationWrites.mysql.integration.ts
+
       - name: Verify official detail queue and quota on isolated MySQL
         env:
           GITHUB_ACTIONS: 'true'
