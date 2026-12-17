@@ -84,6 +84,9 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Verify batched CRM alert evaluation
+        run: node --import tsx server/test/alertBatches.unit.ts
+
       - name: Prepare isolated email integration schema
         env:
           DB_HOST: 127.0.0.1
