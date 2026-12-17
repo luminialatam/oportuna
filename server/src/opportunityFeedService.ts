@@ -23,6 +23,22 @@ function currentContext() {
   return { userId: context.userId, companyId: context.companyId };
 }
 
+// Bound statement size while avoiding one database round trip per visible match.
+export async function writeRecommendationStates(
+  companyId: number, userId: number, codes: string[],
+  execute: (sql: string, values: (number | string)[]) => Promise<unknown>,
+) {
+  const batchSize = 100;
+  for (let offset = 0; offset < codes.length; offset += batchSize) {
+    const batch = codes.slice(offset, offset + batchSize);
+    const values = batch.flatMap(code => [companyId, userId, code]);
+    await execute(`INSERT INTO company_user_opportunity_states (company_id,user_id,codigo_externo,first_recommended_at)
+      VALUES ${batch.map(() => '(?,?,?,UTC_TIMESTAMP())').join(',')}
+      ON DUPLICATE KEY UPDATE
+      first_recommended_at=IF(first_recommended_at IS NULL OR first_recommended_at<DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY),UTC_TIMESTAMP(),first_recommended_at)`, values);
+  }
+}
+
 export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
   const { userId, companyId } = currentContext();
   if (filter === 'discarded') {
@@ -34,8 +50,12 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     return { configured: true, total: rows.length, high: 0, medium: 0, closingSoon: 0, items: rows.map(row => ({ ...row, score: 0, level: 'discarded' })) };
   }
 
+  const matchStarted = Date.now();
   const matches = await getCompanyMatches({ includeAllItems: true });
+  const matchMs = Date.now() - matchStarted;
+  if (matchMs > 2000) console.warn(`[opportunity-feed] phase=match duration_ms=${matchMs}`);
   if (!matches.configured) return { ...matches, items: [] };
+  const transactionStarted = Date.now();
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -60,13 +80,8 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     const newCandidates = eligible.filter((item: any) => !alreadyShown.has(String(item.codigo_externo)));
     const newlyShown = newCandidates.slice(0, remaining);
     const visible = [...shownThisWeek, ...newlyShown];
-    for (const item of visible) {
-      await connection.execute(`INSERT INTO company_user_opportunity_states (company_id,user_id,codigo_externo,first_recommended_at)
-        VALUES (?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE
-        first_recommended_at=IF(first_recommended_at IS NULL OR first_recommended_at<DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY),UTC_TIMESTAMP(),first_recommended_at)`,
-      [companyId, userId, item.codigo_externo]);
-    }
     const codes = visible.map((item: any) => String(item.codigo_externo));
+    await writeRecommendationStates(companyId, userId, codes, (sql, values) => connection.execute(sql, values));
     const statesByCode = new Map<string, any>();
     if (codes.length) {
       const [states] = await connection.query<any[]>(`SELECT codigo_externo,read_at readAt,dismissed_at dismissedAt,first_recommended_at firstRecommendedAt
@@ -87,7 +102,11 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
       .filter((item: any) => !item.dismissedAt && (filter !== 'unread' || !item.readAt));
     return { ...matches, total: items.length, items };
   } catch (error) { await connection.rollback(); throw error; }
-  finally { connection.release(); }
+  finally {
+    connection.release();
+    const duration = Date.now() - transactionStarted;
+    if (duration > 2000) console.warn(`[opportunity-feed] phase=state_write duration_ms=${duration}`);
+  }
 }
 
 export async function markOpportunityRead(code: string) {
