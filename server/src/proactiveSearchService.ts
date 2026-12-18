@@ -36,7 +36,7 @@ export async function saveProactiveSearchPreferences(input:{enabled:boolean;freq
   return getProactiveSearchPreferences();
 }
 
-type ProactivePhase='MATCH'|'SAVE'|'QUEUE'|'DELIVERY'|'LOCK'|'DUE'|'CLAIM'|'RECOVERY';
+type ProactivePhase='MATCH'|'SAVE'|'QUEUE'|'DELIVERY'|'LOCK'|'LOCK_ACQUIRE'|'DUE'|'CLAIM'|'RECOVERY';
 class ProactivePhaseError extends Error {
   readonly code:string;
   constructor(phase:ProactivePhase){super('No se pudo completar una fase de búsqueda proactiva.');this.code='PROACTIVE_'+phase+'_FAILED';}
@@ -99,15 +99,20 @@ async function evaluateCompany(companyId:number,cutoff:Date|null){
   return {evaluated:Number(result.candidatesEvaluated??0),created,emailsQueued};
 }
 
-async function releaseLock(connection:Awaited<ReturnType<typeof pool.getConnection>>,_locked:boolean){
+async function releaseLock(connection:Awaited<ReturnType<typeof pool.getConnection>>,locked:boolean){
+  // An unsuccessful acquire may have left the connection in an uncertain state.
+  if(!locked){connection.destroy();return;}
   try{
-    // Also release after an uncertain GET_LOCK response.
-    await connection.query("SELECT RELEASE_LOCK('oportuna_proactive_search')");
+    const [rows]=await connection.query<any[]>("SELECT RELEASE_LOCK('oportuna_proactive_search') released");
+    if(Number(rows[0]?.released)!==1)throw new Error('release not confirmed');
     connection.release();
-  }catch{
-    // Never return a connection with an uncertain advisory lock to the pool.
+  }catch(error){
+    // Destroying the session also releases its advisory locks. Preserve the
+    // original work result/error instead of masking it with a cleanup error.
     connection.destroy();
-    throw new ProactivePhaseError('LOCK');
+    const raw=(error as {code?:unknown})?.code;
+    const code=typeof raw==='string'&&/^[A-Z0-9_]{1,50}$/.test(raw)?raw:'INTERNAL';
+    console.warn(`[proactive-search] lock_release_failed code=${code}`);
   }
 }
 
@@ -118,7 +123,8 @@ export async function runCurrentCompanyProactiveSearch(){
   if(!preferences.configuredProfiles)return {evaluated:0,created:0,configured:false,locked:false,completedAt:new Date().toISOString()};
   const connection=await pool.getConnection();let locked=false;
   try{
-    const [lockRows]=await phase('LOCK',()=>connection.query<any[]>("SELECT GET_LOCK('oportuna_proactive_search',0) acquired"));
+    const [lockRows]=await phase('LOCK_ACQUIRE',()=>connection.query<any[]>("SELECT GET_LOCK('oportuna_proactive_search',0) acquired"));
+    if(lockRows[0]?.acquired==null)throw new ProactivePhaseError('LOCK_ACQUIRE');
     locked=Number(lockRows[0]?.acquired)===1;
     if(!locked)return {evaluated:0,created:0,configured:true,locked:true,completedAt:null};
     const result=await evaluateCompany(companyId,null);
@@ -137,7 +143,8 @@ export async function runProactiveSearchPass(now=new Date()){
   const connection=await pool.getConnection();let locked=false;
   const summary={companies:0,evaluated:0,created:0,failed:0,emailsQueued:0,locked:false,failurePhases:{} as Record<string,number>};
   try{
-    const [lockRows]=await phase('LOCK',()=>connection.query<any[]>("SELECT GET_LOCK('oportuna_proactive_search',0) acquired"));
+    const [lockRows]=await phase('LOCK_ACQUIRE',()=>connection.query<any[]>("SELECT GET_LOCK('oportuna_proactive_search',0) acquired"));
+    if(lockRows[0]?.acquired==null)throw new ProactivePhaseError('LOCK_ACQUIRE');
     locked=Number(lockRows[0]?.acquired)===1;if(!locked){summary.locked=true;return summary;}
     const [companies]=await phase('DUE',()=>pool.query<any[]>(`SELECT company_id companyId,frequency,last_checked_at lastCheckedAt FROM company_proactive_search_preferences
       WHERE enabled=1 AND (last_checked_at IS NULL

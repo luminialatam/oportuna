@@ -42,7 +42,15 @@ try {
     release: () => { released = true; }, destroy: () => { destroyed = true; },
   });
   (pool as any).query = async () => { throw new Error('database unavailable'); };
-  await assert.rejects(runProactiveSearchPass(), (error: any) => error.code === 'PROACTIVE_LOCK_FAILED');
+  await assert.rejects(runProactiveSearchPass(), (error: any) => error.code === 'PROACTIVE_DUE_FAILED');
+  assert.equal(destroyed, true);
+  assert.equal(released, false);
+  destroyed = false;
+  (pool as any).getConnection = async () => ({
+    query: async () => { throw new Error('acquire failed'); },
+    release: () => { released = true; }, destroy: () => { destroyed = true; },
+  });
+  await assert.rejects(runProactiveSearchPass(), (error: any) => error.code === 'PROACTIVE_LOCK_ACQUIRE_FAILED');
   assert.equal(destroyed, true);
   assert.equal(released, false);
   console.log('PASS proactive recovery: bounded lookups, deduplication, email eligibility and lock cleanup');
@@ -52,3 +60,4 @@ try {
   (pool as any).getConnection = getConnection;
   await pool.end();
 }
+
