@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import pool from '../src/db.js';
-import { checkProactiveReadOnly, safeProactiveErrorCode } from '../src/proactiveReadOnlyCheck.js';
+import { checkProactiveReadOnly, safeProactiveErrorCode, probeProactiveLock } from '../src/proactiveReadOnlyCheck.js';
 
 try {
   let calls = 0;
@@ -14,11 +14,22 @@ try {
   const checked = await checkProactiveReadOnly({
     selectCompany: async () => 77,
     match: async id => { assert.equal(id, 77); return { candidatesEvaluated: 12, total: 3, evaluation: { durationMs: 10 } }; },
-    persistence: async id => { assert.equal(id, 77); return { storedMatches: 5, recentMatches: 2, lastCheckedAt: null, hasError: false, errorCode: null }; },
+    persistence: async id => { assert.equal(id, 77); return { storedMatches: 5, recentMatches: 2, lastCheckedAt: null, hasError: false, errorCode: null, lock: { status: 'ok', operation: 'release' } }; },
   });
   assert.equal(checked.status, 'checked');
   assert.equal(safeProactiveErrorCode('PROACTIVE_SAVE_FAILED'), 'PROACTIVE_SAVE_FAILED');
   assert.equal(safeProactiveErrorCode('secret database details'), 'OTHER');
+  let released = 0, destroyed = 0;
+  const fake = (answers: unknown[]) => async () => ({
+    query: async () => { const answer = answers.shift(); if (answer instanceof Error) throw answer; return [[answer]]; },
+    release: () => { released++; }, destroy: () => { destroyed++; },
+  }) as any;
+  assert.equal((await probeProactiveLock(fake([{ acquired: 1 }, { released: 1 }]))).status, 'ok');
+  assert.equal((await probeProactiveLock(fake([{ acquired: 0 }]))).status, 'busy');
+  const lockFailure = await probeProactiveLock(fake([Object.assign(new Error('private'), { code: 'ER_ACCESS_DENIED_ERROR' })]));
+  assert.deepEqual(lockFailure, { status: 'failed', operation: 'acquire', code: 'ER_ACCESS_DENIED_ERROR' });
+  assert.equal((await probeProactiveLock(fake([{ acquired: 1 }, new Error('private')]))).operation, 'release');
+  assert.equal(released, 2); assert.equal(destroyed, 2);
   assert.equal('persistence' in checked && checked.persistence.storedMatches, 5);
   assert.ok(!JSON.stringify(checked).includes('77'));
   const failed = await checkProactiveReadOnly({
