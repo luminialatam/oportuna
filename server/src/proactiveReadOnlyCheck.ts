@@ -3,12 +3,40 @@ import { getCompanyMatches } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 
 type MatchMetrics = { candidatesEvaluated: number; total: number; evaluation: { durationMs: number } };
+type LockProbe = { status: 'ok' | 'busy' | 'failed'; operation: 'connection' | 'acquire' | 'release'; code?: string };
+const safeDbCode = (error: unknown) => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^(ER_[A-Z0-9_]{1,45}|ECONN[A-Z]{1,30}|ETIMEDOUT|PROTOCOL_[A-Z_]{1,40})$/.test(code) ? code : 'INTERNAL';
+};
+
+/** Briefly acquires the same advisory lock with zero wait, and always releases or destroys the connection. */
+export async function probeProactiveLock(getConnection = () => pool.getConnection()): Promise<LockProbe> {
+  let connection: Awaited<ReturnType<typeof pool.getConnection>> | undefined;
+  let operation: LockProbe['operation'] = 'connection';
+  let reusable = false;
+  try {
+    connection = await getConnection();
+    operation = 'acquire';
+    const [rows] = await connection.query<any[]>("SELECT GET_LOCK('oportuna_proactive_search',0) acquired");
+    if (rows[0]?.acquired == null) return { status: 'failed', operation, code: 'NULL_RESULT' };
+    if (Number(rows[0]?.acquired) !== 1) { reusable = true; return { status: 'busy', operation }; }
+    operation = 'release';
+    const [released] = await connection.query<any[]>("SELECT RELEASE_LOCK('oportuna_proactive_search') released");
+    if (Number(released[0]?.released) !== 1) return { status: 'failed', operation, code: 'INTERNAL' };
+    reusable = true;
+    return { status: 'ok', operation };
+  } catch (error) {
+    return { status: 'failed', operation, code: safeDbCode(error) };
+  } finally {
+    if (connection) { if (reusable) connection.release(); else connection.destroy(); }
+  }
+}
 const allowedErrorCodes = ['PROACTIVE_MATCH_FAILED','PROACTIVE_SAVE_FAILED','PROACTIVE_QUEUE_FAILED','PROACTIVE_DELIVERY_FAILED','PROACTIVE_LOCK_FAILED','PROACTIVE_DUE_FAILED','PROACTIVE_CLAIM_FAILED','PROACTIVE_RECOVERY_FAILED','SEARCH_FAILED'] as const;
 export function safeProactiveErrorCode(value: unknown) {
   if (!value) return null;
   return allowedErrorCodes.find(code => code === value) ?? 'OTHER';
 }
-type Persistence = { storedMatches: number; recentMatches: number; lastCheckedAt: string | null; hasError: boolean; errorCode: string | null };
+type Persistence = { storedMatches: number; recentMatches: number; lastCheckedAt: string | null; hasError: boolean; errorCode: string | null; lock: LockProbe };
 type Dependencies = {
   selectCompany: () => Promise<number | null>;
   match: (companyId: number) => Promise<MatchMetrics>;
@@ -35,7 +63,7 @@ const productionDependencies: Dependencies = {
     ]);
     return { storedMatches: Number(counts[0]?.storedMatches ?? 0), recentMatches: Number(counts[0]?.recentMatches ?? 0),
       lastCheckedAt: preferences[0]?.lastCheckedAt ?? null, hasError: Boolean(preferences[0]?.lastError),
-      errorCode: safeProactiveErrorCode(preferences[0]?.lastError) };
+      errorCode: safeProactiveErrorCode(preferences[0]?.lastError), lock: await probeProactiveLock() };
   },
 };
 
