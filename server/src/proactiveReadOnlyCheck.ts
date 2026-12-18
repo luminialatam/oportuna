@@ -3,7 +3,12 @@ import { getCompanyMatches } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 
 type MatchMetrics = { candidatesEvaluated: number; total: number; evaluation: { durationMs: number } };
-type Persistence = { storedMatches: number; recentMatches: number; lastCheckedAt: string | null; hasError: boolean };
+const allowedErrorCodes = ['PROACTIVE_MATCH_FAILED','PROACTIVE_SAVE_FAILED','PROACTIVE_QUEUE_FAILED','PROACTIVE_DELIVERY_FAILED','PROACTIVE_LOCK_FAILED','PROACTIVE_DUE_FAILED','PROACTIVE_CLAIM_FAILED','PROACTIVE_RECOVERY_FAILED','SEARCH_FAILED'] as const;
+export function safeProactiveErrorCode(value: unknown) {
+  if (!value) return null;
+  return allowedErrorCodes.find(code => code === value) ?? 'OTHER';
+}
+type Persistence = { storedMatches: number; recentMatches: number; lastCheckedAt: string | null; hasError: boolean; errorCode: string | null };
 type Dependencies = {
   selectCompany: () => Promise<number | null>;
   match: (companyId: number) => Promise<MatchMetrics>;
@@ -29,7 +34,8 @@ const productionDependencies: Dependencies = {
         FROM company_proactive_matches WHERE company_id=?`, [companyId]),
     ]);
     return { storedMatches: Number(counts[0]?.storedMatches ?? 0), recentMatches: Number(counts[0]?.recentMatches ?? 0),
-      lastCheckedAt: preferences[0]?.lastCheckedAt ?? null, hasError: Boolean(preferences[0]?.lastError) };
+      lastCheckedAt: preferences[0]?.lastCheckedAt ?? null, hasError: Boolean(preferences[0]?.lastError),
+      errorCode: safeProactiveErrorCode(preferences[0]?.lastError) };
   },
 };
 

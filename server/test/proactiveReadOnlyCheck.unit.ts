@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import pool from '../src/db.js';
-import { checkProactiveReadOnly } from '../src/proactiveReadOnlyCheck.js';
+import { checkProactiveReadOnly, safeProactiveErrorCode } from '../src/proactiveReadOnlyCheck.js';
 
 try {
   let calls = 0;
@@ -14,9 +14,11 @@ try {
   const checked = await checkProactiveReadOnly({
     selectCompany: async () => 77,
     match: async id => { assert.equal(id, 77); return { candidatesEvaluated: 12, total: 3, evaluation: { durationMs: 10 } }; },
-    persistence: async id => { assert.equal(id, 77); return { storedMatches: 5, recentMatches: 2, lastCheckedAt: null, hasError: false }; },
+    persistence: async id => { assert.equal(id, 77); return { storedMatches: 5, recentMatches: 2, lastCheckedAt: null, hasError: false, errorCode: null }; },
   });
   assert.equal(checked.status, 'checked');
+  assert.equal(safeProactiveErrorCode('PROACTIVE_SAVE_FAILED'), 'PROACTIVE_SAVE_FAILED');
+  assert.equal(safeProactiveErrorCode('secret database details'), 'OTHER');
   assert.equal('persistence' in checked && checked.persistence.storedMatches, 5);
   assert.ok(!JSON.stringify(checked).includes('77'));
   const failed = await checkProactiveReadOnly({
