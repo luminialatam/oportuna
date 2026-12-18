@@ -3,9 +3,11 @@ import { getCompanyMatches } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 
 type MatchMetrics = { candidatesEvaluated: number; total: number; evaluation: { durationMs: number } };
+type Persistence = { storedMatches: number; recentMatches: number; lastCheckedAt: string | null; hasError: boolean };
 type Dependencies = {
   selectCompany: () => Promise<number | null>;
   match: (companyId: number) => Promise<MatchMetrics>;
+  persistence: (companyId: number) => Promise<Persistence>;
 };
 
 const productionDependencies: Dependencies = {
@@ -18,20 +20,34 @@ const productionDependencies: Dependencies = {
     return runWithCompanyContext({ userId: 0, companyId, role: 'admin', platformRole: 'user' },
       () => getCompanyMatches({ includeAllItems: true }));
   },
+  async persistence(companyId) {
+    const [[preferences], [counts]] = await Promise.all([
+      pool.query<any[]>(`SELECT DATE_FORMAT(last_checked_at,'%Y-%m-%dT%H:%i:%sZ') lastCheckedAt,
+        last_error_code lastError FROM company_proactive_search_preferences WHERE company_id=?`, [companyId]),
+      pool.query<any[]>(`SELECT COUNT(*) storedMatches,
+        COALESCE(SUM(created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)),0) recentMatches
+        FROM company_proactive_matches WHERE company_id=?`, [companyId]),
+    ]);
+    return { storedMatches: Number(counts[0]?.storedMatches ?? 0), recentMatches: Number(counts[0]?.recentMatches ?? 0),
+      lastCheckedAt: preferences[0]?.lastCheckedAt ?? null, hasError: Boolean(preferences[0]?.lastError) };
+  },
 };
 
 /** Runs the real matcher for at most one enabled company. Never writes matches or sends mail. */
 export async function checkProactiveReadOnly(deps: Dependencies = productionDependencies) {
   const started = Date.now();
-  let stage: 'select' | 'match' = 'select';
+  let stage: 'select' | 'match' | 'persistence' = 'select';
   try {
     const companyId = await deps.selectCompany();
     if (companyId === null) return { ok: true, status: 'no_enabled_company' as const, durationMs: Date.now() - started };
     stage = 'match';
     const result = await deps.match(companyId);
+    stage = 'persistence';
+    const persistence = await deps.persistence(companyId);
     return {
       ok: true, status: 'checked' as const, durationMs: Date.now() - started,
       candidatesEvaluated: result.candidatesEvaluated, matches: result.total, matchDurationMs: result.evaluation.durationMs,
+      persistence,
     };
   } catch (error) {
     const deadline = error instanceof Error && error.message.includes('superó el límite de 30 segundos');

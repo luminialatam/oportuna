@@ -7,18 +7,22 @@ try {
   const skipped = await checkProactiveReadOnly({
     selectCompany: async () => null,
     match: async () => { calls++; throw new Error('unexpected'); },
+    persistence: async () => { throw new Error('unexpected'); },
   });
   assert.equal(skipped.status, 'no_enabled_company');
   assert.equal(calls, 0);
   const checked = await checkProactiveReadOnly({
     selectCompany: async () => 77,
     match: async id => { assert.equal(id, 77); return { candidatesEvaluated: 12, total: 3, evaluation: { durationMs: 10 } }; },
+    persistence: async id => { assert.equal(id, 77); return { storedMatches: 5, recentMatches: 2, lastCheckedAt: null, hasError: false }; },
   });
   assert.equal(checked.status, 'checked');
+  assert.equal('persistence' in checked && checked.persistence.storedMatches, 5);
   assert.ok(!JSON.stringify(checked).includes('77'));
   const failed = await checkProactiveReadOnly({
     selectCompany: async () => 77,
     match: async () => { throw new Error('secret database details'); },
+    persistence: async () => { throw new Error('unexpected'); },
   });
   assert.equal(failed.ok, false);
   assert.equal(failed.status, 'failed');
@@ -26,8 +30,15 @@ try {
   const timeout = await checkProactiveReadOnly({
     selectCompany: async () => 77,
     match: async () => { throw new Error('El Match completo superó el límite de 30 segundos.'); },
+    persistence: async () => { throw new Error('unexpected'); },
   });
   assert.equal('code' in timeout && timeout.code, 'MATCH_DEADLINE');
+  const persistenceFailure = await checkProactiveReadOnly({
+    selectCompany: async () => 77,
+    match: async () => ({ candidatesEvaluated: 1, total: 1, evaluation: { durationMs: 1 } }),
+    persistence: async () => { throw new Error('secret'); },
+  });
+  assert.equal('stage' in persistenceFailure && persistenceFailure.stage, 'persistence');
   console.log('PASS read-only proactive diagnostic: skipped, checked, failure and deadline');
 } finally {
   await pool.end();
