@@ -368,11 +368,17 @@ jobs:
           const status = allowedStatuses.includes(result?.status) ? result.status : 'invalid_response';
           console.log(JSON.stringify({
             http: response.status, status,
-            stage: ['select', 'match'].includes(result?.stage) ? result.stage : undefined,
+            stage: ['select', 'match', 'persistence'].includes(result?.stage) ? result.stage : undefined,
             code: ['MATCH_DEADLINE', 'INTERNAL'].includes(result?.code) ? result.code : undefined,
             durationMs: Number.isFinite(result?.durationMs) ? result.durationMs : undefined,
             candidatesEvaluated: Number.isFinite(result?.candidatesEvaluated) ? result.candidatesEvaluated : undefined,
-            matches: Number.isFinite(result?.matches) ? result.matches : undefined
+            matches: Number.isFinite(result?.matches) ? result.matches : undefined,
+            persistence: result?.persistence && Number.isFinite(result.persistence.storedMatches) ? {
+              storedMatches: result.persistence.storedMatches,
+              recentMatches: result.persistence.recentMatches,
+              lastCheckedAt: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(result.persistence.lastCheckedAt ?? '') ? result.persistence.lastCheckedAt : null,
+              hasError: result.persistence.hasError === true
+            } : undefined
           }));
           if (!response.ok || result?.ok !== true || status === 'invalid_response') process.exit(1);
           if (status === 'no_enabled_company') console.warn('::warning::No hay empresa habilitada; la búsqueda real no fue evaluada.');
