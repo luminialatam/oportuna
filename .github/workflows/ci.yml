@@ -377,7 +377,8 @@ jobs:
               storedMatches: result.persistence.storedMatches,
               recentMatches: result.persistence.recentMatches,
               lastCheckedAt: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(result.persistence.lastCheckedAt ?? '') ? result.persistence.lastCheckedAt : null,
-              hasError: result.persistence.hasError === true
+              hasError: result.persistence.hasError === true,
+              errorCode: ['PROACTIVE_MATCH_FAILED','PROACTIVE_SAVE_FAILED','PROACTIVE_QUEUE_FAILED','PROACTIVE_DELIVERY_FAILED','PROACTIVE_LOCK_FAILED','PROACTIVE_DUE_FAILED','PROACTIVE_CLAIM_FAILED','PROACTIVE_RECOVERY_FAILED','SEARCH_FAILED','OTHER'].includes(result.persistence.errorCode) ? result.persistence.errorCode : null
             } : undefined
           }));
           if (!response.ok || result?.ok !== true || status === 'invalid_response') process.exit(1);
