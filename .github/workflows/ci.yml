@@ -90,6 +90,9 @@ jobs:
       - name: Verify proactive search recovery
         run: node --import tsx server/test/proactiveRecovery.unit.ts
 
+      - name: Verify read-only proactive diagnostic
+        run: node --import tsx server/test/proactiveReadOnlyCheck.unit.ts
+
       - name: Prepare isolated email integration schema
         env:
           DB_HOST: 127.0.0.1
@@ -339,3 +342,38 @@ jobs:
           done
           echo 'Production smoke test failed after 12 attempts; inspect the deployment run and site health.'
           exit 1
+
+  verify-proactive-production:
+    name: Verify one read-only proactive match in production
+    needs: deploy-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check protected read-only diagnostic
+        env:
+          SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const token = process.env.SYNC_API_TOKEN;
+          if (!token) throw new Error('Falta SYNC_API_TOKEN para comprobar producción.');
+          const response = await fetch('https://leasy.cl/api/internal/proactive-search/check', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+            signal: AbortSignal.timeout(70000),
+            redirect: 'error'
+          });
+          const result = await response.json().catch(() => null);
+          const allowedStatuses = ['checked', 'no_enabled_company', 'failed'];
+          const status = allowedStatuses.includes(result?.status) ? result.status : 'invalid_response';
+          console.log(JSON.stringify({
+            http: response.status, status,
+            stage: ['select', 'match'].includes(result?.stage) ? result.stage : undefined,
+            code: ['MATCH_DEADLINE', 'INTERNAL'].includes(result?.code) ? result.code : undefined,
+            durationMs: Number.isFinite(result?.durationMs) ? result.durationMs : undefined,
+            candidatesEvaluated: Number.isFinite(result?.candidatesEvaluated) ? result.candidatesEvaluated : undefined,
+            matches: Number.isFinite(result?.matches) ? result.matches : undefined
+          }));
+          if (!response.ok || result?.ok !== true || status === 'invalid_response') process.exit(1);
+          if (status === 'no_enabled_company') console.warn('::warning::No hay empresa habilitada; la búsqueda real no fue evaluada.');
+          NODE
