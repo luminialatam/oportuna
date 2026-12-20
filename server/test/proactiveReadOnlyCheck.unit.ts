@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import pool from '../src/db.js';
-import { checkProactiveReadOnly, safeProactiveErrorCode, probeProactiveLock } from '../src/proactiveReadOnlyCheck.js';
+import { checkProactiveReadOnly, safeProactiveErrorCode, probeProactiveLock, summarizeProactiveSelection } from '../src/proactiveReadOnlyCheck.js';
 
 try {
+  assert.deepEqual(summarizeProactiveSelection([
+    { codigo_externo: 'A', fecha_publicacion: '2026-12-19' },
+    { codigo_externo: 'B', fecha_publicacion: '2026-12-19' },
+    { codigo_externo: 'C', fecha_publicacion: '2026-12-20' },
+    { codigo_externo: 'D' }, { codigo_externo: 'C' }, {},
+  ], new Set(['A']), '2026-12-20T21:28:36Z'), {
+    alreadyStored: 1, outsideWindow: 1, missingPublicationDate: 1, eligibleNotStored: 1, missingCode: 1,
+  });
+  assert.equal(summarizeProactiveSelection([{ codigo_externo: 'B' }], new Set(), null).eligibleNotStored, 1);
   let calls = 0;
   const skipped = await checkProactiveReadOnly({
     selectCompany: async () => null,
