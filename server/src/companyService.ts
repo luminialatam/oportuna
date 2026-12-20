@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { formatChileanRut, normalizeChileanRut } from './chileanRut.js';
-import { classifyCommercialIntent, commercialIntentMatchesOffer, commercialOfferTypeList, commercialOfferTypeLabels, commercialTerms, commercialTermVariants, extractCommercialEvidence, hasCatalogDomainConflict, hasProfileKeywordEvidence, isKnownProductPlaceName, matchesCommercialExclusion, normalizeCommercialText, scoreCatalogMatch } from './commercialMatching.js';
+import { classifyCommercialIntent, commercialIntentMatchesOffer, commercialOfferTypeList, commercialOfferTypeLabels, commercialTerms, commercialTermVariants, extractCommercialEvidence, hasCatalogDomainConflict, hasProfileKeywordEvidence, isKnownProductPlaceName, matchesCommercialExclusion, normalizeCommercialText, scoreCatalogMatch, withCommercialTextCache } from './commercialMatching.js';
 import { tenderAmountStatus } from './tenderAmount.js';
 
 type ProfileInput = {
@@ -323,10 +323,11 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
   const scoreRows = (candidateRows: any[]) => {
     evaluatedListings += candidateRows.length;
     for (const row of candidateRows) {
+      withCommercialTextCache(() => {
       const title = String(row.nombre ?? ''); const description = String(row.official_description ?? ''); const items = String(row.item_text ?? '');
       const text = `${title} ${description} ${items}`;
       const intent = options.commercialClassification === false ? [] : classifyCommercialIntent(title, description, items);
-      if (globalExclusions.some((phrase: string) => matchesCommercialExclusion(text, phrase))) continue;
+      if (globalExclusions.some((phrase: string) => matchesCommercialExclusion(text, phrase))) return;
       let best: any = null;
       for (const product of products) {
         if (isKnownProductPlaceName(text, [product.nombre, product.categoria ?? '', ...product.palabrasClave, ...product.sinonimos, ...product.terminosRelacionados].join(' '))) continue;
@@ -337,10 +338,10 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
         const score = scoreCatalogMatch(product, title, description, items); if (!score) continue;
         if (!best || score.score > best.score) best = { ...score, productName: product.nombre, offerTypes: product.tiposComerciales, exclusionTermsChecked: globalExclusions.length + product.exclusiones.length };
       }
-      if (!best) continue;
+      if (!best) return;
       const unclassifiedConfiguredOffer = options.commercialClassification !== false && best.offerTypes.length > 0 && intent.length === 0;
       if (unclassifiedConfiguredOffer) best.level = 'exploratory';
-      if (!best || best.score < (best.level === 'exploratory' ? 30 : 25)) continue;
+      if (!best || best.score < (best.level === 'exploratory' ? 30 : 25)) return;
       const closeAt = row.fecha_cierre ? new Date(row.fecha_cierre) : null; const daysToClose = closeAt ? Math.ceil((closeAt.getTime() - Date.now()) / 86_400_000) : null;
       const reasonTerms = [...new Set([...best.nameTerms, ...best.weakTerms, ...best.categoryHits, ...best.synonymHits, ...best.keywordHits, ...best.relatedHits, ...best.applicationHits, ...best.profileHits])].slice(0, 10);
       const source = best.matchedSources?.join(', ') || 'texto de la ficha';
@@ -378,6 +379,7 @@ export async function getCompanyMatches(options: { includeAllItems?: boolean; bo
       const levelRank = (level: string) => level === 'high' ? 0 : level === 'medium' ? 1 : 2;
       topResults.sort((a, b) => levelRank(a.level) - levelRank(b.level) || b.evidenceStrength - a.evidenceStrength || b.score - a.score || (a.daysToClose ?? 9999) - (b.daysToClose ?? 9999) || String(a.codigo_externo).localeCompare(String(b.codigo_externo)));
       if (!options.board && !options.includeAllItems && topResults.length > MATCH_BOARD_LIMIT) topResults.pop();
+      });
     }
   };
 
