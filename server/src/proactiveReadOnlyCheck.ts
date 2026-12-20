@@ -2,7 +2,29 @@ import pool from './db.js';
 import { getCompanyMatches } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 
-type MatchMetrics = { candidatesEvaluated: number; total: number; evaluation: { durationMs: number } };
+type MatchItem = { codigo_externo?: unknown; fecha_publicacion?: unknown };
+type MatchMetrics = { candidatesEvaluated: number; total: number; evaluation: { durationMs: number }; items?: MatchItem[] };
+
+/** Mirrors the scheduled save window without exposing listing or company identifiers. */
+export function summarizeProactiveSelection(items: MatchItem[], storedCodes: Set<string>, lastCheckedAt: string | null) {
+  const cutoff = lastCheckedAt ? new Date(lastCheckedAt) : null;
+  const boundary = cutoff && Number.isFinite(cutoff.getTime())
+    ? Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth(), cutoff.getUTCDate()) : null;
+  const counts = { alreadyStored: 0, outsideWindow: 0, missingPublicationDate: 0, eligibleNotStored: 0, missingCode: 0 };
+  const seen = new Set<string>();
+  for (const item of items) {
+    const code = String(item.codigo_externo ?? '').trim();
+    if (!code) { counts.missingCode++; continue; }
+    if (seen.has(code)) continue;
+    seen.add(code);
+    if (storedCodes.has(code)) { counts.alreadyStored++; continue; }
+    const published = item.fecha_publicacion instanceof Date ? item.fecha_publicacion : new Date(String(item.fecha_publicacion ?? ''));
+    if (boundary !== null && !Number.isFinite(published.getTime())) { counts.missingPublicationDate++; continue; }
+    if (boundary !== null && published.getTime() < boundary) { counts.outsideWindow++; continue; }
+    counts.eligibleNotStored++;
+  }
+  return counts;
+}
 type LockProbe = { status: 'ok' | 'busy' | 'failed'; operation: 'connection' | 'acquire' | 'release'; code?: string };
 const safeDbCode = (error: unknown) => {
   const code = (error as { code?: unknown } | null)?.code;
@@ -41,6 +63,7 @@ type Dependencies = {
   selectCompany: () => Promise<number | null>;
   match: (companyId: number) => Promise<MatchMetrics>;
   persistence: (companyId: number) => Promise<Persistence>;
+  selection?: (companyId: number, items: MatchItem[], cutoff: string | null) => Promise<ReturnType<typeof summarizeProactiveSelection>>;
 };
 
 const productionDependencies: Dependencies = {
@@ -52,6 +75,17 @@ const productionDependencies: Dependencies = {
   async match(companyId) {
     return runWithCompanyContext({ userId: 0, companyId, role: 'admin', platformRole: 'user' },
       () => getCompanyMatches({ includeAllItems: true }));
+  },
+  async selection(companyId, items, cutoff) {
+    const codes = [...new Set(items.map(item => String(item.codigo_externo ?? '').trim()).filter(Boolean))];
+    const stored = new Set<string>();
+    for (let offset = 0; offset < codes.length; offset += 100) {
+      const batch = codes.slice(offset, offset + 100);
+      const [rows] = await pool.query<any[]>(`SELECT listing_code FROM company_proactive_matches
+        WHERE company_id=? AND listing_code IN (${batch.map(() => '?').join(',')})`, [companyId, ...batch]);
+      for (const row of rows) stored.add(String(row.listing_code));
+    }
+    return summarizeProactiveSelection(items, stored, cutoff);
   },
   async persistence(companyId) {
     const [[preferences], [counts]] = await Promise.all([
@@ -78,10 +112,11 @@ export async function checkProactiveReadOnly(deps: Dependencies = productionDepe
     const result = await deps.match(companyId);
     stage = 'persistence';
     const persistence = await deps.persistence(companyId);
+    const selection = deps.selection && result.items ? await deps.selection(companyId, result.items, persistence.lastCheckedAt) : undefined;
     return {
       ok: true, status: 'checked' as const, durationMs: Date.now() - started,
       candidatesEvaluated: result.candidatesEvaluated, matches: result.total, matchDurationMs: result.evaluation.durationMs,
-      persistence,
+      persistence, ...(selection ? { selection } : {}),
     };
   } catch (error) {
     const deadline = error instanceof Error && error.message.includes('superó el límite de 30 segundos');
