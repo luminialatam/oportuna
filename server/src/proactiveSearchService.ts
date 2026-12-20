@@ -3,6 +3,7 @@ import { getCompanyMatches } from './companyService.js';
 import { resolveCurrentCompanyId } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 import { loadRuntimeConfig } from './runtimeConfig.js';
+import { proactivePublicationPolicy } from './proactivePublicationPolicy.js';
 import { deliverOpportunityEmailDigests, queueNewOpportunityEmails, type OpportunityEmailItem } from './alertEmailService.js';
 
 type Frequency='hourly'|'daily'|'weekly';
@@ -60,8 +61,7 @@ async function phase<T>(name:ProactivePhase,work:()=>Promise<T>):Promise<T>{
 export async function saveNewProactiveMatches(companyId:number,items:any[],cutoff:Date|null){
   const candidates=items.filter(item=>{
     const code=String(item.codigo_externo??'').trim();
-    const published=asDate(item.fecha_publicacion);
-    return Boolean(code)&&(!cutoff||Boolean(published&&published.getTime()>=Date.UTC(cutoff.getUTCFullYear(),cutoff.getUTCMonth(),cutoff.getUTCDate())));
+    return Boolean(code)&&proactivePublicationPolicy(item.fecha_publicacion,cutoff).store;
   });
   let created=0;const newMatches:OpportunityEmailItem[]=[];const seen=new Set<string>();
   for(let offset=0;offset<candidates.length;offset+=100){
@@ -83,7 +83,7 @@ export async function saveNewProactiveMatches(companyId:number,items:any[],cutof
       const count=Number(inserted.affectedRows??0);created+=count;
       if(count>0){
         seen.add(code);
-        if(level!=='exploratory')newMatches.push({code,name:String(item.nombre??item.Nombre??code),level,score,reasons});
+        if(level!=='exploratory'&&proactivePublicationPolicy(item.fecha_publicacion,cutoff).notify)newMatches.push({code,name:String(item.nombre??item.Nombre??code),level,score,reasons});
       }
     }
   }
