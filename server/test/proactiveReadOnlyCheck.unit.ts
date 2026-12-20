@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
 import pool from '../src/db.js';
+import { proactivePublicationPolicy } from '../src/proactivePublicationPolicy.js';
 import { checkProactiveReadOnly, safeProactiveErrorCode, probeProactiveLock, summarizeProactiveSelection } from '../src/proactiveReadOnlyCheck.js';
 
 try {
+  const cutoff = new Date('2026-12-20T21:28:36Z');
+  assert.deepEqual(proactivePublicationPolicy(null, cutoff), { store: true, notify: false, missingDate: true });
+  assert.deepEqual(proactivePublicationPolicy('invalid', null), { store: true, notify: false, missingDate: true });
+  assert.deepEqual(proactivePublicationPolicy('2026-12-19', cutoff), { store: false, notify: false, missingDate: false });
+  assert.deepEqual(proactivePublicationPolicy('2026-12-20', cutoff), { store: true, notify: true, missingDate: false });
+  assert.deepEqual(proactivePublicationPolicy('2026-12-19', null), { store: true, notify: true, missingDate: false });
   assert.deepEqual(summarizeProactiveSelection([
     { codigo_externo: 'A', fecha_publicacion: '2026-12-19' },
     { codigo_externo: 'B', fecha_publicacion: '2026-12-19' },
     { codigo_externo: 'C', fecha_publicacion: '2026-12-20' },
     { codigo_externo: 'D' }, { codigo_externo: 'C' }, {},
   ], new Set(['A']), '2026-12-20T21:28:36Z'), {
-    alreadyStored: 1, outsideWindow: 1, missingPublicationDate: 1, eligibleNotStored: 1, missingCode: 1,
+    alreadyStored: 1, outsideWindow: 1, missingPublicationDate: 1, eligibleNotStored: 2, missingCode: 1,
   });
   assert.equal(summarizeProactiveSelection([{ codigo_externo: 'B' }], new Set(), null).eligibleNotStored, 1);
   let calls = 0;
