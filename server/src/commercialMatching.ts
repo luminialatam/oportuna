@@ -104,8 +104,27 @@ const canonicalAliases: Record<string, string> = {
   equipamiento: 'equipo', equipamientos: 'equipo', maquina: 'maquinaria', maquinas: 'maquinaria',
 };
 
+type CommercialTextCache = { normalized: Map<string, string>; tokens: Map<string, Set<string>>; chars: number };
+let currentTextCache: CommercialTextCache | undefined;
+
+/** Cache repeated text work only during synchronous scoring of one listing. */
+export function withCommercialTextCache<T>(score: () => T): T {
+  const previous = currentTextCache;
+  currentTextCache = { normalized: new Map(), tokens: new Map(), chars: 0 };
+  try { return score(); } finally { currentTextCache = previous; }
+}
+
+function canCacheText(text: string) {
+  return Boolean(currentTextCache && text.length <= 32768 && currentTextCache.chars + text.length <= 131072);
+}
+
 export function normalizeCommercialText(value: unknown): string {
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  const text = String(value ?? '');
+  const cached = currentTextCache?.normalized.get(text);
+  if (cached !== undefined) return cached;
+  const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  if (canCacheText(text) && currentTextCache!.normalized.size < 256) { currentTextCache!.normalized.set(text, normalized); currentTextCache!.chars += text.length; }
+  return normalized;
 }
 
 export function canonicalCommercialWord(word: string): string {
@@ -148,7 +167,12 @@ export function commercialTermVariants(term: string): string[] {
 }
 
 export function hasCommercialTerm(text: string, term: string): boolean {
-  const haystack = new Set(normalizeCommercialText(text).split(' ').map(canonicalCommercialWord));
+  const normalized = normalizeCommercialText(text);
+  let haystack = currentTextCache?.tokens.get(normalized);
+  if (!haystack) {
+    haystack = new Set(normalized.split(' ').map(canonicalCommercialWord));
+    if (canCacheText(normalized) && currentTextCache!.tokens.size < 64) { currentTextCache!.tokens.set(normalized, haystack); currentTextCache!.chars += normalized.length; }
+  }
   const wanted = [...new Set(commercialTerms(term, true))];
   return wanted.length > 0 && wanted.every(word => haystack.has(word));
 }

@@ -12,6 +12,7 @@ import {
   scoreCatalogMatch,
   searchAmbiguityHint,
   hasProfileKeywordEvidence,
+  withCommercialTextCache,
 } from '../src/commercialMatching.js';
 
 const pendones = scoreCatalogMatch(
@@ -188,6 +189,23 @@ assert.ok(searchAmbiguityHint('equipamiento'));
 assert.equal(searchAmbiguityHint('mantequilla de maní'), null);
 
 const companyService = readFileSync(new URL('../src/companyService.ts', import.meta.url), 'utf8');
+
+// Cached scoring must preserve evidence, exclusions, intent and scores.
+const cacheCases = [
+  { product: { nombre: 'Pendones', sinonimos: ['banner publicitario'] }, title: 'Impresión de pendones', description: 'Banners institucionales', items: 'Pendón roller 100x200' },
+  { product: { nombre: 'Molino coloidal', palabrasClave: ['molienda industrial'] }, title: 'Parque Los Molinos', description: '', items: '' },
+  { product: { nombre: 'Camas clínicas eléctricas' }, title: 'Ropa de cama hospitalaria', description: '', items: 'Sábanas' },
+  { product: { nombre: 'Computadores portátiles', palabrasClave: ['notebooks'] }, title: 'Adquisición de computadores', description: 'Equipos portátiles', items: 'Notebook' },
+];
+for (const { product, title, description, items } of cacheCases) {
+  const score = () => ({ match: scoreCatalogMatch(product, title, description, items),
+    intent: classifyCommercialIntent(title, description, items),
+    conflict: hasCatalogDomainConflict(product.nombre, `${title} ${description} ${items}`),
+    term: hasCommercialTerm(`${title} ${description} ${items}`, product.nombre) });
+  assert.deepEqual(withCommercialTextCache(score), score());
+  assert.deepEqual(withCommercialTextCache(() => withCommercialTextCache(score)), score());
+}
+assert.throws(() => withCommercialTextCache(() => { throw new Error('test'); }), /test/);
 assert.match(companyService, /currentCompanyContext\(\)/);
 assert.match(companyService, /commercial_profiles WHERE company_id=\?/);
 assert.match(companyService, /company_search_preferences WHERE company_id=\?/);
