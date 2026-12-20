@@ -1,4 +1,5 @@
 import pool from './db.js';
+import { proactivePublicationPolicy } from './proactivePublicationPolicy.js';
 import { getCompanyMatches } from './companyService.js';
 import { runWithCompanyContext } from './companyRequestContext.js';
 
@@ -8,8 +9,7 @@ type MatchMetrics = { candidatesEvaluated: number; total: number; evaluation: { 
 /** Mirrors the scheduled save window without exposing listing or company identifiers. */
 export function summarizeProactiveSelection(items: MatchItem[], storedCodes: Set<string>, lastCheckedAt: string | null) {
   const cutoff = lastCheckedAt ? new Date(lastCheckedAt) : null;
-  const boundary = cutoff && Number.isFinite(cutoff.getTime())
-    ? Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth(), cutoff.getUTCDate()) : null;
+  const validCutoff = cutoff && Number.isFinite(cutoff.getTime()) ? cutoff : null;
   const counts = { alreadyStored: 0, outsideWindow: 0, missingPublicationDate: 0, eligibleNotStored: 0, missingCode: 0 };
   const seen = new Set<string>();
   for (const item of items) {
@@ -18,9 +18,9 @@ export function summarizeProactiveSelection(items: MatchItem[], storedCodes: Set
     if (seen.has(code)) continue;
     seen.add(code);
     if (storedCodes.has(code)) { counts.alreadyStored++; continue; }
-    const published = item.fecha_publicacion instanceof Date ? item.fecha_publicacion : new Date(String(item.fecha_publicacion ?? ''));
-    if (boundary !== null && !Number.isFinite(published.getTime())) { counts.missingPublicationDate++; continue; }
-    if (boundary !== null && published.getTime() < boundary) { counts.outsideWindow++; continue; }
+    const policy = proactivePublicationPolicy(item.fecha_publicacion, validCutoff);
+    if (policy.missingDate) counts.missingPublicationDate++;
+    if (!policy.store) { counts.outsideWindow++; continue; }
     counts.eligibleNotStored++;
   }
   return counts;
