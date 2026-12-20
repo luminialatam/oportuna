@@ -51,6 +51,9 @@ jobs:
       - name: Check server types
         run: npm run typecheck
 
+      - name: Check proactive read-only selection diagnostics
+        run: node --import tsx server/test/proactiveReadOnlyCheck.unit.ts
+
       - name: Run deterministic tests with per-test timeout
         shell: bash
         run: |
@@ -373,6 +376,7 @@ jobs:
             durationMs: Number.isFinite(result?.durationMs) ? result.durationMs : undefined,
             candidatesEvaluated: Number.isFinite(result?.candidatesEvaluated) ? result.candidatesEvaluated : undefined,
             matches: Number.isFinite(result?.matches) ? result.matches : undefined,
+            selection: result?.selection && Object.fromEntries(['alreadyStored','outsideWindow','missingPublicationDate','eligibleNotStored','missingCode'].filter(key => Number.isFinite(result.selection[key])).map(key => [key,result.selection[key]])),
             persistence: result?.persistence && Number.isFinite(result.persistence.storedMatches) ? {
               storedMatches: result.persistence.storedMatches,
               recentMatches: result.persistence.recentMatches,
