@@ -74,6 +74,7 @@ jobs:
             test:search-relevance \
             test:chilean-rut \
             test:listing-status \
+            test:flow-sandbox \
             test:email-service \
             test:enrichment-evidence \
             test:enrichment-priority \
@@ -154,6 +155,17 @@ jobs:
           DB_PASSWORD: ''
           DB_NAME: oportuna_ci
         run: npm run test:tender-amounts:mysql
+
+      - name: Verify Flow sandbox checkout on disposable MySQL
+        env:
+          GITHUB_ACTIONS: 'true'
+          APP_ENV: development
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: oportuna_ci
+        run: node --import tsx server/test/flowSandbox.mysql.integration.ts
 
   verify-railpack-runtime:
     name: Verify Linux build and isolated runtime compatibility
