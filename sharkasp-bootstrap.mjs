@@ -17,14 +17,13 @@ const privateVariableNames = [
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM',
   'SMTP_HELO_NAME', 'SMTP_TIMEOUT_MS',
 ];
-// These keys belong to the prepared Flow configuration, but this deployed
-// runtime intentionally does not consume them. Keep them out of process.env so
-// merely adding production credentials cannot enable billing actions.
+// Production credentials remain inert. Sandbox requires a separate explicit opt-in.
 const inertPrivateVariableNames = new Set([
   'APP_PUBLIC_URL', 'FLOW_ENV', 'FLOW_API_KEY', 'FLOW_SECRET_KEY',
   'FLOW_PRODUCTION_API_KEY', 'FLOW_PRODUCTION_SECRET_KEY',
   'FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY',
   'FLOW_PRODUCTION_ACTIONS_ENABLED',
+  'FLOW_SANDBOX_ENABLED', 'FLOW_SANDBOX_PUBLIC_URL',
 ]);
 const allowedPrivateVariables = new Set([...privateVariableNames, ...inertPrivateVariableNames]);
 
@@ -83,11 +82,19 @@ function loadPrivateSecrets() {
   for (const [name, value] of Object.entries(values)) {
     if (!inertPrivateVariableNames.has(name)) process.env[name] = value;
   }
+  if (values.FLOW_SANDBOX_ENABLED === 'true') {
+    for (const name of ['FLOW_SANDBOX_ENABLED', 'FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY', 'FLOW_SANDBOX_PUBLIC_URL']) {
+      if (typeof values[name] === 'string' && values[name].trim()) process.env[name] = values[name];
+      else delete process.env[name];
+    }
+  } else {
+    for (const name of ['FLOW_SANDBOX_ENABLED', 'FLOW_SANDBOX_API_KEY', 'FLOW_SANDBOX_SECRET_KEY', 'FLOW_SANDBOX_PUBLIC_URL']) delete process.env[name];
+  }
   return { source: 'private_file' };
 }
 function safeError(error) {
   let message = error instanceof Error ? `${error.name}: ${error.message}` : 'Error de inicio no clasificado';
-  for (const name of privateVariableNames) {
+  for (const name of [...privateVariableNames, ...inertPrivateVariableNames]) {
     const value = process.env[name];
     if (value) message = message.split(value).join('[redacted]');
   }
