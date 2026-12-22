@@ -33,6 +33,25 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
   const [usersLoadError, setUsersLoadError] = useState('');
   const [usersHasLoaded, setUsersHasLoaded] = useState(false);
   const [notice, setNotice] = useState('');
+  const [smtpChecking, setSmtpChecking] = useState(false);
+  const [smtpResult, setSmtpResult] = useState('');
+  const checkSmtp = async () => {
+    setSmtpChecking(true);
+    setSmtpResult('');
+    try {
+      const response = await fetch('/api/platform/email/smtp-check', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'X-CSRF-Token': csrfToken },
+      });
+      const data = await response.json();
+      const code = typeof data.code === 'string' && /^SMTP_[A-Z0-9_]{1,60}$/.test(data.code) ? data.code : 'DIAGNOSTICO_NO_DISPONIBLE';
+      setSmtpResult(code);
+    } catch {
+      setSmtpResult('DIAGNOSTICO_NO_DISPONIBLE');
+    } finally {
+      setSmtpChecking(false);
+    }
+  };
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -244,6 +263,15 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
+
+      <section className="rounded-2xl border border-[#E1E4EA] bg-white p-5">
+        <h2 className="font-bold text-[#171A24]">Diagnóstico de correo SMTP</h2>
+        <p className="mt-1 text-sm text-[#5D6472]">Comprueba conexión y autenticación sin enviar mensajes.</p>
+        <button type="button" disabled={smtpChecking} onClick={() => void checkSmtp()} className="mt-3 rounded-lg bg-[#5636D9] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          {smtpChecking ? 'Comprobando…' : 'Comprobar SMTP'}
+        </button>
+        {smtpResult && <p role="status" className="mt-3 text-sm font-semibold text-[#303747]">{smtpResult}</p>}
+      </section>
 
       <section aria-labelledby="platform-brand-title" className="rounded-2xl border border-[#DDD6FE] bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[#EEEAFD] pb-4">
