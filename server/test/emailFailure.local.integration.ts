@@ -109,7 +109,7 @@ try{
   const platformCookie=(name:string)=>decodeURIComponent(platformParts.map((part:string)=>part.trim()).find((part:string)=>part.startsWith(`${name}=`))?.split(';',1)[0].slice(name.length+1)??'');
   const platformSid=platformCookie('oportuna.sid');const platformCsrf=platformCookie('oportuna.csrf')||platformBody.csrfToken;
   const smtpCheck=await fetch(`${origin}/api/platform/email/smtp-check`,{method:'POST',headers:{Origin:origin,Cookie:`oportuna.sid=${encodeURIComponent(platformSid)}; oportuna.csrf=${encodeURIComponent(platformCsrf)}`,'X-CSRF-Token':platformCsrf}});
-  assert.equal(smtpCheck.status,503);const smtpCheckBody=await smtpCheck.json() as any;assert.deepEqual(smtpCheckBody,{ok:false,code:'SMTP_CONNECTION_FAILED'});
+  assert.equal(smtpCheck.status,503);const smtpCheckBody=await smtpCheck.json() as any;assert.deepEqual(smtpCheckBody,{ok:false,code:'SMTP_CONNECTION_FAILED',stage:'CONNECT'});
   assert.ok(!JSON.stringify(smtpCheckBody).includes('127.0.0.1')&&!JSON.stringify(smtpCheckBody).includes('QA-SECRET'),'admin diagnostic never returns configuration values');
   failureStage='invitation email failure';
   const invite=await fetch(`${origin}/api/company/members/invitations`,{method:'POST',headers:{Origin:origin,Cookie:`oportuna.sid=${encodeURIComponent(sid)}; oportuna.csrf=${encodeURIComponent(csrf)}`,'X-CSRF-Token':csrf,'Content-Type':'application/json'},body:JSON.stringify({email:invitedEmail,role:'collaborator'})});
