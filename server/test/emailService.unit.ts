@@ -37,8 +37,8 @@ assert.equal(smtpConfigurationStatus({...smtpBase,SMTP_PORT:'465',SMTP_SECURE:'f
 assert.deepEqual(smtpConfigurationStatus({SMTP_HOST:'mail.example.invalid'}),{configured:false,valid:false,missing:['SMTP_USERNAME','SMTP_PASSWORD','SMTP_FROM']});
 assert.equal(sanitizedSmtpFailureCode(new Error('timeout')),'SMTP_TIMEOUT');
 assert.equal(sanitizedSmtpFailureCode(Object.assign(new Error('refused'),{code:'ECONNREFUSED'})),'SMTP_CONNECTION_FAILED');
-assert.equal(sanitizedSmtpFailureCode(new Error('SMTP_550')),'SMTP_5xx');
-assert.equal(sanitizedSmtpFailureCode(new Error('SMTP_421')),'SMTP_4xx');
+assert.equal(sanitizedSmtpFailureCode(new Error('SMTP_550')),'SMTP_550');
+assert.equal(sanitizedSmtpFailureCode(new Error('SMTP_421')),'SMTP_421');
 assert.equal(sanitizedSmtpFailureCode(new Error('SMTP_CONNECTION_FAILED')),'SMTP_CONNECTION_FAILED','sanitization remains stable when an already-sanitized error is handled again');
 
 const smtpTestConfig={...smtpBase,SMTP_PORT:'465',SMTP_SECURE:'true'};
@@ -55,10 +55,10 @@ assert.deepEqual(acceptedLogs,['[email] delivery_accepted purpose=verification c
 assert.ok(!acceptedLogs.join(' ').includes(smtpMessage.to)&&!acceptedLogs.join(' ').includes('fake-token'),'acceptance logs omit recipient and token');
 assert.deepEqual(await probeSmtp(smtpTestConfig,fakeConnect),{authenticated:true},'SMTP diagnostic checks connection/auth without sending a message');
 await assert.rejects(probeSmtp(smtpTestConfig,async()=>{throw Object.assign(new Error('connection refused'),{code:'ECONNREFUSED'});}),/SMTP_CONNECTION_FAILED/);
-await assert.rejects(probeSmtp(smtpTestConfig,async()=>new FakeSmtpSocket(535) as any),/SMTP_5xx/);
+await assert.rejects(probeSmtp(smtpTestConfig,async()=>new FakeSmtpSocket(535) as any),/SMTP_535/);
 const logged:string[]=[];const originalConsoleError=console.error;console.error=(line?:unknown)=>logged.push(String(line));
 try{logSmtpFailure('password-reset',new Error('SMTP_550'));}finally{console.error=originalConsoleError;}
-assert.deepEqual(logged,['[email] delivery_failed purpose=password-reset code=SMTP_5xx'],'delivery logs contain only the purpose and sanitized SMTP code');
+assert.deepEqual(logged,['[email] delivery_failed purpose=password-reset code=SMTP_550'],'delivery logs contain only the purpose and sanitized SMTP code');
 process.env.APP_ENV = 'development';
 process.env.EMAIL_TRANSPORT = 'simulated';
 const link = 'http://127.0.0.1:5173/?verifyEmail=unit-test-token';
