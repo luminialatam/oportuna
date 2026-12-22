@@ -35,7 +35,7 @@ export function smtpConfigurationStatus(env:NodeJS.ProcessEnv=process.env) {
 export function sanitizedSmtpFailureCode(error: unknown) {
   const candidate=error as NodeJS.ErrnoException;
   const message=error instanceof Error?error.message:'';
-  if(['SMTP_TIMEOUT','SMTP_4xx','SMTP_5xx','SMTP_CONNECTION_FAILED','SMTP_TLS_FAILED','SMTP_CONFIGURATION_INVALID','SMTP_DELIVERY_FAILED'].includes(message))return message;
+  if(['SMTP_TIMEOUT','SMTP_4xx','SMTP_5xx','SMTP_CONNECTION_FAILED','SMTP_TLS_FAILED','SMTP_CONFIGURATION_INVALID','SMTP_DELIVERY_FAILED','SMTP_AUTH_UNAVAILABLE'].includes(message))return message;
   if(message==='SMTP_TIMEOUT'||/timeout/i.test(message))return 'SMTP_TIMEOUT';
   if(/^SMTP_[45]\d{2}$/.test(message))return message;
   if(['ECONNREFUSED','ECONNRESET','ENOTFOUND','EHOSTUNREACH','ETIMEDOUT','EAI_AGAIN'].includes(candidate?.code??''))return 'SMTP_CONNECTION_FAILED';
@@ -111,28 +111,50 @@ function connectSmtp(host: string, port: number, secure: boolean, timeoutMs: num
     socket.once('error', (error) => { clearTimeout(timer); reject(error); });
   });
 }
+export type SmtpStage = 'CONFIGURATION' | 'CONNECT' | 'GREETING' | 'EHLO' | 'STARTTLS' | 'TLS' | 'EHLO_TLS' | 'AUTH' | 'QUIT';
+export class SmtpFailure extends Error {
+  constructor(code: string, readonly stage: SmtpStage) { super(code); }
+}
+
 async function authenticateSmtp(env:NodeJS.ProcessEnv=process.env,connect:typeof connectSmtp=connectSmtp) {
-  const {host,port,secure:implicitTls,timeoutMs,from,username,password,heloName}=smtpConfig(env);
   let socket: Socket | undefined;
+  let stage: SmtpStage = 'CONFIGURATION';
   try {
+    const {host,port,secure:implicitTls,timeoutMs,from,username,password,heloName}=smtpConfig(env);
+    stage='CONNECT';
     socket = await connect(host, port, implicitTls, timeoutMs);
     let reader = makeReader(socket);
+    stage='GREETING';
     const greeting = await readReply(reader); if (greeting.code !== 220) throw new Error(`SMTP_${greeting.code}`);
+    stage='EHLO';
     const domain = heloName;
-    await command(socket, reader, `EHLO ${safeHeader(domain)}`, [250]);
+    let ehlo=await command(socket, reader, `EHLO ${safeHeader(domain)}`, [250]);
     if (!implicitTls) {
+      stage='STARTTLS';
       await command(socket,reader,'STARTTLS',[220]);reader.cleanup();
+      stage='TLS';
       const secured=await new Promise<tls.TLSSocket>((resolve,reject)=>{const upgraded=tls.connect({socket:socket as net.Socket,servername:host,rejectUnauthorized:true});upgraded.once('secureConnect',()=>resolve(upgraded));upgraded.once('error',reject);});
-      socket=secured;reader=makeReader(socket);await command(socket,reader,`EHLO ${safeHeader(domain)}`,[250]);
+      socket=secured;reader=makeReader(socket);
+      stage='EHLO_TLS';
+      ehlo=await command(socket,reader,`EHLO ${safeHeader(domain)}`,[250]);
     }
-    await command(socket, reader, `AUTH PLAIN ${Buffer.from(`\0${username}\0${password}`).toString('base64')}`, [235]);
+    stage='AUTH';
+    const mechanisms=ehlo.lines.flatMap(line=>line.slice(4).trim().match(/^AUTH(?:[ =]+)(.+)$/i)?.[1].toUpperCase().split(/\s+/)??[]);
+    if(mechanisms.includes('PLAIN')) {
+      const payload=Buffer.from(`\0${username}\0${password}`).toString('base64');
+      const reply=await command(socket,reader,`AUTH PLAIN ${payload}`,[235,334]);
+      if(reply.code===334)await command(socket,reader,payload,[235]);
+    } else if(mechanisms.includes('LOGIN')) {
+      await command(socket,reader,'AUTH LOGIN',[334]);
+      await command(socket,reader,Buffer.from(username).toString('base64'),[334]);
+      await command(socket,reader,Buffer.from(password).toString('base64'),[235]);
+    } else throw new Error('SMTP_AUTH_UNAVAILABLE');
     return {socket,reader,from,heloName};
   } catch(error) {
     socket?.destroy();
-    throw new Error(sanitizedSmtpFailureCode(error));
+    throw new SmtpFailure(sanitizedSmtpFailureCode(error),stage);
   }
 }
-
 export async function probeSmtp(env:NodeJS.ProcessEnv=process.env,connect:typeof connectSmtp=connectSmtp) {
   const {socket,reader}=await authenticateSmtp(env,connect);
   try {
@@ -140,7 +162,7 @@ export async function probeSmtp(env:NodeJS.ProcessEnv=process.env,connect:typeof
     return {authenticated:true as const};
   } catch(error) {
     socket.destroy();
-    throw new Error(sanitizedSmtpFailureCode(error));
+    throw new SmtpFailure(sanitizedSmtpFailureCode(error),'QUIT');
   } finally { socket.end(); }
 }
 
