@@ -37,8 +37,7 @@ export function sanitizedSmtpFailureCode(error: unknown) {
   const message=error instanceof Error?error.message:'';
   if(['SMTP_TIMEOUT','SMTP_4xx','SMTP_5xx','SMTP_CONNECTION_FAILED','SMTP_TLS_FAILED','SMTP_CONFIGURATION_INVALID','SMTP_DELIVERY_FAILED'].includes(message))return message;
   if(message==='SMTP_TIMEOUT'||/timeout/i.test(message))return 'SMTP_TIMEOUT';
-  const response=message.match(/^SMTP_([45])\d{2}$/);
-  if(response)return `SMTP_${response[1]}xx`;
+  if(/^SMTP_[45]\d{2}$/.test(message))return message;
   if(['ECONNREFUSED','ECONNRESET','ENOTFOUND','EHOSTUNREACH','ETIMEDOUT','EAI_AGAIN'].includes(candidate?.code??''))return 'SMTP_CONNECTION_FAILED';
   if(/TLS|SSL|CERT/i.test(candidate?.code??''))return 'SMTP_TLS_FAILED';
   if(/SMTP configuration|EMAIL_TRANSPORT|Invalid email header/i.test(message))return 'SMTP_CONFIGURATION_INVALID';
