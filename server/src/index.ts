@@ -48,6 +48,7 @@ import { analyzeOfferDocumentText, extractOfferDocument, fetchOfficialOfferDocum
 import { getPlatformBrandImage, getPlatformBrandSettings, inspectBrandImage, MAX_BRAND_FILE_BYTES, restoreDefaultPlatformBrand, savePlatformBrandImage, validateBrandBounds } from './platformBrandService.js';
 import { uniquePriorityCodes } from './enrichmentPreview.js';
 import { officialDetailEnvelope } from './tenderDetailResponse.js';
+import { confirmSandboxCheckout, createSandboxQuote, latestSandboxQuote, sandboxAvailable, SandboxCheckoutConflict, startSandboxCheckout } from './flowSandboxCheckout.js';
 
 const app = express();
 const runtimeRequire = createRequire(import.meta.url);
@@ -64,6 +65,27 @@ app.set('trust proxy',runtime.trustProxyHops || false);
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || isConfiguredOrigin(origin, runtime.allowedOrigins)), credentials: true, optionsSuccessStatus: 204 }));
 app.use(express.json({ limit: '1mb' }));
 app.use(requireSecureTransport);
+const sandboxOnly: express.RequestHandler = (_req, res, next) => {
+  if (!sandboxAvailable()) { res.sendStatus(404); return; }
+  res.set('Cache-Control', 'no-store');
+  next();
+};
+const flowForm = express.urlencoded({ extended: false, limit: '8kb' });
+const flowToken = (body: unknown) => {
+  const token = (body as { token?: unknown } | null)?.token;
+  return typeof token === 'string' && token.length > 0 && token.length <= 512 ? token : null;
+};
+app.post('/api/flow/sandbox/confirmation', sandboxOnly, flowForm, requestLimit(120, 60_000, 'flow-sandbox-confirm'), async (req, res) => {
+  const token = flowToken(req.body);
+  if (!token) { res.sendStatus(400); return; }
+  try { await confirmSandboxCheckout(token); res.sendStatus(200); }
+  catch (error) { res.sendStatus(error instanceof SandboxCheckoutConflict ? 400 : 503); }
+});
+app.post('/api/flow/sandbox/return', sandboxOnly, flowForm, async (req, res) => {
+  const token = flowToken(req.body);
+  if (token) { try { await confirmSandboxCheckout(token); } catch { /* Confirmation can arrive later. */ } }
+  res.redirect(303, '/app/planes?flow=sandbox-return');
+});
 app.use((_req,res,next)=>{res.locals.requestId=randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();next();});
 app.use('/api/platform/test-center',requireAuth,requirePlatformAdmin);
 const backendDirectory = dirname(fileURLToPath(import.meta.url));
@@ -313,6 +335,30 @@ app.get('/api/onboarding/progress',requireDb,requireAuth,requireActiveCompany,as
 app.post('/api/auth/invitations/accept',requireDb,requireAuth,requireVerifiedEmail,requireCsrf,requestLimit(6,60*60_000,'invitation-accept'),async(req,res,next)=>{try{const body=z.object({invitationToken:z.string().min(32).max(128)}).parse(req.body);const companyId=await acceptInvitationForUser(body.invitationToken,req.auth!.userId,req.auth!.email);if(!await setActiveCompany(req.auth!.id,req.auth!.userId,companyId))return res.status(403).json({error:'No fue posible activar la empresa invitada.'});const session=await getSession(getRequestSessionToken(req),getRequestCsrfToken(req));if(!session)return res.status(401).json({error:'La sesión expiró.'});res.json({authenticated:true,...session});}catch(error){next(error);}});
 app.post('/api/auth/company',requireDb,requireAuth,requireCsrf,async(req,res,next)=>{try{const body=z.object({companyId:z.coerce.number().int().positive()}).parse(req.body);if(!await setActiveCompany(req.auth!.id,req.auth!.userId,body.companyId))return res.status(403).json({error:'No tienes una membresía activa en esa empresa.'});const token=getRequestSessionToken(req);const session=await getSession(token,getRequestCsrfToken(req));if(!session)return res.status(401).json({error:'La sesión expiró.'});res.json({authenticated:true,...session});}catch(error){next(error);}});
 app.use('/api/company',requireAuth,requireCsrf,requireVerifiedEmail,requireActiveCompany);
+app.get('/api/company/flow/sandbox',requireDb,requireCompanyRole('admin'),async(req,res,next)=>{
+  try {
+    res.set('Cache-Control','private, no-store');
+    if (!sandboxAvailable()) { res.json({ enabled:false }); return; }
+    res.json({ enabled:true, latest:await latestSandboxQuote(req.auth!.activeCompanyId!) });
+  } catch(error) { next(error); }
+});
+app.post('/api/company/flow/sandbox/quotes',requireDb,requireCompanyRole('admin'),requestLimit(10,60_000,'flow-sandbox-quote'),async(req,res,next)=>{
+  if (!sandboxAvailable()) { res.sendStatus(404); return; }
+  try {
+    const { plan }=z.object({ plan:z.enum(['escala','pro']) }).strict().parse(req.body);
+    res.status(201).set('Cache-Control','no-store').json(await createSandboxQuote(req.auth!.activeCompanyId!,req.auth!.userId,plan));
+  } catch(error) { next(error); }
+});
+app.post('/api/company/flow/sandbox/checkout',requireDb,requireCompanyRole('admin'),requestLimit(5,60_000,'flow-sandbox-checkout'),async(req,res,next)=>{
+  if (!sandboxAvailable()) { res.sendStatus(404); return; }
+  try {
+    const { id }=z.object({ id:z.string().uuid() }).strict().parse(req.body);
+    res.set('Cache-Control','no-store').json(await startSandboxCheckout(req.auth!.activeCompanyId!,req.auth!.userId,req.auth!.email,id));
+  } catch(error) {
+    if (error instanceof SandboxCheckoutConflict) { res.status(409).json({error:error.message}); return; }
+    next(error);
+  }
+});
 app.get('/api/company/plan',requireDb,async(req,res,next)=>{try{res.set('Cache-Control','no-store').json(await getCompanyPlanSummary(req.auth!.activeCompanyId!));}catch(error){next(error);}});
 app.get('/api/company/plan-requests',requireDb,requireCompanyRole('admin'),async(req,res,next)=>{try{res.set('Cache-Control','private, no-store').json({requests:await listCompanyPlanRequests(req.auth!.activeCompanyId!)});}catch(error){next(error);}});
 app.post('/api/company/plan-requests',requireDb,requireCompanyRole('admin'),requestLimit(10,60*60_000,'company-plan-request'),async(req,res,next)=>{

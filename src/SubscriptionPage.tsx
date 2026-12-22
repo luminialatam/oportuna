@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Clock3, LoaderCircle, Sparkles } from 'lucide-react';
+import { FlowSandboxPanel } from './FlowSandboxPanel';
 import { canonicalPlans, commercialCatalog, legacyPlanMap, type CanonicalPlanId, type PlanId as CatalogPlanId } from '../shared/planCatalog.js';
 
 type PlanId = CatalogPlanId;
@@ -98,6 +99,7 @@ export function SubscriptionPage({ csrfToken, canRequest, onPlanLoaded }: { csrf
     {loading ? <div className="flex items-center gap-2 rounded-xl border border-[#E1E4EA] bg-white p-6 text-sm text-[#5D6472]"><LoaderCircle size={18} className="animate-spin" /> Cargando plan…</div> : null}
     {error ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}<button className="ml-3 font-semibold underline" onClick={() => void load()}>Reintentar</button></div> : null}
     {notice ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</div> : null}
+    {canRequest && <FlowSandboxPanel csrfToken={csrfToken} />}
     {summary && current ? <>
       <section className="rounded-2xl border border-[#5636D9]/25 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">

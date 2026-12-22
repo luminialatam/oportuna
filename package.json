@@ -60,6 +60,7 @@
     "test:api-shared": "tsx server/test/rateLimitApi.integration.ts",
     "test:coordination": "tsx server/test/coordination.integration.ts",
     "test:auth": "tsx server/test/auth.integration.ts",
+    "test:flow-sandbox": "node --import tsx --test server/test/flowSandbox.unit.ts server/test/flowCheckoutPolicy.unit.ts",
     "test:email-service": "tsx server/test/emailService.unit.ts",
     "test:smtp-startup-probe": "tsx server/test/smtpStartupProbe.unit.ts",
     "test:railpack-runtime": "node server/test/railpackRuntime.integration.mjs",

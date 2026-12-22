@@ -73,4 +73,13 @@ for (const key of ['APP_PUBLIC_URL','FLOW_ENV','FLOW_API_KEY','FLOW_SECRET_KEY']
 assert.match(checkPrivateLoader({ ...privateFixture, UNRECOGNIZED_RUNTIME_KEY: 'not-allowed' }).result.error, /campos no permitidos/);
 assert.match(checkPrivateLoader({ ...privateFixture, CLIENT_ORIGIN: '' }).result.error, /vacío o no textual/);
 assert.match(checkPrivateLoader({ ...privateFixture, DB_PORT: 3306 }).result.error, /vacío o no textual/);
+const sandboxFixture = { ...privateFixture, FLOW_SANDBOX_ENABLED: 'true',
+  FLOW_SANDBOX_PUBLIC_URL: 'https://qa.example.invalid',
+  FLOW_SANDBOX_API_KEY: 'sandbox-fixture-key', FLOW_SANDBOX_SECRET_KEY: 'sandbox-fixture-secret' };
+const optedIn = checkPrivateLoader(sandboxFixture);
+assert.equal(optedIn.env.FLOW_SANDBOX_API_KEY, sandboxFixture.FLOW_SANDBOX_API_KEY);
+assert.equal(optedIn.env.FLOW_SANDBOX_SECRET_KEY, sandboxFixture.FLOW_SANDBOX_SECRET_KEY);
+assert.equal(optedIn.env.FLOW_SANDBOX_PUBLIC_URL, sandboxFixture.FLOW_SANDBOX_PUBLIC_URL);
+assert.equal(optedIn.env.FLOW_API_KEY, undefined, 'production credentials remain inert');
+assert.equal(checkPrivateLoader({ ...sandboxFixture, FLOW_SANDBOX_ENABLED: 'false' }).env.FLOW_SANDBOX_API_KEY, undefined);
 process.stdout.write('PASS private bootstrap configuration loads database/origin keys; unknown or invalid fields fail closed; Flow remains inert.\n');
