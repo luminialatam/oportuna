@@ -4,13 +4,17 @@ import { appBaseUrl, emailMode, emailVerificationUrl, getLocalMail, localMailPre
 
 class FakeSmtpSocket extends Duplex {
   private dataMode=false;
-  constructor(private readonly authCode=235){super();setImmediate(()=>this.push('220 smtp-test ready\r\n'));}
+  private loginStep=0;
+  constructor(private readonly authCode=235,private readonly mechanism='PLAIN'){super();setImmediate(()=>this.push('220 smtp-test ready\r\n'));}
   _read(){}
   _write(chunk:Buffer|string,_encoding:BufferEncoding,callback:(error?:Error|null)=>void){
     const input=chunk.toString();let reply='';
     if(this.dataMode){this.dataMode=false;reply='250 2.0.0 accepted\r\n';}
     else for(const line of input.trim().split(/\r?\n/)){
-      if(line.startsWith('EHLO '))reply+='250 smtp-test\r\n';
+      if(line.startsWith('EHLO '))reply+=`250-smtp-test\r\n250 AUTH ${this.mechanism}\r\n`;
+      else if(line==='AUTH LOGIN'){this.loginStep=1;reply+='334 username\r\n';}
+      else if(this.loginStep===1){this.loginStep=2;reply+='334 password\r\n';}
+      else if(this.loginStep===2){this.loginStep=0;reply+=`${this.authCode} auth result\r\n`;}
       else if(line.startsWith('AUTH PLAIN '))reply+=`${this.authCode} auth result\r\n`;
       else if(line.startsWith('MAIL FROM:'))reply+='250 sender ok\r\n';
       else if(line.startsWith('RCPT TO:'))reply+='250 recipient ok\r\n';
@@ -55,7 +59,8 @@ assert.deepEqual(acceptedLogs,['[email] delivery_accepted purpose=verification c
 assert.ok(!acceptedLogs.join(' ').includes(smtpMessage.to)&&!acceptedLogs.join(' ').includes('fake-token'),'acceptance logs omit recipient and token');
 assert.deepEqual(await probeSmtp(smtpTestConfig,fakeConnect),{authenticated:true},'SMTP diagnostic checks connection/auth without sending a message');
 await assert.rejects(probeSmtp(smtpTestConfig,async()=>{throw Object.assign(new Error('connection refused'),{code:'ECONNREFUSED'});}),/SMTP_CONNECTION_FAILED/);
-await assert.rejects(probeSmtp(smtpTestConfig,async()=>new FakeSmtpSocket(535) as any),/SMTP_535/);
+await assert.rejects(probeSmtp(smtpTestConfig,async()=>new FakeSmtpSocket(535) as any),(error:any)=>error.message==='SMTP_535'&&error.stage==='AUTH');
+assert.deepEqual(await probeSmtp(smtpTestConfig,async()=>new FakeSmtpSocket(235,'LOGIN') as any),{authenticated:true},'LOGIN is supported when advertised');
 const logged:string[]=[];const originalConsoleError=console.error;console.error=(line?:unknown)=>logged.push(String(line));
 try{logSmtpFailure('password-reset',new Error('SMTP_550'));}finally{console.error=originalConsoleError;}
 assert.deepEqual(logged,['[email] delivery_failed purpose=password-reset code=SMTP_550'],'delivery logs contain only the purpose and sanitized SMTP code');
@@ -71,5 +76,5 @@ assert.ok(mail?.createdAt);
 process.env.EMAIL_TRANSPORT = 'smtp';
 delete process.env.SMTP_HOST;
 process.env.SMTP_PASSWORD='not-a-real-secret';
-await assert.rejects(sendEmail({ to: 'qa@example.invalid', purpose: 'verification', subject: 'Verifica', text: link, link }), (error:any) => error.message==='SMTP configuration is incomplete.'&&!error.message.includes(process.env.SMTP_PASSWORD));
+await assert.rejects(sendEmail({ to: 'qa@example.invalid', purpose: 'verification', subject: 'Verifica', text: link, link }), (error:any) => error.message==='SMTP_CONFIGURATION_INVALID'&&error.stage==='CONFIGURATION'&&!error.message.includes(process.env.SMTP_PASSWORD));
 console.log('PASS: SMTP local aceptado y caído, diagnóstico sin envío, códigos sanitizados, simulación y errores sin secretos.');
