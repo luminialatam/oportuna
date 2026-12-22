@@ -29,7 +29,7 @@ import { startAlertScheduler } from './alertScheduler.js';
 import type { ApiListing } from './types.js';
 import { acceptInvitationForUser, changePasswordForSession, createInvitation, createPasswordReset, createSession, createUser, registerPendingUser, issueEmailVerification, issueEmailVerificationForAddress, completeEmailVerification, consumePasswordReset, getSession, login, normalizeEmail, revokeSession, rotateCsrf, setActiveCompany, updatePersonalProfile } from './authService.js';
 import { clearSessionCookies, csrfCookieName, getRequestCsrfToken, getRequestSessionToken, requireActiveCompany, requireAdministrator, requireAuth, requireCompanyRole, requireCsrf, requirePlatformAdmin, requireRequestOrigin, requireSecureTransport, requireServiceOrAdmin, requireVerifiedEmail, setSessionCookies } from './authMiddleware.js';
-import { appBaseUrl, emailMode, emailVerificationUrl, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, type MailPurpose } from './emailService.js';
+import { appBaseUrl, emailMode, emailVerificationUrl, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, SmtpFailure, type MailPurpose } from './emailService.js';
 import { listCompanyAccessRequests, registerCompanyForCurrentUser, requestCompanyAccess, reviewCompanyAccessRequest } from './onboardingService.js';
 import { normalizeChileanRut } from './chileanRut.js';
 import { logMysqlFailure } from './mysqlDiagnostics.js';
@@ -137,8 +137,9 @@ app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requ
     return res.json({ok:true,code:'SMTP_AUTHENTICATED'});
   } catch(error) {
     const code=sanitizedSmtpFailureCode(error);
-    console.error(`[email] smtp_probe_failed code=${code}`);
-    return res.status(503).json({ok:false,code});
+    const stage=error instanceof SmtpFailure?error.stage:undefined;
+    console.error(`[email] smtp_probe_failed code=${code} stage=${stage??'UNKNOWN'}`);
+    return res.status(503).json({ok:false,code,stage});
   }
 });
 const platformBrandUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_BRAND_FILE_BYTES,files:1,fields:2,parts:3}});

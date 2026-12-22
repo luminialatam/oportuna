@@ -45,7 +45,8 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
       });
       const data = await response.json();
       const code = typeof data.code === 'string' && /^SMTP_[A-Z0-9_]{1,60}$/.test(data.code) ? data.code : 'DIAGNOSTICO_NO_DISPONIBLE';
-      setSmtpResult(code);
+      const stage = typeof data.stage === 'string' && /^(CONFIGURATION|CONNECT|GREETING|EHLO|STARTTLS|TLS|EHLO_TLS|AUTH|QUIT)$/.test(data.stage) ? ` · ${data.stage}` : '';
+      setSmtpResult(code + stage);
     } catch {
       setSmtpResult('DIAGNOSTICO_NO_DISPONIBLE');
     } finally {
