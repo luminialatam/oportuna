@@ -117,23 +117,6 @@ export async function issueEmailVerificationForAddress(emailInput:string) {
   catch(error){await conn.rollback();throw error;}finally{conn.release();}
 }
 
-// Platform diagnostics can issue a no-op verification link for an already verified account.
-// Never invalidate outstanding tokens or modify account permissions.
-export async function issueVerifiedAccountMailTest(emailInput:string) {
-  const email=normalizeEmail(emailInput);if(!validEmail(email))return null;
-  const token=opaqueToken();const conn=await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [users]=await conn.query<any[]>("SELECT id,email_normalized FROM app_users WHERE email_normalized=? AND status='active' AND email_verified_at IS NOT NULL LIMIT 1 FOR UPDATE",[email]);
-    if(!users[0]){await conn.rollback();return null;}
-    const userId=Number(users[0].id);
-    const [active]=await conn.query<any[]>('SELECT id FROM email_verification_tokens WHERE user_id=? AND used_at IS NULL AND expires_at>UTC_TIMESTAMP() LIMIT 1',[userId]);
-    if(active.length){await conn.rollback();return null;}
-    await conn.execute('INSERT INTO email_verification_tokens (user_id,token_hash,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE))',[userId,verificationDigest(token)]);
-    await conn.commit();return {email:String(users[0].email_normalized),token};
-  }catch(error){await conn.rollback();throw error;}finally{conn.release();}
-}
-
 export async function completeEmailVerification(token:string) {
   if(!token||token.length>128)return false;const conn=await pool.getConnection();
   try { await conn.beginTransaction();const [rows]=await conn.query<any[]>(`SELECT t.user_id,t.invitation_id,u.email_normalized FROM email_verification_tokens t JOIN app_users u ON u.id=t.user_id WHERE t.token_hash=? AND t.used_at IS NULL AND t.expires_at>UTC_TIMESTAMP() AND u.status='active' FOR UPDATE`,[verificationDigest(token)]);const row=rows[0];if(!row){await conn.rollback();return false;}
