@@ -27,7 +27,7 @@ import { normalizeAnalyticsFilters } from './analyticsFilters.js';
 import { alertCounts, dismissAlert, evaluateAlerts, getAlertOverview, listAlerts, markAlertRead } from './alertService.js';
 import { startAlertScheduler } from './alertScheduler.js';
 import type { ApiListing } from './types.js';
-import { acceptInvitationForUser, changePasswordForSession, createInvitation, createPasswordReset, createSession, createUser, registerPendingUser, issueEmailVerification, issueEmailVerificationForAddress, issueVerifiedAccountMailTest, completeEmailVerification, consumePasswordReset, getSession, login, normalizeEmail, revokeSession, rotateCsrf, setActiveCompany, updatePersonalProfile } from './authService.js';
+import { acceptInvitationForUser, changePasswordForSession, createInvitation, createPasswordReset, createSession, createUser, registerPendingUser, issueEmailVerification, issueEmailVerificationForAddress, completeEmailVerification, consumePasswordReset, getSession, login, normalizeEmail, revokeSession, rotateCsrf, setActiveCompany, updatePersonalProfile } from './authService.js';
 import { clearSessionCookies, csrfCookieName, getRequestCsrfToken, getRequestSessionToken, requireActiveCompany, requireAdministrator, requireAuth, requireCompanyRole, requireCsrf, requirePlatformAdmin, requireRequestOrigin, requireSecureTransport, requireServiceOrAdmin, requireVerifiedEmail, setSessionCookies } from './authMiddleware.js';
 import { appBaseUrl, emailMode, emailVerificationUrl, getLocalMail, localMailPreviewEnabled, logSmtpFailure, probeSmtp, sanitizedSmtpFailureCode, sendEmail, SmtpFailure, type MailPurpose } from './emailService.js';
 import { listCompanyAccessRequests, registerCompanyForCurrentUser, requestCompanyAccess, reviewCompanyAccessRequest } from './onboardingService.js';
@@ -129,22 +129,6 @@ app.get('/api/health', async (req, res) => {
 app.get('/api/auth/email-mode',(_req,res)=>res.set('Cache-Control','no-store').json({localPreview:localMailPreviewEnabled(),mode:emailMode()}));
 app.get('/api/brand',requireDb,async(_req,res,next)=>{try{res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate').set('Pragma','no-cache').json(await getPlatformBrandSettings());}catch(error){next(error);}});
 app.get('/api/brand/logo',requireDb,async(_req,res,next)=>{try{const logo=await getPlatformBrandImage();if(!logo)return res.status(404).set('Cache-Control','no-store').json({error:'No hay un logo personalizado.'});return res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate').set('Pragma','no-cache').type(logo.mime).send(logo.data);}catch(error){next(error);}});
-app.post('/api/platform/email/verification-test',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(3,60*60_000,'verification-mail-test'),async(req,res,next)=>{
-  res.set('Cache-Control','no-store');
-  try {
-    const {email}=z.object({email:z.string().trim().email().max(320)}).parse(req.body);
-    const issued=await issueVerifiedAccountMailTest(email);
-    if(!issued)return res.status(409).json({ok:false,code:'TEST_UNAVAILABLE_OR_ALREADY_ISSUED'});
-    const link=emailVerificationUrl(issued.token);
-    try {
-      await sendEmail({to:issued.email,purpose:'verification',subject:'Prueba de verificación de Leasy',text:'Prueba autorizada del correo de Leasy. Tu cuenta ya está verificada. Comprueba el enlace antes de 30 minutos:\n\n'+link,link});
-      return res.json({ok:true,code:'SMTP_ACCEPTED'});
-    } catch(error) {
-      logSmtpFailure('verification',error);
-      return res.status(503).json({ok:false,code:sanitizedSmtpFailureCode(error)});
-    }
-  }catch(error){next(error);}
-});
 app.post('/api/platform/email/smtp-check',requireDb,requireAuth,requireCsrf,requirePlatformAdmin,requestLimit(3,60*60_000,'smtp-check'),async(_req,res)=>{
   res.set('Cache-Control','no-store');
   try {
