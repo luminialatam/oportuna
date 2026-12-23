@@ -1,6 +1,7 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import { randomUUID } from 'node:crypto';
+import { postmarkEnabled, sendPostmark } from './postmarkTransport.js';
 
 export type MailPurpose = 'verification' | 'password-reset' | 'invitation' | 'new-opportunities';
 export type MailMessage = { to: string; purpose: MailPurpose; subject: string; text: string; link: string };
@@ -35,6 +36,7 @@ export function smtpConfigurationStatus(env:NodeJS.ProcessEnv=process.env) {
 export function sanitizedSmtpFailureCode(error: unknown) {
   const candidate=error as NodeJS.ErrnoException;
   const message=error instanceof Error?error.message:'';
+  if (['POSTMARK_CONFIGURATION_INVALID','POSTMARK_PURPOSE_INVALID','POSTMARK_REJECTED','POSTMARK_OUTCOME_UNKNOWN'].includes(message)) return message;
   if(['SMTP_TIMEOUT','SMTP_4xx','SMTP_5xx','SMTP_CONNECTION_FAILED','SMTP_TLS_FAILED','SMTP_CONFIGURATION_INVALID','SMTP_DELIVERY_FAILED','SMTP_AUTH_UNAVAILABLE'].includes(message))return message;
   if(message==='SMTP_TIMEOUT'||/timeout/i.test(message))return 'SMTP_TIMEOUT';
   if(/^SMTP_[45]\d{2}$/.test(message))return message;
@@ -196,6 +198,10 @@ export async function sendEmail(message: MailMessage) {
     localOutbox.push({ ...message, createdAt: new Date().toISOString() });
     if (localOutbox.length > 200) localOutbox.splice(0, localOutbox.length - 200);
     return 'simulated' as const;
+  }
+  if ((message.purpose === 'verification' || message.purpose === 'password-reset') && postmarkEnabled()) {
+    const { postmarkStore } = await import('./postmarkStore.js');
+    return sendPostmark(message, postmarkStore);
   }
   return sendSmtp(message);
 }

@@ -75,6 +75,7 @@ jobs:
             test:chilean-rut \
             test:listing-status \
             test:email-service \
+            test:postmark \
             test:enrichment-evidence \
             test:enrichment-priority \
             test:mp-transport \

@@ -16,6 +16,7 @@ const privateVariableNames = [
   'DB_PASSWORD', 'MERCADOPUBLICO_TICKET', 'SYNC_API_TOKEN', 'GROQ_API_KEY',
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM',
   'SMTP_HELO_NAME', 'SMTP_TIMEOUT_MS',
+  'POSTMARK_ENABLED', 'POSTMARK_SERVER_TOKEN', 'POSTMARK_FROM', 'POSTMARK_WEBHOOK_SECRET',
 ];
 // These keys belong to the prepared Flow configuration, but this deployed
 // runtime intentionally does not consume them. Keep them out of process.env so
