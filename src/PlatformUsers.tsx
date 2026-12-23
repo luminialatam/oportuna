@@ -35,22 +35,6 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
   const [notice, setNotice] = useState('');
   const [smtpChecking, setSmtpChecking] = useState(false);
   const [smtpResult, setSmtpResult] = useState('');
-  const [testEmail, setTestEmail] = useState('');
-  const [testResult, setTestResult] = useState('');
-  const [testSending, setTestSending] = useState(false);
-  const sendVerificationTest = async () => {
-    if(testSending || testResult || !testEmail.trim())return;
-    setTestSending(true);
-    try {
-      const response=await fetch('/api/platform/email/verification-test',{
-        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
-        body:JSON.stringify({email:testEmail.trim()}),
-      });
-      const data=await response.json();
-      setTestResult(response.ok && data.code==='SMTP_ACCEPTED' ? 'SMTP_ACCEPTED' : 'ENVIO_NO_CONFIRMADO: '+(typeof data.code==='string' && /^[A-Z0-9_]{1,80}$/.test(data.code)?data.code:'ERROR'));
-    } catch {setTestResult('ENVIO_NO_CONFIRMADO');}
-    finally {setTestSending(false);}
-  };
   const checkSmtp = async () => {
     setSmtpChecking(true);
     setSmtpResult('');
@@ -288,12 +272,6 @@ export function PlatformUsers({ csrfToken }: { csrfToken: string }) {
           {smtpChecking ? 'Comprobando…' : 'Comprobar SMTP'}
         </button>
         {smtpResult && <p role="status" className="mt-3 text-sm font-semibold text-[#303747]">{smtpResult}</p>}
-        <div className="mt-4 border-t border-[#E1E4EA] pt-4">
-          <label className="block text-sm font-semibold" htmlFor="smtp-test-email">Correo verificado para prueba única</label>
-          <input id="smtp-test-email" type="email" value={testEmail} onChange={e=>setTestEmail(e.target.value)} className="mt-2 rounded-lg border px-3 py-2" />
-          <button type="button" disabled={testSending || !!testResult || !testEmail.trim()} onClick={()=>void sendVerificationTest()} className="ml-2 rounded-lg bg-[#5636D9] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Enviar prueba única</button>
-          {testResult && <p role="status" className="mt-2 text-sm">{testResult}</p>}
-        </div>
       </section>
 
       <section aria-labelledby="platform-brand-title" className="rounded-2xl border border-[#DDD6FE] bg-white p-5 shadow-sm">
