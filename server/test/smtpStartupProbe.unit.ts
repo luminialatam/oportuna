@@ -62,7 +62,7 @@ const productionWithProbe = {
   assert.equal(server.listening, true, 'the HTTP listener is active before the check starts');
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(server.listening, true, 'an SMTP failure does not stop the HTTP listener');
-  assert.deepEqual(logs, ['[email] startup_smtp_probe result=failed code=SMTP_5xx']);
+  assert.deepEqual(logs, ['[email] startup_smtp_probe result=failed code=SMTP_535']);
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 

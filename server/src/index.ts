@@ -34,6 +34,8 @@ import { listCompanyAccessRequests, registerCompanyForCurrentUser, requestCompan
 import { normalizeChileanRut } from './chileanRut.js';
 import { logMysqlFailure } from './mysqlDiagnostics.js';
 import { runSmtpStartupProbeOnce } from './smtpStartupProbe.js';
+import { authenticatePostmarkWebhook, parsePostmarkEvent } from './postmarkTransport.js';
+import { postmarkStore } from './postmarkStore.js';
 import { assertCanActivateMember, changeCompanyPlan, getCompanyPlan, getCompanyPlanSummary, isPlanId, listCompanySubscriptions, listCompanyPlanRequests, listPendingCompanyPlanRequests, planCatalog, requestCompanyPlanChange, reviewCompanyPlanRequest, runLimitedListingAnalysis, SubscriptionLimitError, PendingPlanRequestError, PlanRequestConflictError, type BillingPeriod } from './subscriptionService.js';
 import { dismissProactiveMatch, getProactiveSearchPreferences, runCurrentCompanyProactiveSearch, runProactiveSearchPass, saveProactiveSearchPreferences, setProactiveMatchRead } from './proactiveSearchService.js';
 import { getAlertEmailPreference, saveAlertEmailPreference } from './alertEmailService.js';
@@ -87,6 +89,23 @@ if (runtime.appEnv !== 'development' && ['web', 'all'].includes(runtime.processR
     },
   }));
 }
+// Postmark authenticates this endpoint with HTTP Basic over HTTPS. No session or CSRF cookie is used.
+app.post('/api/webhooks/postmark', async (req, res) => {
+  try {
+    if (!authenticatePostmarkWebhook(req.get('authorization'))) return res.sendStatus(401);
+    const event = parsePostmarkEvent(req.body);
+    // Postmark verifies webhooks with synthetic events lacking our metadata.
+    if (!event) {
+      if (['Delivery', 'Bounce'].includes(req.body?.RecordType) && !req.body?.Metadata?.leasyCorrelationId) return res.sendStatus(200);
+      return res.sendStatus(400);
+    }
+    await postmarkStore.event(event);
+    return res.sendStatus(200);
+  } catch {
+    console.error('[email] postmark_webhook_store_failed');
+    return res.sendStatus(503);
+  }
+});
 app.use('/api/buscador', (req,res,next)=>{const started=Date.now();res.on('finish',()=>console.info(`[search] ${req.method} ${req.path} status=${res.statusCode} duration_ms=${Date.now()-started}`));next();});
 const dateSchema = z.string().regex(/^\d{8}$/);
 function requestLimit(max:number, windowMs:number, scope='request'):express.RequestHandler{return(req,res,next)=>{const route=String(req.route?.path??req.path);void consumeRateLimit(`${scope}:${req.ip??'unknown'}:${req.method}:${route}`,max,windowMs).then(decision=>{if(!decision.allowed){res.set('Retry-After',String(decision.retryAfterSeconds));res.status(429).json({error:'Demasiadas solicitudes. Espera un momento y vuelve a intentar.'});return;}next();}).catch(()=>res.status(503).json({error:'El control de solicitudes no está disponible.'}));};}

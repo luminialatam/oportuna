@@ -100,7 +100,7 @@ assert.match(plan.stdout, /018_analytics_saved_views\.sql/);
 assert.match(plan.stdout, /025_team_activity_automation\.sql/);
 assert.match(plan.stdout, /026_company_opportunity_results\.sql/);
 assert.match(plan.stdout, /027_platform_brand_settings\.sql/);
-assert.match(plan.stdout, /001–029; 29 archivos ascendentes/);
+assert.match(plan.stdout, /001–030; 30 archivos ascendentes/);
 assert.match(plan.stdout, /026_company_opportunity_results\.sql/);
 assert.match(plan.stdout, /027_platform_brand_settings\.sql/);
 assert.match(plan.stdout, /028_uf_checkout_trials\.sql/);
