@@ -866,6 +866,7 @@ function App() {
       }
       return;
     }
+    if (location.pathname === '/login' && new URLSearchParams(location.search).has('resetPassword')) return;
     if (isCompanySetup) {
       if (location.pathname !== '/onboarding') navigate('/onboarding', { replace: true });
       return;
@@ -1335,7 +1336,7 @@ function App() {
     );
   }
 
-  if (authState === 'anonymous') {
+  if (authState === 'anonymous' || (location.pathname === '/login' && new URLSearchParams(location.search).has('resetPassword'))) {
     return <AuthGate onAuthenticated={acceptAuth} initialError={sessionNotice} />;
   }
 
