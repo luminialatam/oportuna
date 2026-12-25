@@ -221,3 +221,9 @@ export function emailVerificationUrl(
   if (invitationToken) url.searchParams.set('invitation', invitationToken);
   return url.toString();
 }
+
+export function passwordResetUrl(token: string, env: NodeJS.ProcessEnv = process.env) {
+  const url = new URL('/app/login', appBaseUrl(env));
+  url.searchParams.set('resetPassword', token);
+  return url.toString();
+}
