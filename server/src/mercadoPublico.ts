@@ -45,12 +45,12 @@ import { classifyTransportError } from './mercadoPublicoTransport.js';
 function logRequestFailure(phase: string, code: string, durationMs: number, httpStatus: number | null) {
   console.warn(`[mercado-publico] ${JSON.stringify({ code, phase, durationMs: Math.max(0, Math.round(durationMs)), httpStatus })}`);
 }
-async function execute(params: Record<string, string>, source: MercadoPublicoRequestSource): Promise<ApiListing[]> {
+async function execute(params: Record<string, string>, source: MercadoPublicoRequestSource, retryLimit = maxRetries): Promise<ApiListing[]> {
   const ticket = process.env.MERCADOPUBLICO_TICKET?.trim();
   if (!ticket) throw new MercadoPublicoError('Falta configurar el ticket de Mercado Público en el backend.', 503, true);
   const url = new URL(ENDPOINT);
   Object.entries({ ...params, ticket }).forEach(([key, value]) => url.searchParams.set(key, value));
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  for (let attempt = 0; attempt <= retryLimit; attempt++) {
     const delay = Math.max(0, nextAllowedAt - Date.now());
     if (delay) await wait(delay);
     nextAllowedAt = Date.now() + minIntervalMs;
@@ -104,7 +104,13 @@ async function execute(params: Record<string, string>, source: MercadoPublicoReq
     if (status != null && status >= 400 && status < 500 && status !== 408 && status !== 429) {
       throw new MercadoPublicoError(`Mercado Público respondió HTTP ${status}; la consulta se detuvo.`, status === 429 ? 429 : 502, true);
     }
-    if (attempt === maxRetries) throw new MercadoPublicoError(status ? `Mercado Público respondió HTTP ${status} después de agotar los reintentos.` : 'No fue posible conectar con la API de Mercado Público después de agotar los reintentos.');
+    if (attempt === retryLimit) {
+      if (retryLimit === 0) {
+        const timeout = transportError && classifyTransportError(transportError).code === 'ETIMEDOUT';
+        throw new MercadoPublicoError(status ? `Mercado Público respondió HTTP ${status}.` : 'No fue posible conectar con Mercado Público.', status ?? (timeout ? 504 : 502));
+      }
+      throw new MercadoPublicoError(status ? `Mercado Público respondió HTTP ${status} después de agotar los reintentos.` : 'No fue posible conectar con la API de Mercado Público después de agotar los reintentos.');
+    }
     const exponential = Math.min(30000, 1000 * (2 ** attempt));
     const waitMs = Math.max(exponential, status === 429 && response ? retryAfter(response) : 0);
     nextAllowedAt = Date.now() + waitMs;
@@ -112,7 +118,7 @@ async function execute(params: Record<string, string>, source: MercadoPublicoReq
   }
   throw new MercadoPublicoError('No fue posible completar la consulta.');
 }
-function query(params: Record<string, string>, source: MercadoPublicoRequestSource) {
+function query(params: Record<string, string>, source: MercadoPublicoRequestSource, retryLimit = maxRetries) {
   const result = serial.then(async () => {
     const connection = await pool.getConnection();
     let locked = false;
@@ -120,7 +126,7 @@ function query(params: Record<string, string>, source: MercadoPublicoRequestSour
       const [locks] = await connection.query<any[]>("SELECT GET_LOCK('oportuna_mercado_publico_request',60) acquired");
       locked = Number(locks[0]?.acquired) === 1;
       if (!locked) throw new MercadoPublicoError('Mercado Público está ocupado por otra solicitud; inténtalo nuevamente.', 503);
-      try { return await execute(params, source); }
+      try { return await execute(params, source, retryLimit); }
       finally {
         // Keep the shared lock for the minimum gap so every process observes the same API pace.
         await wait(minIntervalMs);
@@ -135,8 +141,8 @@ function query(params: Record<string, string>, source: MercadoPublicoRequestSour
 }
 export const listByDate = (fecha: string) => query({ fecha }, 'sync');
 export const listActive = () => query({ estado: 'activas' }, 'sync');
-export async function getByCode(codigo: string, source: Extract<MercadoPublicoRequestSource, 'detail' | 'enrichment'> = 'detail') {
-  const rows = await query({ codigo }, source);
+export async function getByCode(codigo: string, source: Extract<MercadoPublicoRequestSource, 'detail' | 'enrichment'> = 'detail', options: { singleAttempt?: boolean } = {}) {
+  const rows = await query({ codigo }, source, options.singleAttempt ? 0 : maxRetries);
   const found = rows.find((row) => row.CodigoExterno === codigo);
   if (!found) throw new MercadoPublicoError('No se encontró la licitación solicitada.', 404, true);
   return found;

@@ -51,6 +51,9 @@ jobs:
       - name: Check server types
         run: npm run typecheck
 
+      - name: Verify controlled data pilot safeguards
+        run: node --import tsx server/test/controlledDataPilot.unit.ts
+
       - name: Check proactive read-only selection diagnostics
         run: node --import tsx server/test/proactiveReadOnlyCheck.unit.ts
 
@@ -107,6 +110,16 @@ jobs:
           DB_PASSWORD: ''
           DB_NAME: oportuna
         run: node scripts/prepareEmailTestDatabase.mjs
+
+      - name: Verify controlled pilot on isolated MySQL
+        env:
+          GITHUB_ACTIONS: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: oportuna
+        run: node --import tsx server/test/controlledDataPilot.mysql.integration.ts
 
       - name: Verify discarded pagination on isolated MySQL
         env:
