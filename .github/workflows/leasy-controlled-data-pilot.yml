@@ -19,6 +19,7 @@ on:
         options:
           - inspect
           - run
+          - resume
 
 permissions:
   contents: read
