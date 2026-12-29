@@ -54,3 +54,55 @@ El diagnóstico protegido incorpora ahora el agregado de cobertura para medir pe
 - Oportunidades vigentes 3.283. Detalles actuales 0. Detalles faltantes 3.283. Pendientes 3.283. Fallidos 0. Con partidas actuales 0.
 - Se consideran vigentes las licitaciones en estado 5 cuyo cierre es nulo o no ha vencido. Un detalle actual tiene estado completed o empty y actualización dentro de 30 días. Estas cifras describen el índice en el momento de la consulta.
 - `/api/health` devolvió `ok: true`, `apiConfigured: true` y `mysql: true`. No se ejecutó enriquecimiento ni se modificaron datos.
+
+
+## Loop de calidad de datos · 29 de diciembre de 2026
+
+### Diagnóstico y publicación
+
+- Base `fb085e5` (PR #180). Se preservaron los cambios del checkout canónico mediante un clon aislado.
+- [PR #181](https://github.com/luminialatam/oportuna/pull/181), commit `6815152`, merge `ea1002b043c19e864f21b10f1290fd2eb4c9abe6`.
+- [CI y despliegue](https://github.com/luminialatam/oportuna/actions/runs/52511896023) aprobados, incluidos MySQL aislado, contrato IIS y smoke. Producción respondió `ok: true`, `mysql: true` en /api/health. Inicio y /api/auth/email-mode respondieron 200.
+- [Inspección previa](https://github.com/luminialatam/oportuna/actions/runs/52512448010) y [piloto](https://github.com/luminialatam/oportuna/actions/runs/52512646005) registran los resultados agregados y las fichas verificadas.
+
+### Causa y corrección
+
+La cifra anterior de pendientes incluía fichas sin fila de enriquecimiento. En producción se encontraron 3.281 vigentes sin fila, 0 en cola, 0 en ejecución, 0 fallidas, 0 vencidas y 0 vacías actuales. La configuración versionada de SharkASP mantiene `ENRICHMENT_WORKER_ENABLED=false`, consistente con la cola vacía y las 0 solicitudes de enriquecimiento observadas. No se verificó independientemente el valor efectivo del proceso en el panel del hosting.
+
+Se incorporó un diagnóstico por estado y un piloto manual persistente con límite de 10, una solicitud por código, protección ante reinicios y cuota existente. Se preserva el límite compartido y se evita que el worker general reintente fichas fallidas o interrumpidas del piloto. El guardado comprueba que no existan partidas previas. El piloto compara código, nombre, descripción y categoría con la respuesta oficial. No se habilitó el worker automático ni se modificaron secretos, pagos o permisos.
+
+Archivos principales `server/src/controlledDataPilot.ts`, `server/src/listingEnrichment.ts`, `server/src/mercadoPublico.ts`, `server/src/index.ts`, `scripts/runLeasyControlledPilot.mjs`, workflow manual y pruebas unitarias y MySQL.
+
+### Resultado del lote 5
+
+| Código | Partidas oficiales e indexadas | Comparación |
+| --- | ---: | --- |
+| 1143-13-LP26 | 8 | Coincide |
+| 1280-60-LE26 | 1 | Coincide |
+| 1410-40-LE26 | 1 | Coincide |
+| 1448821-26-B226 | 1 | Coincide |
+| 1505-32-O126 | 1 | Coincide |
+| 2011-19-O126 | 1 | Coincide |
+| 2408-247-LE26 | 1 | Coincide |
+| 2628-8-LE26 | 1 | Coincide |
+| 2673-65-LP26 | 1 | Coincide |
+| 2767-46-LP26 | 1 | Coincide |
+| **Total** | **17** | **10 de 10** |
+
+| Indicador | Antes | Después |
+| --- | ---: | ---: |
+| Vigentes | 3.281 | 3.281 |
+| Sin detalle | 3.281 | 3.271 |
+| Detalle actual con partidas | 0 | 10 |
+| Cobertura con partidas | 0 % | 0,30 % |
+| Solicitudes totales del día | 8 | 18 |
+| Solicitudes de enriquecimiento | 0 | 10 |
+| Saldo de enriquecimiento | 8.000 | 7.990 |
+
+No hubo reintentos ni errores en el lote. La cuota total es un contador compartido del día. La búsqueda de solo lectura «Distribución de agua» devolvió 2 resultados y encontró 1143-13-LP26 en la primera página. La función de puntuación de catálogo, con un producto sintético tomado de la partida oficial, pasó a 90 en los 10 casos. Tres tenían puntuación previa de 48, 48 y 75, y siete no tenían coincidencia previa. Esta prueba no mide el ranking de una empresa real.
+
+### QA autenticado y límites
+
+En la sesión disponible se abrió Licitaciones y se observó el aviso de índice parcial tras buscar maquinaria. Se navegaron Oportunidades, Seguimiento, Analítica de Mercado, Mi Empresa, Catálogo, Calendario, Alertas y Agentes IA. Oportunidades y Seguimiento alcanzaron sus estados visibles sin error observado. En varios módulos quedaron indicadores de carga en algunas capturas de estado, por lo que no se acredita la carga completa de todos sus datos. El acceso al navegador se interrumpió durante la comprobación posterior al lote. La búsqueda posterior se verificó mediante el motor de búsqueda de producción en modo de solo lectura.
+
+Quedan 3.271 vigentes sin detalle en el corte observado. Cualquier ampliación del lote o habilitación del worker requiere definir una política de cuota y operación. No se ejecutó enriquecimiento masivo ni se enviaron correos.
