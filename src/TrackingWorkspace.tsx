@@ -1,4 +1,4 @@
-import { readApiJson } from './apiResponse';
+import { fetchApiJson } from './apiResponse';
 import { readTracking } from './trackingRead';
 import { DropdownSelect } from './DropdownSelect';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -51,10 +51,7 @@ async function request<T>(url: string, options?: RequestInit, csrfToken = ''): P
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken) {
     headers.set('X-CSRF-Token', csrfToken);
   }
-  const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
-  const data = await readApiJson<any>(response);
-  if (!response.ok) throw new Error(data.error || 'No se pudo completar la solicitud.');
-  return data as T;
+  return fetchApiJson<T>(url, { ...options, headers });
 }
 
 const dateLabel = (value: string | null) => {
@@ -97,7 +94,7 @@ export function TrackingWorkspace({
   onChanged: () => void;
   csrfToken: string;
   calendar?: boolean;
-  onExplore?: () => void;
+  onExplore: () => void;
   canEditTeam?: boolean;
 }) {
   const [items, setItems] = useState<Tracked[]>([]);
@@ -115,7 +112,7 @@ export function TrackingWorkspace({
   const [activeOutcomeId, setActiveOutcomeId] = useState<number | null>(null);
   const activeLoad = useRef<AbortController | null>(null);
   const pipelineTotal = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  const exploreOpportunities = onExplore ?? (() => window.location.assign('/buscar'));
+  const exploreOpportunities = onExplore;
 
   const load = useCallback(async () => {
     activeLoad.current?.abort();

@@ -1,4 +1,4 @@
-import { readApiJson } from './apiResponse';
+import { fetchApiJson } from './apiResponse';
 import { DropdownSelect } from './DropdownSelect';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -177,14 +177,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken) {
     headers.set('X-CSRF-Token', csrfToken);
   }
-  const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
-  const data = await readApiJson<any>(response);
-  if (!response.ok) {
-    const message = data.error || 'No fue posible completar la solicitud.';
-    const reference = typeof data.requestId === 'string' && data.requestId ? ` Referencia: ${data.requestId}.` : '';
-    throw new Error(`${message}${reference}`);
-  }
-  return data as T;
+  return fetchApiJson<T>(url, { ...options, headers });
 }
 
 function StatusBadge({ state, availabilityLabel, availabilityStatus }: { state: number | null; availabilityLabel?: string | null; availabilityStatus?: string | null }) {
@@ -823,6 +816,7 @@ function App() {
   const [page, setPage] = useState(1);
   const [searchResults, setSearchResults] = useState<any>(null);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   // Selected Detail Modal
   const [selected, setSelected] = useState<any>(null);
@@ -1228,6 +1222,7 @@ function App() {
       return;
     }
     setSearchLoading(true);
+    setSearchError('');
     try {
       const res = await api<any>('/api/buscador/search', {
         method: 'POST',
@@ -1248,7 +1243,8 @@ function App() {
       setPage(p);
       setSearchResults(res);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : 'Error al buscar.');
+      setSearchError(e instanceof Error ? e.message : 'Error al buscar.');
+      setSearchResults(null);
     } finally {
       setSearchLoading(false);
     }
@@ -2042,16 +2038,18 @@ function App() {
                   <LoaderCircle size={24} className="spin mx-auto text-[#5636D9] mb-2" />
                   Buscando oportunidades en Mercado Público…
                 </div>
+              ) : searchError ? (
+                <div role="alert" className="p-8 bg-white rounded-xl border"><p>{searchError}</p><button type="button" onClick={() => void runSearch()}>Reintentar</button></div>
               ) : !searchResults?.items?.length ? (
                 <div className="p-12 text-center bg-white rounded-2xl border border-[#E1E4EA] space-y-3">
                   <FileSearch size={24} className="mx-auto text-[#8A92A6]" />
                   <h3 className="font-bold text-base text-[#171A24]">
-                    {search.trim().length < 2 ? 'Describe qué oportunidad buscas' : 'No se encontraron licitaciones'}
+                    {search.trim().length < 2 ? 'Describe qué oportunidad buscas' : 'Sin coincidencias en el índice disponible'}
                   </h3>
                   <p className="text-xs text-[#5D6472]">
                     {search.trim().length < 2
                       ? 'Escribe al menos 2 caracteres o elige uno de los ejemplos para iniciar la búsqueda.'
-                      : 'Prueba ajustando los términos o limpiando los filtros aplicados.'}
+                      : searchResults?.coverage?.detailsMissing > 0 ? 'El índice tiene detalles pendientes. Prueba con el código o ajusta los filtros.' : 'Prueba ajustando los términos o limpiando los filtros aplicados.'}
                   </p>
                 </div>
               ) : searchView === 'list' ? (
@@ -2243,6 +2241,7 @@ function App() {
             <TrackingWorkspace
               key={`${auth.activeCompanyId}:${section}`}
               calendar={section === 'Calendario'}
+              onExplore={() => goToSection('Buscar oportunidades')}
               onOpen={(code) => void openDetail(code)}
               onChanged={() => void refreshAlertCounts()}
               csrfToken={auth.csrfToken}

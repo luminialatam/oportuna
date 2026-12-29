@@ -1,3 +1,4 @@
+import { pagination } from './pagination.js';
 import pool from './db.js';
 import { currentCompanyContext } from './companyRequestContext.js';
 import { getCompanyMatches } from './companyService.js';
@@ -39,15 +40,28 @@ export async function writeRecommendationStates(
   }
 }
 
-export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
+export async function getDiscardedOpportunityPage(
+  db: { query: (sql: string, values?: any[]) => Promise<any> },
+  companyId: number, userId: number, page: number, pageSize: number,
+) {
+  const limit = Math.min(100, Math.max(1, Math.trunc(pageSize) || 50));
+  const currentPage = Math.max(1, Math.trunc(page) || 1);
+  const from = `FROM company_user_opportunity_states s JOIN licitaciones l ON l.codigo_externo=s.codigo_externo
+    WHERE s.company_id=? AND s.user_id=? AND s.dismissed_at IS NOT NULL`;
+  const [[counts], [rows]] = await Promise.all([
+    db.query(`SELECT COUNT(*) total ${from}`, [companyId, userId]),
+    db.query(`SELECT l.codigo_externo,l.nombre,l.codigo_estado,l.fecha_cierre,l.organismo,l.monto_estimado,l.moneda,
+      s.read_at readAt,s.dismissed_at dismissedAt,s.first_recommended_at firstRecommendedAt
+      ${from} ORDER BY s.dismissed_at DESC,l.codigo_externo ASC LIMIT ? OFFSET ?`, [companyId, userId, limit, (currentPage - 1) * limit]),
+  ]);
+  const total = Number(counts[0]?.total) || 0;
+  return { configured: true, ...pagination(total, currentPage, limit), high: 0, medium: 0, closingSoon: 0, items: rows.map((row: Record<string, unknown>) => ({ ...row, score: 0, level: 'discarded' })) };
+}
+
+export async function getOpportunityFeed(filter: OpportunityFeedFilter, page = 1, pageSize = 50) {
   const { userId, companyId } = currentContext();
   if (filter === 'discarded') {
-    const [rows] = await pool.query<any[]>(`SELECT l.codigo_externo,l.nombre,l.codigo_estado,l.fecha_cierre,l.organismo,l.monto_estimado,l.moneda,
-      s.read_at readAt,s.dismissed_at dismissedAt,s.first_recommended_at firstRecommendedAt
-      FROM company_user_opportunity_states s JOIN licitaciones l ON l.codigo_externo=s.codigo_externo
-      WHERE s.company_id=? AND s.user_id=? AND s.dismissed_at IS NOT NULL
-      ORDER BY s.dismissed_at DESC LIMIT 200`, [companyId, userId]);
-    return { configured: true, total: rows.length, high: 0, medium: 0, closingSoon: 0, items: rows.map(row => ({ ...row, score: 0, level: 'discarded' })) };
+    return getDiscardedOpportunityPage(pool, companyId, userId, page, pageSize);
   }
 
   const matchStarted = Date.now();
@@ -70,7 +84,7 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     const [alreadyShownRows] = await connection.query<any[]>(`SELECT DISTINCT codigo_externo FROM company_user_opportunity_states
       WHERE company_id=? AND first_recommended_at>=DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY)`, [companyId]);
     const alreadyShown = new Set<string>(alreadyShownRows.map(row => String(row.codigo_externo)));
-    const [userStates] = await connection.query<any[]>(`SELECT codigo_externo,read_at readAt,dismissed_at dismissedAt,first_recommended_at firstRecommendedAt
+    const [userStates] = await connection.query<any[]>(`SELECT codigo_externo,read_at readAt,dismissed_at dismissedAt,first_recommended_at firstRecommendedAt, (first_recommended_at>=DATE_SUB(UTC_DATE(),INTERVAL WEEKDAY(UTC_DATE()) DAY)) recommendedThisWeek
       FROM company_user_opportunity_states WHERE company_id=? AND user_id=?`, [companyId, userId]);
     const stateByCode = new Map<string, any>(userStates.map(row => [String(row.codigo_externo), row]));
     const maxWeekly = plan.recommendationsWeekly;
@@ -81,7 +95,7 @@ export async function getOpportunityFeed(filter: OpportunityFeedFilter) {
     const newlyShown = newCandidates.slice(0, remaining);
     const visible = [...shownThisWeek, ...newlyShown];
     const codes = visible.map((item: any) => String(item.codigo_externo));
-    await writeRecommendationStates(companyId, userId, codes, (sql, values) => connection.execute(sql, values));
+    await writeRecommendationStates(companyId, userId, visible.filter((item: any) => !stateByCode.get(String(item.codigo_externo))?.recommendedThisWeek).map((item: any) => String(item.codigo_externo)), (sql, values) => connection.execute(sql, values));
     const statesByCode = new Map<string, any>();
     if (codes.length) {
       const [states] = await connection.query<any[]>(`SELECT codigo_externo,read_at readAt,dismissed_at dismissedAt,first_recommended_at firstRecommendedAt

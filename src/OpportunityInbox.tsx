@@ -1,3 +1,4 @@
+import { fetchApiJson } from './apiResponse';
 import { DropdownSelect } from './DropdownSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArrowRight, Bookmark, BookmarkCheck, Check, Circle, LayoutDashboard, List, LoaderCircle, RotateCcw, Search, Star } from 'lucide-react';
@@ -35,7 +36,7 @@ type Item = {
   trackingId?: number | null;
   trackingState?: string | null;
 };
-type Feed = { configured: boolean; total: number; high?: number; medium?: number; closingSoon?: number; items: Item[] };
+type Feed = { configured: boolean; total: number; pages?: number; high?: number; medium?: number; closingSoon?: number; items: Item[] };
 type Counts = Record<Filter, number | null>;
 
 const chileDate = (value: string | null) => {
@@ -108,6 +109,7 @@ export function OpportunityInbox({
   canManage?: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>('recommended');
+  const [discardPage, setDiscardPage] = useState(1);
   const [view, setView] = useState<'list' | 'board'>('list');
   const [items, setItems] = useState<Item[]>([]);
   const [counts, setCounts] = useState<Counts>(initialCounts);
@@ -132,23 +134,14 @@ export function OpportunityInbox({
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 45_000);
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`/api/company/opportunities?filter=${filter}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
-      const contentType = response.headers.get('content-type') || '';
-      let data: Feed | null = null;
-      if (contentType.includes('application/json')) {
-        data = await response.json() as Feed;
-      } else {
-        await response.text();
-      }
-      if (!response.ok) throw new Error(data && (data as any).error ? (data as any).error : `No se pudieron cargar las oportunidades (HTTP ${response.status}).`);
+      const data = await fetchApiJson<Feed>(`/api/company/opportunities?filter=${filter}&page=${filter === 'discarded' ? discardPage : 1}`, { cache: 'no-store' });
       if (!data || !Array.isArray(data.items)) throw new Error('La respuesta del servidor no contiene una lista válida de oportunidades. Inténtalo nuevamente.');
       if (currentRequest !== requestId.current) return;
       const loadedItems = data.items;
+      if (filter === 'discarded' && discardPage > Math.max(1, data.pages ?? 1)) { setDiscardPage(Math.max(1, data.pages ?? 1)); return; }
       setItems(loadedItems);
       setConfigured(data.configured !== false);
       const total = Number.isFinite(Number(data.total)) ? Number(data.total) : loadedItems.length;
@@ -160,14 +153,11 @@ export function OpportunityInbox({
         ...(filter === 'discarded' ? { discarded: total } : {}),
       }));
     } catch (cause) {
-      if (currentRequest === requestId.current) setError(cause instanceof DOMException && cause.name === 'AbortError'
-        ? 'La consulta está tardando más de lo esperado. Puedes volver a intentarlo.'
-        : cause instanceof Error ? cause.message : 'No se pudieron cargar las oportunidades.');
+      if (currentRequest === requestId.current) setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las oportunidades.');
     } finally {
-      window.clearTimeout(timeout);
       if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [filter]);
+  }, [filter, discardPage]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -195,13 +185,11 @@ export function OpportunityInbox({
       setIndexedLoading(true);
       setIndexedError('');
       try {
-        const response = await fetch('/api/company/opportunities/search', {
-          method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        const data = await fetchApiJson<{ items: any[]; total: number }>('/api/company/opportunities/search', {
+          method: 'POST', cache: 'no-store', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
           body: JSON.stringify({ query: text, page: 1, pageSize: 50 }),
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'No se pudo buscar en las partidas indexadas.');
         if (currentRequest !== searchRequestId.current) return;
         const results = Array.isArray(data.items) ? data.items : [];
         setIndexedItems(results.map((result: any) => ({
@@ -242,8 +230,8 @@ export function OpportunityInbox({
         if (next.discarded != null) next.discarded += 1;
       } else if (action === 'restore') {
         if (next.discarded != null) next.discarded = Math.max(0, next.discarded - 1);
-        if (next.recommended != null) next.recommended += 1;
-        if (!item.readAt && next.unread != null) next.unread += 1;
+        next.recommended = null;
+        next.unread = null;
       } else if (next.unread != null) next.unread = Math.max(0, next.unread - 1);
       return next;
     });
@@ -254,13 +242,11 @@ export function OpportunityInbox({
     setBusyCode(code);
     setError('');
     try {
-      const response = await fetch(`/api/company/opportunities/${encodeURIComponent(code)}/discard`, {
+      await fetchApiJson(`/api/company/opportunities/${encodeURIComponent(code)}/discard`, {
         method: restore ? 'DELETE' : 'POST',
         credentials: 'same-origin',
         headers: { 'X-CSRF-Token': csrfToken },
       });
-      const data = response.status === 204 ? {} : await response.json();
-      if (!response.ok) throw new Error(data.error || 'No se pudo actualizar la oportunidad.');
       updateKnownCounts(item, restore ? 'restore' : 'discard');
       await load();
     } catch (cause) {
@@ -275,15 +261,11 @@ export function OpportunityInbox({
     setBusyCode(code);
     setError('');
     try {
-      const response = await fetch(`/api/company/opportunities/${encodeURIComponent(code)}/read`, {
+      await fetchApiJson(`/api/company/opportunities/${encodeURIComponent(code)}/read`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'X-CSRF-Token': csrfToken },
       });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'No se pudo marcar como leída.');
-      }
       updateKnownCounts(item, 'read');
       await load();
     } catch (cause) {
@@ -299,9 +281,7 @@ export function OpportunityInbox({
     setError('');
     try {
       if (item.trackingId) {
-        const response = await fetch(`/api/company/tracking/${item.trackingId}`, { method: 'DELETE', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrfToken } });
-        const body = response.status === 204 ? {} : await response.json();
-        if (!response.ok) throw new Error(body.error || 'No se pudo quitar de Seguimiento.');
+        await fetchApiJson(`/api/company/tracking/${item.trackingId}`, { method: 'DELETE', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrfToken } });
       } else if (!await onSave(code)) return;
       window.dispatchEvent(new Event('oportuna:refresh-opportunities'));
       await load();
@@ -319,16 +299,14 @@ export function OpportunityInbox({
     if (!window.confirm(`¿${actionLabel} ${codes.length} oportunidades seleccionadas?`)) return;
     setBulkBusy(true); setBulkError(''); setBulkReport(null);
     try {
-      const response = await fetch('/api/company/opportunities/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ codes, action, ...(action === 'assign' ? { assignedUserId: assignmentUserId ? Number(assignmentUserId) : null } : {}) }) });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'No se pudo completar la acción masiva.');
+      const body = await fetchApiJson<{ results?: Array<{ code: string; ok: boolean; error?: string }> }>('/api/company/opportunities/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ codes, action, ...(action === 'assign' ? { assignedUserId: assignmentUserId ? Number(assignmentUserId) : null } : {}) }) });
       setBulkReport(body.results ?? []); setSelectedCodes([]); await load();
     } catch (cause) { setBulkError(cause instanceof Error ? cause.message : 'No se pudo completar la acción masiva.'); }
     finally { setBulkBusy(false); }
   };
   const loadTeamMembers = async () => {
     setBulkError('');
-    try { const response = await fetch('/api/company/team-members', { credentials: 'same-origin' }); const body = await response.json(); if (!response.ok) throw new Error(body.error || 'No se pudo cargar el equipo.'); setTeamMembers(body.members ?? []); }
+    try { const body = await fetchApiJson<{ members: Array<{ id: number; name: string }> }>('/api/company/team-members'); setTeamMembers(body.members ?? []); }
     catch (cause) { setBulkError(cause instanceof Error ? cause.message : 'No se pudo cargar el equipo.'); }
   };
 
@@ -355,7 +333,7 @@ export function OpportunityInbox({
     </header>
 
     {!indexedMode && <div className="opportunity-filter-tabs" role="group" aria-label="Filtrar oportunidades">
-      {OPPORTUNITY_FEED_FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
+      {OPPORTUNITY_FEED_FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => { setDiscardPage(1); setFilter(option.id); }}>
         <span>{option.label}</span><span className="opportunity-tab-count" aria-label={counts[option.id] == null ? 'Conteo aún no cargado' : `${counts[option.id]} oportunidades`}>{counts[option.id] == null ? '—' : counts[option.id]}</span>
       </button>)}
     </div>}
@@ -371,6 +349,11 @@ export function OpportunityInbox({
       onViewChange={setView}
     />
 
+    {!indexedMode && filter === 'discarded' && (counts.discarded ?? 0) > 50 && <nav aria-label="Páginas de descartadas" className="flex items-center gap-3">
+      <button type="button" disabled={discardPage <= 1 || loading} onClick={() => setDiscardPage(page => page - 1)}>Anterior</button>
+      <span>Página {discardPage} de {Math.ceil((counts.discarded ?? 0) / 50)}</span>
+      <button type="button" disabled={discardPage >= Math.ceil((counts.discarded ?? 0) / 50) || loading} onClick={() => setDiscardPage(page => page + 1)}>Siguiente</button>
+    </nav>}
     {(indexedMode ? indexedLoading : loading) ? loadingSkeleton
       : (indexedMode ? indexedError : error) ? <div role="alert" className="opportunity-state opportunity-state-error"><Circle size={25} /><b>{indexedMode ? 'No pudimos buscar en el índice' : 'No pudimos cargar las oportunidades'}</b><span>{indexedMode ? indexedError : error}</span><button type="button" onClick={() => indexedMode ? setQuery(current => `${current} `) : void load()}>Reintentar</button></div>
       : !indexedMode && !configured && filter !== 'discarded' ? <div className="opportunity-state"><Star size={24} /><b>Configura el catálogo de tu empresa</b><span>Al agregar productos y servicios, Leasy podrá buscar coincidencias reales en las licitaciones indexadas.</span></div>
