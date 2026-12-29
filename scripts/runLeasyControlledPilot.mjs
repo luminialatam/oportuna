@@ -1,7 +1,9 @@
 // Manual production workflow only. No retries, redirects or credential logging.
 const token = process.env.SYNC_API_TOKEN?.trim();
 const mode = process.env.LEASY_PILOT_MODE;
-if (!token || !['inspect','run'].includes(mode)) {
+const run = process.env.LEASY_PILOT_RUN || 'leasy-quality-loop-v1';
+const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25 };
+if (!token || !['inspect','run'].includes(mode) || !Object.hasOwn(limits, run)) {
   console.error('Missing protected credential or invalid mode.');
   process.exit(1);
 }
@@ -11,7 +13,7 @@ async function call(action, slot) {
     response = await fetch('https://leasy.cl/api/internal/controlled-data-pilot', {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(120000),
       headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:JSON.stringify({action,...(slot == null ? {} : {slot})}),
+      body:JSON.stringify({action,run,...(slot == null ? {} : {slot})}),
     });
   } catch { throw new Error('Transport failure for '+action+'; no retry.'); }
   if (!response.ok) throw new Error('HTTP '+response.status+' for '+action+'; no retry.');
@@ -26,7 +28,7 @@ try {
     log('prepare',prepared);
     let failed = false;
     try {
-      for (let slot=0; slot<Math.min(10,prepared.count); slot++) {
+      for (let slot=0; slot<Math.min(limits[run],prepared.count); slot++) {
         const result = await call('step',slot);
         log('step',result);
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
