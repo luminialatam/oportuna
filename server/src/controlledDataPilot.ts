@@ -7,13 +7,15 @@ import { scoreCatalogMatch } from './commercialMatching.js';
 import { searchListings } from './smartSearch.js';
 
 // A durable identifier makes repeated workflow dispatches resume/report the same pilot.
-const RUN = 'leasy-quality-loop-v1';
+export const PILOT_LIMITS = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25 } as const;
+export type PilotRun = keyof typeof PILOT_LIMITS;
+const DEFAULT_RUN: PilotRun = 'leasy-quality-loop-v1';
 const LOCK = 'oportuna_enrichment_worker';
 type Row = RowDataPacket & Record<string, any>;
 type StoredItem = { item_index: number; nombre: string | null; descripcion: string | null; categoria: string | null };
 const number = (v: unknown) => Number(v) || 0;
-export function pilotLimit(remaining: number, enrichmentRemaining: number, blocked: boolean) {
-  return blocked ? 0 : Math.max(0, Math.min(10, Math.floor(remaining), Math.floor(enrichmentRemaining))) || 0;
+export function pilotLimit(remaining: number, enrichmentRemaining: number, blocked: boolean, limit = 10) {
+  return blocked ? 0 : Math.max(0, Math.min(limit, Math.floor(remaining), Math.floor(enrichmentRemaining))) || 0;
 }
 export function officialItemsKnown(detail: Record<string, any>) {
   const items = detail.Items;
@@ -54,12 +56,12 @@ async function snapshot() {
     remainingRequests: quota.remainingRequests, remainingEnrichmentRequests: quota.remainingEnrichmentRequests,
     firstDaySafetyPause: quota.firstDaySafetyPause, apiBlocked: quota.apiBlocked } };
 }
-async function batchRows() {
+async function batchRows(run: PilotRun) {
   const [rows] = await pool.query<Row[]>(`SELECT i.codigo_externo,i.lote,i.estado,i.partidas_despues,i.partidas_nuevas,
     i.codigo_error,i.duracion_ms,i.consultas_json,b.estado batch_estado,b.cobertura_inicial
     FROM licitacion_enrichment_pilot_items i JOIN licitacion_enrichment_pilot_batches b ON b.lote=i.lote
     WHERE JSON_UNQUOTE(JSON_EXTRACT(i.consultas_json,'$.controlledRun'))=?
-    ORDER BY i.codigo_externo`, [RUN]);
+    ORDER BY i.codigo_externo`, [run]);
   return rows;
 }
 function safeRow(row: Row) {
@@ -80,13 +82,13 @@ async function withLock<T>(fn: () => Promise<T>) {
     connection.release();
   }
 }
-async function prepare() {
+async function prepare(run: PilotRun) {
   return withLock(async () => {
-    const existing = await batchRows();
+    const existing = await batchRows(run);
     if (existing.length) return { existing: true, count: existing.length };
     const before = await snapshot();
     const limit = pilotLimit(before.quota.remainingRequests, before.quota.remainingEnrichmentRequests,
-      before.quota.firstDaySafetyPause || before.quota.apiBlocked);
+      before.quota.firstDaySafetyPause || before.quota.apiBlocked, PILOT_LIMITS[run]);
     if (!limit || !process.env.MERCADOPUBLICO_TICKET?.trim()) throw new Error('PILOT_QUOTA_OR_CONFIGURATION');
     const connection = await pool.getConnection();
     try {
@@ -110,7 +112,7 @@ async function prepare() {
       for (const candidate of candidates) {
         await connection.execute(`INSERT INTO licitacion_enrichment_pilot_items
           (codigo_externo,lote,estado,consultas_json) VALUES (?,?,'reserved',?)`,
-          [candidate.codigo_externo,id,JSON.stringify({ controlledRun: RUN, before: { counts: before.counts, quota: before.quota } })]);
+          [candidate.codigo_externo,id,JSON.stringify({ controlledRun: run, before: { counts: before.counts, quota: before.quota } })]);
       }
       await connection.commit();
       return { existing: false, count: candidates.length, before };
@@ -118,9 +120,9 @@ async function prepare() {
     finally { connection.release(); }
   });
 }
-async function step(slot: number) {
+async function step(run: PilotRun, slot: number) {
   return withLock(async () => {
-    const row = (await batchRows())[slot];
+    const row = (await batchRows(run))[slot];
     if (!row) return { state: 'not_reserved', stop: true };
     if (row.batch_estado !== 'controlled' || row.estado !== 'reserved') return { ...safeRow(row), stop: row.estado === 'running' || row.estado === 'uncertain' };
     const code = String(row.codigo_externo);
@@ -166,9 +168,9 @@ async function step(slot: number) {
     }
   });
 }
-async function finish() {
+async function finish(run: PilotRun) {
   return withLock(async () => {
-    const rows = await batchRows();
+    const rows = await batchRows(run);
     if (!rows.length) return { rows: [], after: await snapshot() };
     const batch = number(rows[0].lote);
     await pool.execute("UPDATE licitacion_enrichment_pilot_items SET estado='skipped',codigo_error='NOT_EXECUTED',finalizado_at=UTC_TIMESTAMP() WHERE lote=? AND estado='reserved'", [batch]);
@@ -179,11 +181,11 @@ async function finish() {
     await pool.execute(`UPDATE licitacion_enrichment_pilot_batches SET estado='controlled_done',cobertura_final=?,
       solicitudes_finales=?,finalizado_at=UTC_TIMESTAMP(),duracion_ms=TIMESTAMPDIFF(MICROSECOND,iniciado_at,UTC_TIMESTAMP()) DIV 1000
       WHERE lote=? AND estado='controlled'`, [coverage,number(metrics[0]?.detail_requests),batch]);
-    return { batch, after, rows: (await batchRows()).map(safeRow) };
+    return { batch, after, rows: (await batchRows(run)).map(safeRow) };
   });
 }
-async function searchSample() {
-  const rows = await batchRows();
+async function searchSample(run: PilotRun) {
+  const rows = await batchRows(run);
   const first = rows.find(r => r.estado === 'completed');
   if (!first) return { available: false };
   const [items] = await pool.query<Row[]>('SELECT nombre FROM licitacion_items WHERE codigo_externo=? AND nombre IS NOT NULL ORDER BY item_index LIMIT 1', [first.codigo_externo]);
@@ -193,13 +195,13 @@ async function searchSample() {
   return { available: true, code: first.codigo_externo, query, total: result.total,
     inFirstPage: result.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo) };
 }
-export async function controlledDataPilot(action: 'inspect'|'prepare'|'step'|'finish'|'search', slot?: number) {
-  if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows()).map(safeRow) };
-  if (action === 'prepare') return prepare();
+export async function controlledDataPilot(action: 'inspect'|'prepare'|'step'|'finish'|'search', slot?: number, run: PilotRun = DEFAULT_RUN) {
+  if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows(run)).map(safeRow) };
+  if (action === 'prepare') return prepare(run);
   if (action === 'step') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot > 9) throw new Error('INVALID_SLOT');
-    return step(slot);
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    return step(run, slot);
   }
-  if (action === 'finish') return finish();
-  return searchSample();
+  if (action === 'finish') return finish(run);
+  return searchSample(run);
 }
