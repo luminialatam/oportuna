@@ -46,7 +46,7 @@ try {
     } finally {
       const result = await call('finish');
       log('finish',result);
-      if (result.rows.some(row=>['failed','uncertain','running','skipped'].includes(row.state))) failed=true;
+      if (result.rows.some(row=>['failed','uncertain','running'].includes(row.state) || (row.state === 'skipped' && row.error !== 'NO_LONGER_ELIGIBLE'))) failed=true;
     }
     try { log('search',await call('search')); } catch { console.error('Read-only search sample unavailable.'); failed=true; }
     if (failed) process.exitCode=1;
