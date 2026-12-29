@@ -59,6 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           for test_name in \
+            test:leasy-stability \
             test:script-targets \
             test:leasy-news \
             test:app-routes \
@@ -105,6 +106,16 @@ jobs:
           DB_PASSWORD: ''
           DB_NAME: oportuna
         run: node scripts/prepareEmailTestDatabase.mjs
+
+      - name: Verify discarded pagination on isolated MySQL
+        env:
+          GITHUB_ACTIONS: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ''
+          DB_NAME: oportuna
+        run: node --import tsx server/test/discardedPagination.mysql.integration.ts
 
       - name: Verify batched recommendation writes on isolated MySQL
         env:

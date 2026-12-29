@@ -366,7 +366,7 @@ app.post('/api/company/bridge/resolve',requireDb,requestLimit(12,60_000,'marketp
   } catch(error) { next(error); }
 });
 app.get('/api/company/opportunities',requireDb,requestLimit(60,60_000),async(req,res,next)=>{
-  try { const filter=z.enum(['recommended','unread','discarded']).default('recommended').parse(req.query.filter);res.set('Cache-Control','private, no-store').json(await getOpportunityFeed(filter)); }
+  try { const filter=z.enum(['recommended','unread','discarded']).default('recommended').parse(req.query.filter);const paging=z.object({page:z.coerce.number().int().min(1).max(1000000).default(1),pageSize:z.coerce.number().int().min(1).max(100).default(50)}).parse(req.query);res.set('Cache-Control','private, no-store').json(await getOpportunityFeed(filter,paging.page,paging.pageSize)); }
   catch(error) { next(error); }
 });
 app.get('/api/company/team-members',requireDb,requestLimit(60,60_000),async(_req,res,next)=>{try{res.set('Cache-Control','private, no-store').json({members:await listActiveCompanyMembers()});}catch(error){next(error);}});

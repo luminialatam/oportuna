@@ -1547,3 +1547,23 @@ body { overflow-x: clip; }
     grid-template-areas: "select main main" ". organism organism" ". badge close" ". actions actions";
   }
 }
+
+/* Keep process labels and selected values readable on narrow screens. */
+@media(max-width:480px) {
+  .opportunity-filter-grid .opportunity-filter-field {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 2px;
+    padding: 9px 12px;
+    border-radius: 12px;
+  }
+  .opportunity-filter-grid .opportunity-filter-field .leasy-dropdown-trigger,
+  .opportunity-filter-grid .opportunity-filter-field input {
+    width: 100%;
+    max-width: 100%;
+    padding-left: 0;
+    text-align: left;
+  }
+  .opportunity-more-filters { flex: 1 1 100%; }
+}

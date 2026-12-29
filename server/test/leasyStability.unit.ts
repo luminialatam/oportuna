@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { pagination } from '../src/pagination.js';
+assert.deepEqual(pagination(125, 2, 50), { total: 125, page: 2, pageSize: 50, pages: 3 });
+assert.equal(pagination(0, 1, 50).pages, 0);
+assert.match(readFileSync('server/src/smartSearch.ts', 'utf8'), /\.\.\.pagination\(Number\(count\[0\]\.total\),page,pageSize\)/);
+const read = (path: string) => readFileSync(path, 'utf8');
+const app = read('src/App.tsx');
+const tracking = read('src/TrackingWorkspace.tsx');
+const feed = read('server/src/opportunityFeedService.ts');
+assert.match(app, /onExplore=\{\(\) => goToSection\('Buscar oportunidades'\)\}/);
+assert.doesNotMatch(tracking, /location\.assign\('\/buscar'\)/);
+assert.match(feed, /SELECT COUNT\(\*\) total \$\{from\}/);
+assert.match(feed, /ORDER BY s\.dismissed_at DESC,l\.codigo_externo ASC LIMIT \? OFFSET \?/);
+assert.match(feed, /recommendedThisWeek/);
+assert.match(read('src/OpportunityInbox.tsx'), /Páginas de descartadas/);
+assert.match(read('src/opportunityPresentation.ts'), /Compra Ágil/);
+console.log('PASS navigation, discarded pagination, quota write guard and process labels.');
