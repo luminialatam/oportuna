@@ -3,7 +3,7 @@ const token = process.env.SYNC_API_TOKEN?.trim();
 const mode = process.env.LEASY_PILOT_MODE;
 const run = process.env.LEASY_PILOT_RUN || 'leasy-quality-loop-v1';
 const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25 };
-if (!token || !['inspect','run'].includes(mode) || !Object.hasOwn(limits, run)) {
+if (!token || !['inspect','run','resume'].includes(mode) || !Object.hasOwn(limits, run) || (mode === 'resume' && run !== 'leasy-quality-loop-v2')) {
   console.error('Missing protected credential or invalid mode.');
   process.exit(1);
 }
@@ -24,12 +24,21 @@ try {
   if (mode === 'inspect') {
     log('inspect',await call('inspect'));
   } else {
-    const prepared = await call('prepare');
-    log('prepare',prepared);
+    const prepared = await call(mode === 'resume' ? 'resume' : 'prepare');
+    log(mode === 'resume' ? 'resume' : 'prepare',prepared);
     let failed = false;
     try {
-      for (let slot=0; slot<Math.min(limits[run],prepared.count); slot++) {
-        const result = await call('step',slot);
+      const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(limits[run],prepared.count)},(_,i)=>i);
+      for (const slot of slots) {
+        let result;
+        try { result = await call('step',slot); }
+        catch (error) {
+          // A lost response may follow a successful write. Inspect without repeating step.
+          const inspected = await call('inspect');
+          result = inspected.rows?.[slot];
+          if (!result || !['completed','empty'].includes(result.state)) throw error;
+          log('step_response_lost_but_persisted',result);
+        }
         log('step',result);
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
         if (result.stop) break;

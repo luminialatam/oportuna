@@ -5,7 +5,7 @@ import { chileanQuotaDay } from '../src/mercadoPublicoQuota.js';
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.DB_HOST !== '127.0.0.1' || process.env.DB_NAME !== 'oportuna') {
   throw new Error('Controlled pilot integration requires the isolated CI MySQL service.');
 }
-const codes = ['CI-CONTROLLED-A','CI-CONTROLLED-B','CI-CONTROLLED-C'];
+const codes = ['CI-CONTROLLED-A','CI-CONTROLLED-B','CI-CONTROLLED-C','CI-CONTROLLED-D'];
 let calls=0;
 process.env.MERCADOPUBLICO_TICKET='isolated-test-only';
 globalThis.fetch=(async (input: string | URL | Request) => {
@@ -42,14 +42,21 @@ try {
   assert.equal(finished.after.quota.enrichmentRequests,2);
   await pool.execute(`INSERT INTO licitaciones (codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,payload_json,last_synced_at)
     VALUES (?, 'Equipo C',5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY),UTC_TIMESTAMP(),JSON_OBJECT(),UTC_TIMESTAMP())`,[codes[2]]);
+  await pool.execute(`INSERT INTO licitaciones (codigo_externo,nombre,codigo_estado,fecha_cierre,fecha_publicacion,payload_json,last_synced_at)
+    VALUES (?, 'Equipo D',5,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY),UTC_TIMESTAMP(),JSON_OBJECT(),UTC_TIMESTAMP())`,[codes[3]]);
   const v2='leasy-quality-loop-v2';
-  assert.equal((await controlledDataPilot('prepare',undefined,v2) as any).count,1);
+  assert.equal((await controlledDataPilot('prepare',undefined,v2) as any).count,2);
   assert.equal((await controlledDataPilot('prepare',undefined,v2) as any).existing,true);
   assert.equal((await controlledDataPilot('step',0,v2) as any).state,'completed');
-  assert.equal((await controlledDataPilot('finish',undefined,v2) as any).rows.length,1);
+  const partial=await controlledDataPilot('finish',undefined,v2) as any;
+  assert.equal(partial.rows.length,2);
+  const resumed=await controlledDataPilot('resume',undefined,v2) as any;
+  assert.deepEqual(resumed.slots,[1]);
+  assert.equal((await controlledDataPilot('step',1,v2) as any).state,'completed');
+  await controlledDataPilot('finish',undefined,v2);
   await controlledDataPilot('step',0,v2);
   assert.equal((await controlledDataPilot('inspect') as any).rows.length,2,'v1 remains isolated');
-  assert.equal(calls,3,'v2 never replays a completed request');
+  assert.equal(calls,4,'v2 resumes only the previously skipped request');
   console.log('PASS isolated controlled pilot, persistence, quota, failure and no replay.');
 } finally {
   await pool.execute('DELETE FROM licitaciones WHERE codigo_externo IN (?)',[codes]);
