@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pilotLimit, officialItemsKnown, expectedPilotItems, samePilotItems } from '../src/controlledDataPilot.js';
+import { PILOT_LIMITS, controlledDataPilot, pilotLimit, officialItemsKnown, expectedPilotItems, samePilotItems } from '../src/controlledDataPilot.js';
 
 assert.equal(pilotLimit(100,50,false),10);
 assert.equal(pilotLimit(4,8,false),4);
@@ -20,5 +20,12 @@ const stored=[{item_index:0,nombre:'Equipo nuevo',descripcion:'Uno',categoria:'A
 assert.equal(samePilotItems(expected,stored),true);
 assert.equal(samePilotItems(expected,[...stored].reverse()),false);
 assert.equal(samePilotItems(expected,stored.slice(1)),false);
+assert.equal(PILOT_LIMITS['leasy-quality-loop-v1'],10);
+assert.equal(PILOT_LIMITS['leasy-quality-loop-v2'],25);
+assert.equal(pilotLimit(100,100,false,25),25);
+assert.equal(pilotLimit(8,100,false,25),8);
+assert.equal(pilotLimit(100,3,false,25),3);
+await assert.rejects(controlledDataPilot('step',10,'leasy-quality-loop-v1'),/INVALID_SLOT/);
+await assert.rejects(controlledDataPilot('step',25,'leasy-quality-loop-v2'),/INVALID_SLOT/);
 console.log('PASS bounded pilot, official response classification and indexed field verification.');
 process.exit(0);
