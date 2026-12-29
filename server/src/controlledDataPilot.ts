@@ -120,6 +120,29 @@ async function prepare(run: PilotRun) {
     finally { connection.release(); }
   });
 }
+// Resume only slots proven never executed. Never replay completed or uncertain requests.
+async function resume(run: PilotRun) {
+  if (run !== 'leasy-quality-loop-v2') throw new Error('PILOT_RESUME_NOT_ALLOWED');
+  return withLock(async () => {
+    const rows = await batchRows(run);
+    if (!rows.length) return { count: 0, slots: [] };
+    if (rows.some(row => ['running','uncertain','failed'].includes(row.estado))) throw new Error('PILOT_REVIEW_REQUIRED');
+    const batch = number(rows[0].lote);
+    const slots = rows.flatMap((row, index) => row.estado === 'skipped' && row.codigo_error === 'NOT_EXECUTED' ? [index] : []);
+    if (!slots.length) return { count: rows.length, slots };
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [states] = await connection.query<Row[]>('SELECT estado FROM licitacion_enrichment_pilot_batches WHERE lote=? FOR UPDATE', [batch]);
+      if (states[0]?.estado !== 'controlled_done') throw new Error('PILOT_NOT_FINISHED');
+      await connection.execute("UPDATE licitacion_enrichment_pilot_items SET estado='reserved',codigo_error=NULL,finalizado_at=NULL WHERE lote=? AND estado='skipped' AND codigo_error='NOT_EXECUTED'", [batch]);
+      await connection.execute("UPDATE licitacion_enrichment_pilot_batches SET estado='controlled',finalizado_at=NULL WHERE lote=?", [batch]);
+      await connection.commit();
+      return { count: rows.length, slots };
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
+  });
+}
 async function step(run: PilotRun, slot: number) {
   return withLock(async () => {
     const row = (await batchRows(run))[slot];
@@ -195,9 +218,10 @@ async function searchSample(run: PilotRun) {
   return { available: true, code: first.codigo_externo, query, total: result.total,
     inFirstPage: result.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo) };
 }
-export async function controlledDataPilot(action: 'inspect'|'prepare'|'step'|'finish'|'search', slot?: number, run: PilotRun = DEFAULT_RUN) {
+export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'step'|'finish'|'search', slot?: number, run: PilotRun = DEFAULT_RUN) {
   if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows(run)).map(safeRow) };
   if (action === 'prepare') return prepare(run);
+  if (action === 'resume') return resume(run);
   if (action === 'step') {
     if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
     return step(run, slot);
