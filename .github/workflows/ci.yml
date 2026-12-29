@@ -60,6 +60,7 @@ jobs:
           set -euo pipefail
           for test_name in \
             test:leasy-stability \
+            test:search-coverage \
             test:script-targets \
             test:leasy-news \
             test:app-routes \
@@ -387,6 +388,11 @@ jobs:
             code: ['MATCH_DEADLINE', 'INTERNAL'].includes(result?.code) ? result.code : undefined,
             durationMs: Number.isFinite(result?.durationMs) ? result.durationMs : undefined,
             candidatesEvaluated: Number.isFinite(result?.candidatesEvaluated) ? result.candidatesEvaluated : undefined,
+            coverage: result?.coverage && Object.fromEntries(
+              ['activeListings','detailsCurrent','detailsMissing','withItems','pending','failed','detailCoveragePercent','itemCoveragePercent']
+                .filter(key => Number.isFinite(result.coverage[key]) && result.coverage[key] >= 0)
+                .map(key => [key,result.coverage[key]])
+            ),
             matches: Number.isFinite(result?.matches) ? result.matches : undefined,
             selection: result?.selection && Object.fromEntries(['alreadyStored','outsideWindow','missingPublicationDate','eligibleNotStored','missingCode'].filter(key => Number.isFinite(result.selection[key])).map(key => [key,result.selection[key]])),
             persistence: result?.persistence && Number.isFinite(result.persistence.storedMatches) ? {
@@ -401,6 +407,6 @@ jobs:
               errorCode: ['PROACTIVE_MATCH_FAILED','PROACTIVE_SAVE_FAILED','PROACTIVE_QUEUE_FAILED','PROACTIVE_DELIVERY_FAILED','PROACTIVE_LOCK_FAILED','PROACTIVE_DUE_FAILED','PROACTIVE_CLAIM_FAILED','PROACTIVE_RECOVERY_FAILED','SEARCH_FAILED','OTHER'].includes(result.persistence.errorCode) ? result.persistence.errorCode : null
             } : undefined
           }));
-          if (!response.ok || result?.ok !== true || status === 'invalid_response') process.exit(1);
+          if (!response.ok || result?.ok !== true || status === 'invalid_response' || !Number.isFinite(result?.coverage?.detailsMissing)) process.exit(1);
           if (status === 'no_enabled_company') console.warn('::warning::No hay empresa habilitada; la búsqueda real no fue evaluada.');
           NODE

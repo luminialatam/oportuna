@@ -40,3 +40,9 @@ Archivos principales en `src/`, `server/src/`, `server/test/`, `Leasy.cl/dist/au
 - Los enlaces proporcionados de phpMyAdmin redirigieron al inicio de sesión. Queda pendiente obtener el conteo actual de detalles faltantes en la base productiva. No se ejecutaron consultas de escritura ni migraciones en producción.
 - Pendiente verificar módulos privados con una sesión válida, resultado real de búsqueda y estado de datos después del despliegue.
 - Reversión prevista mediante revertir el cambio de aplicación por el flujo de CI habitual. No se incluyen cambios de esquema.
+
+## Seguimiento del despliegue
+
+El PR #178 se integró como `5a5e97eb54f17bab614f9fdf71f8b02de1024994`. [Ejecución de producción](https://github.com/luminialatam/oportuna/actions/runs/52440177741) aprobó despliegue, smoke y diagnóstico protegido. La comprobación pública devolvió `ok: true`, `mysql: true`; las rutas y los dos assets de la app cargaron correctamente.
+
+El diagnóstico protegido incorpora ahora el agregado de cobertura para medir pendientes sin acceso interactivo a MySQL. El resultado queda disponible en el registro del paso «Check protected read-only diagnostic» de la ejecución de producción.

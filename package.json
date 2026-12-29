@@ -103,7 +103,8 @@
     "test:mercado-publico-enrichment:mysql": "node --import tsx server/test/mercadoPublicoEnrichment.mysql.integration.ts",
     "test:public-comparison-safety": "node server/test/publicComparisonSafety.unit.mjs",
     "test:dropdown-select": "node --import tsx server/test/dropdownSelect.unit.tsx",
-    "test:leasy-stability": "node --import tsx server/test/apiResponse.unit.ts && node --import tsx server/test/leasyStability.unit.ts"
+    "test:leasy-stability": "node --import tsx server/test/apiResponse.unit.ts && node --import tsx server/test/leasyStability.unit.ts",
+    "test:search-coverage": "node --import tsx server/test/searchCoverage.unit.ts"
   },
   "dependencies": {
     "argon2": "^0.45.1",

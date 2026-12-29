@@ -1,3 +1,4 @@
+import { activeSearchCoverage } from './searchAvailability.js';
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
@@ -589,9 +590,12 @@ app.get('/api/alerts',requireDb,requestLimit(40,60_000),async(req,res,next)=>{tr
 app.post('/api/alerts/evaluate',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(12,60_000),async(_req,res,next)=>{try{res.json({...await evaluateAlerts(),counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/read',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await markAutomationNotificationRead(Math.abs(id)-1_000_000_000):id<0?await setProactiveMatchRead(Math.abs(id)):await markAlertRead(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/dismiss',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await dismissAutomationNotification(Math.abs(id)-1_000_000_000):id<0?await dismissProactiveMatch(Math.abs(id)):await dismissAlert(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
-app.post('/api/internal/proactive-search/check',requireDb,requireServiceOrAdmin,requestLimit(1,300_000,'proactive-readonly-check'),async(_req,res)=>{
-  const result=await checkProactiveReadOnly();
-  res.set('Cache-Control','no-store').status(result.ok?200:503).json(result);
+app.post('/api/internal/proactive-search/check',requireDb,requireServiceOrAdmin,requestLimit(1,300_000,'proactive-readonly-check'),async(_req,res,next)=>{
+  try {
+    const result=await checkProactiveReadOnly();
+    const coverage=await activeSearchCoverage(pool);
+    res.set('Cache-Control','no-store').status(result.ok?200:503).json({...result,coverage});
+  } catch(error) { next(error); }
 });
 app.post('/api/internal/proactive-search/run',requireDb,requireServiceOrAdmin,requestLimit(2,60_000,'proactive-search-run'),async(_req,res,next)=>{let search:any=null;let searchError:unknown;try{res.locals.proactiveSearchStage='proactive-search';search=await runProactiveSearchPass();}catch(error){searchError=error;}try{res.locals.proactiveSearchStage='automation';const automations=await runAutomationPass();if(searchError){res.locals.proactiveSearchStage='proactive-search';return next(searchError);}const failed=Number(search?.failed??0)+Number(automations.failed??0);res.set('Cache-Control','no-store').json({...search,failed,locked:Boolean(search?.locked),automation:automations});}catch(error){next(error);}});
 app.use('/api/buscador/enrichment',requireAuth,requireCsrf);
