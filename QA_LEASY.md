@@ -4,6 +4,10 @@
 
 Trabajo aislado desde `main` en `21c4f8df544d2a10c2a6ce80b67653e0f07e1097` (PR #177). El checkout canónico tenía cambios locales previos y se conservó intacto. La rama de trabajo es `codex/leasy-stability-loop`.
 
+- PR [#178](https://github.com/luminialatam/oportuna/pull/178).
+- Commit de implementación `5e7b08a`.
+- [CI y despliegues de main](https://github.com/luminialatam/oportuna/actions/workflows/ci.yml?query=branch%3Amain).
+
 ## Incidencias y correcciones
 
 | Problema y causa | Corrección | Evidencia |
