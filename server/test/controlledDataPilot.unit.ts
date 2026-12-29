@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { pilotLimit, officialItemsKnown, expectedPilotItems, samePilotItems } from '../src/controlledDataPilot.js';
+
+assert.equal(pilotLimit(100,50,false),10);
+assert.equal(pilotLimit(4,8,false),4);
+assert.equal(pilotLimit(100,2,false),2);
+assert.equal(pilotLimit(100,100,true),0);
+assert.equal(pilotLimit(0,100,false),0);
+assert.equal(pilotLimit(-1,100,false),0);
+assert.equal(officialItemsKnown({}),false);
+assert.equal(officialItemsKnown({Items:{}}),false);
+assert.equal(officialItemsKnown({Items:{Cantidad:0}}),true);
+assert.equal(officialItemsKnown({Items:{Cantidad:2,Listado:[]}}),false);
+assert.equal(officialItemsKnown({Items:{Listado:[null]}}),false);
+assert.equal(officialItemsKnown({Items:{Listado:{NombreProducto:'Equipo'}}}),true);
+const detail={Items:{Listado:[{NombreProducto:'  Equipo <b>nuevo</b>',Descripcion:' Uno ',Categoria:' A '},{Nombre:'Otro'}]}};
+const expected=expectedPilotItems(detail);
+assert.deepEqual(expected,[{index:0,nombre:'Equipo nuevo',descripcion:'Uno',categoria:'A'},{index:1,nombre:'Otro',descripcion:null,categoria:null}]);
+const stored=[{item_index:0,nombre:'Equipo nuevo',descripcion:'Uno',categoria:'A'},{item_index:1,nombre:'Otro',descripcion:null,categoria:null}];
+assert.equal(samePilotItems(expected,stored),true);
+assert.equal(samePilotItems(expected,[...stored].reverse()),false);
+assert.equal(samePilotItems(expected,stored.slice(1)),false);
+console.log('PASS bounded pilot, official response classification and indexed field verification.');
+process.exit(0);

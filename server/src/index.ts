@@ -1,3 +1,4 @@
+import { controlledDataPilot } from './controlledDataPilot.js';
 import { activeSearchCoverage } from './searchAvailability.js';
 import 'dotenv/config';
 import express from 'express';
@@ -590,6 +591,12 @@ app.get('/api/alerts',requireDb,requestLimit(40,60_000),async(req,res,next)=>{tr
 app.post('/api/alerts/evaluate',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(12,60_000),async(_req,res,next)=>{try{res.json({...await evaluateAlerts(),counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/read',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await markAutomationNotificationRead(Math.abs(id)-1_000_000_000):id<0?await setProactiveMatchRead(Math.abs(id)):await markAlertRead(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/alerts/:id/dismiss',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await dismissAutomationNotification(Math.abs(id)-1_000_000_000):id<0?await dismissProactiveMatch(Math.abs(id)):await dismissAlert(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
+app.post('/api/internal/controlled-data-pilot',requireDb,requireServiceOrAdmin,requestLimit(40,600_000,'controlled-data-pilot'),async(req,res,next)=>{
+  try {
+    const body=z.object({action:z.enum(['inspect','prepare','step','finish','search']),slot:z.number().int().min(0).max(9).optional()}).strict().parse(req.body);
+    res.set('Cache-Control','no-store').json(await controlledDataPilot(body.action,body.slot));
+  } catch(error) { next(error); }
+});
 app.post('/api/internal/proactive-search/check',requireDb,requireServiceOrAdmin,requestLimit(1,300_000,'proactive-readonly-check'),async(_req,res,next)=>{
   try {
     const result=await checkProactiveReadOnly();

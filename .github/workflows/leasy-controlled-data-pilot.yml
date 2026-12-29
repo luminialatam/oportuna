@@ -1,0 +1,35 @@
+name: Leasy controlled data pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only inspection or the single authorized pilot'
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leasy-controlled-data-pilot
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Execute protected bounded pilot
+        env:
+          SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
+          LEASY_PILOT_MODE: ${{ inputs.mode }}
+        run: node scripts/runLeasyControlledPilot.mjs

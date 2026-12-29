@@ -10,12 +10,12 @@ type ApiItem = Record<string, unknown>;
 let worker: Promise<void> | null = null;
 const ACTIVE_ENRICHMENT_BATCH_SIZE = 100;
 
-function listItems(detail: Record<string, any>): ApiItem[] {
+export function listItems(detail: Record<string, any>): ApiItem[] {
   const value = detail.Items?.Listado;
   const rows = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : [];
   return rows.filter((row): row is ApiItem => Boolean(row && typeof row === 'object'));
 }
-function text(value: unknown, max: number): string | null {
+export function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   const cleaned = value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   return cleaned ? cleaned.slice(0, max) : null;
@@ -43,7 +43,7 @@ function failureCode(error: unknown): string {
   return error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'API_ERROR';
 }
 
-async function storeDetail(code: string, detail: Record<string, any>) {
+export async function storeDetail(code: string, detail: Record<string, any>, onlyIfNoItems = false) {
   const items = listItems(detail);
   const payload = JSON.stringify(preservedPayload(detail) ?? {});
   const state = detail.CodigoEstado == null || detail.CodigoEstado === '' ? null : Number(detail.CodigoEstado);
@@ -62,6 +62,11 @@ async function storeDetail(code: string, detail: Record<string, any>) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    if (onlyIfNoItems) {
+      await connection.query('SELECT codigo_externo FROM licitaciones WHERE codigo_externo=? FOR UPDATE', [code]);
+      const [existing] = await connection.query<any[]>('SELECT COUNT(*) total FROM licitacion_items WHERE codigo_externo=?', [code]);
+      if (Number(existing[0]?.total)) throw new Error('ITEMS_ALREADY_PRESENT');
+    }
     await connection.execute(
       `UPDATE licitaciones SET
         nombre=COALESCE(?,nombre),codigo_estado=COALESCE(?,codigo_estado),fecha_cierre=COALESCE(?,fecha_cierre),
@@ -99,7 +104,7 @@ async function storeDetail(code: string, detail: Record<string, any>) {
     const totalItems = Number(storedItems[0]?.total) || 0;
     await connection.execute(
       'UPDATE licitacion_enrichment SET estado=?,total_partidas=?,ultimo_error=NULL,proximo_reintento=NULL,finished_at=UTC_TIMESTAMP() WHERE codigo_externo=?',
-      [items.length ? 'completed' : 'empty', totalItems, code],
+      [totalItems ? 'completed' : 'empty', totalItems, code],
     );
     await connection.commit();
     clearSearchCache();
@@ -127,6 +132,10 @@ async function processQueueUnlocked() {
         `SELECT e.codigo_externo FROM licitacion_enrichment e
          JOIN licitaciones l ON l.codigo_externo=e.codigo_externo
          WHERE e.estado='pending' AND (e.proximo_reintento IS NULL OR e.proximo_reintento<=UTC_TIMESTAMP())
+           AND NOT EXISTS (SELECT 1 FROM licitacion_enrichment_pilot_items ci
+             JOIN licitacion_enrichment_pilot_batches cb ON cb.lote=ci.lote
+             WHERE ci.codigo_externo=e.codigo_externo AND cb.estado IN ('controlled','controlled_done')
+               AND ci.estado IN ('reserved','running','uncertain','failed','skipped'))
            AND NOT EXISTS (
              SELECT 1 FROM licitacion_enrichment_pilot_items i
              WHERE i.codigo_externo=e.codigo_externo AND i.estado IN ('queued','running')
@@ -231,6 +240,10 @@ export async function queueActiveListingDetails(limit=ACTIVE_ENRICHMENT_BATCH_SI
      FROM licitaciones l
      LEFT JOIN licitacion_enrichment e ON e.codigo_externo=l.codigo_externo
      WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>UTC_TIMESTAMP())
+       AND NOT EXISTS (SELECT 1 FROM licitacion_enrichment_pilot_items ci
+         JOIN licitacion_enrichment_pilot_batches cb ON cb.lote=ci.lote
+         WHERE ci.codigo_externo=l.codigo_externo AND cb.estado IN ('controlled','controlled_done')
+           AND ci.estado IN ('reserved','running','uncertain','failed','skipped'))
        AND (e.codigo_externo IS NULL
          OR (e.estado='failed' AND e.intentos<4 AND (e.proximo_reintento IS NULL OR e.proximo_reintento<=UTC_TIMESTAMP()))
          OR (e.estado IN ('completed','empty') AND e.updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY)))
@@ -546,7 +559,9 @@ export async function recoverEnrichmentQueue() {
     await pool.execute("INSERT IGNORE INTO licitacion_enrichment (codigo_externo,estado) VALUES (?,'pending')", [code]);
     await storeDetail(code, detail);
   }
-  await pool.execute("UPDATE licitacion_enrichment SET estado='pending' WHERE estado='running'");
+  await pool.execute(`UPDATE licitacion_enrichment e SET estado='pending' WHERE estado='running'
+    AND NOT EXISTS (SELECT 1 FROM licitacion_enrichment_pilot_items i JOIN licitacion_enrichment_pilot_batches b ON b.lote=i.lote
+      WHERE i.codigo_externo=e.codigo_externo AND b.estado IN ('controlled','controlled_done'))`);
   // Reconcile the durable batch item with the durable detail state before a worker resumes.
   // A crash may happen after storeDetail commits but before the batch row is finalized.
   await pool.execute(
@@ -562,7 +577,8 @@ export async function recoverEnrichmentQueue() {
          pi.partidas_nuevas=CASE WHEN e.estado IN ('completed','empty') THEN GREATEST(e.total_partidas-pi.partidas_antes,0) ELSE pi.partidas_nuevas END,
          pi.codigo_error=CASE WHEN e.estado='failed' THEN e.ultimo_error ELSE NULL END,
          pi.finalizado_at=CASE WHEN e.estado IN ('completed','empty','failed') THEN COALESCE(pi.finalizado_at,UTC_TIMESTAMP()) ELSE NULL END
-     WHERE pi.estado='running'`,
+     WHERE pi.estado='running' AND NOT EXISTS (SELECT 1 FROM licitacion_enrichment_pilot_batches b
+       WHERE b.lote=pi.lote AND b.estado IN ('controlled','controlled_done'))`,
   );
   } finally {
     if (acquired) await connection.query("SELECT RELEASE_LOCK('oportuna_enrichment_worker')");
