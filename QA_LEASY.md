@@ -46,3 +46,11 @@ Archivos principales en `src/`, `server/src/`, `server/test/`, `Leasy.cl/dist/au
 El PR #178 se integró como `5a5e97eb54f17bab614f9fdf71f8b02de1024994`. [Ejecución de producción](https://github.com/luminialatam/oportuna/actions/runs/52440177741) aprobó despliegue, smoke y diagnóstico protegido. La comprobación pública devolvió `ok: true`, `mysql: true`; las rutas y los dos assets de la app cargaron correctamente.
 
 El diagnóstico protegido incorpora ahora el agregado de cobertura para medir pendientes sin acceso interactivo a MySQL. El resultado queda disponible en el registro del paso «Check protected read-only diagnostic» de la ejecución de producción.
+
+## Cobertura verificada en producción
+
+- PR [#179](https://github.com/luminialatam/oportuna/pull/179), commit `10ab0cd`, integrado como `e660a5369c8474c4f26cedb648360a5bded0c948`.
+- [Despliegue y diagnóstico](https://github.com/luminialatam/oportuna/actions/runs/52441417195) aprobados. El diagnóstico autenticado respondió HTTP 200 con estado `checked`.
+- Oportunidades vigentes 3.283. Detalles actuales 0. Detalles faltantes 3.283. Pendientes 3.283. Fallidos 0. Con partidas actuales 0.
+- Se consideran vigentes las licitaciones en estado 5 cuyo cierre es nulo o no ha vencido. Un detalle actual tiene estado completed o empty y actualización dentro de 30 días. Estas cifras describen el índice en el momento de la consulta.
+- `/api/health` devolvió `ok: true`, `apiConfigured: true` y `mysql: true`. No se ejecutó enriquecimiento ni se modificaron datos.
