@@ -106,3 +106,13 @@ No hubo reintentos ni errores en el lote. La cuota total es un contador comparti
 En la sesión disponible se abrió Licitaciones y se observó el aviso de índice parcial tras buscar maquinaria. Se navegaron Oportunidades, Seguimiento, Analítica de Mercado, Mi Empresa, Catálogo, Calendario, Alertas y Agentes IA. Oportunidades y Seguimiento alcanzaron sus estados visibles sin error observado. En varios módulos quedaron indicadores de carga en algunas capturas de estado, por lo que no se acredita la carga completa de todos sus datos. El acceso al navegador se interrumpió durante la comprobación posterior al lote. La búsqueda posterior se verificó mediante el motor de búsqueda de producción en modo de solo lectura.
 
 Quedan 3.271 vigentes sin detalle en el corte observado. Cualquier ampliación del lote o habilitación del worker requiere definir una política de cuota y operación. No se ejecutó enriquecimiento masivo ni se enviaron correos.
+
+## Piloto v2 y reanudación · 29 de diciembre de 2026
+
+- [PR #183](https://github.com/luminialatam/oportuna/pull/183) añadió un lote manual e inmutable de hasta 25 fichas. [Despliegue](https://github.com/luminialatam/oportuna/actions/runs/52554100519) aprobado.
+- [Primer intento v2](https://github.com/luminialatam/oportuna/actions/runs/52554629605) guardó 7 fichas y 50 partidas antes de recibir HTTP 500. El cierre dejó 18 slots NOT_EXECUTED. No se repitieron solicitudes oficiales.
+- [PR #184](https://github.com/luminialatam/oportuna/pull/184) añadió reanudación transaccional exclusiva de slots no ejecutados. [Despliegue](https://github.com/luminialatam/oportuna/actions/runs/52555811304) aprobado con prueba MySQL aislada.
+- [Reanudación](https://github.com/luminialatam/oportuna/actions/runs/52556415998) completó 17 fichas adicionales. Una dejó de ser elegible (NO_LONGER_ELIGIBLE). Una respuesta HTTP se perdió, pero se comprobó el resultado persistido sin repetir la consulta.
+- Resultado v2: 24 fichas y 106 partidas verificadas, 24 consultas oficiales. El workflow marcó failure porque contaba la omisión legítima como error. Se ajustó el criterio para aceptar únicamente esa omisión; los demás fallos siguen siendo errores.
+- Corte final del diagnóstico: 3.316 vigentes, 3.291 sin fila de detalle y 25 con partidas actuales. El universo cambia con las sincronizaciones y vencimientos. Cuota compartida: 51 consultas totales, 34 de enriquecimiento al cierre.
+- El worker automático permanece desactivado. No se amplió el lote de 25 slots.
