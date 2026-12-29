@@ -3,6 +3,14 @@ name: Leasy controlled data pilot
 on:
   workflow_dispatch:
     inputs:
+      run:
+        description: 'Immutable pilot batch identifier'
+        required: true
+        default: leasy-quality-loop-v1
+        type: choice
+        options:
+          - leasy-quality-loop-v1
+          - leasy-quality-loop-v2
       mode:
         description: 'Read-only inspection or the single authorized pilot'
         required: true
@@ -32,4 +40,5 @@ jobs:
         env:
           SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
           LEASY_PILOT_MODE: ${{ inputs.mode }}
+          LEASY_PILOT_RUN: ${{ inputs.run }}
         run: node scripts/runLeasyControlledPilot.mjs
