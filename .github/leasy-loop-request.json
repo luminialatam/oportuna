@@ -1,4 +1,5 @@
 {
   "mode": "run",
-  "request": "20261230-resume-v4-quarantine"
+  "segment": 2,
+  "request": "20261230-continuous-series"
 }
