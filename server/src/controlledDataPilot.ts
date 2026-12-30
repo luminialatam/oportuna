@@ -7,7 +7,7 @@ import { scoreCatalogMatch } from './commercialMatching.js';
 import { searchListings } from './smartSearch.js';
 
 // A durable identifier makes repeated workflow dispatches resume/report the same pilot.
-export const PILOT_LIMITS = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100 } as const;
+export const PILOT_LIMITS = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100, 'leasy-quality-loop-v4-1': 100, 'leasy-quality-loop-v4-2': 100, 'leasy-quality-loop-v4-3': 100, 'leasy-quality-loop-v4-4': 100 } as const;
 export type PilotRun = keyof typeof PILOT_LIMITS;
 const DEFAULT_RUN: PilotRun = 'leasy-quality-loop-v1';
 const LOCK = 'oportuna_enrichment_worker';
@@ -122,11 +122,11 @@ async function prepare(run: PilotRun) {
 }
 // Resume only slots proven never executed. Never replay completed or uncertain requests.
 async function resume(run: PilotRun) {
-  if (run !== 'leasy-quality-loop-v2' && run !== 'leasy-quality-loop-v3') throw new Error('PILOT_RESUME_NOT_ALLOWED');
+  if (run !== 'leasy-quality-loop-v2' && run !== 'leasy-quality-loop-v3' && !run.startsWith('leasy-quality-loop-v4-')) throw new Error('PILOT_RESUME_NOT_ALLOWED');
   return withLock(async () => {
     const rows = await batchRows(run);
     if (!rows.length) return { count: 0, slots: [] };
-    if (rows.some(row => ['running','uncertain','failed'].includes(row.estado))) throw new Error('PILOT_REVIEW_REQUIRED');
+    if (rows.some(row => ['running','uncertain'].includes(row.estado) || (row.estado === 'failed' && !run.startsWith('leasy-quality-loop-v4-')))) throw new Error('PILOT_REVIEW_REQUIRED');
     const batch = number(rows[0].lote);
     const slots = rows.flatMap((row, index) => row.estado === 'skipped' && row.codigo_error === 'NOT_EXECUTED' ? [index] : []);
     if (!slots.length) return { count: rows.length, slots };
