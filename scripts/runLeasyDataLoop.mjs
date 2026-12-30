@@ -24,7 +24,7 @@ export function assessBatch(rows) {
 
 export function canResumeInterrupted(assessment, rows, attempts) {
   return assessment.ok && assessment.unfinished && attempts < 2
-    && rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length === 1;
+    && rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length <= 1;
 }
 
 function child(run, mode, priorUnknown = 0, priorTransient = 0) {
@@ -48,6 +48,15 @@ function child(run, mode, priorUnknown = 0, priorTransient = 0) {
   });
 }
 
+async function recoverFinish(run) {
+  for (let attempt=0; attempt<3; attempt++) {
+    const recovery = await child(run, 'recover');
+    if (recovery.code === 0 && Array.isArray(recovery.events.finish?.rows)) return recovery.events.finish;
+    if (attempt < 2) await new Promise(resolve=>setTimeout(resolve,90000));
+  }
+  throw new Error('Unable to recover durable finish: ' + run);
+}
+
 async function main() {
   if (!process.env.SYNC_API_TOKEN?.trim()) throw new Error('Missing protected credential');
   const mode = process.env.LEASY_LOOP_MODE || 'run';
@@ -59,7 +68,12 @@ async function main() {
     while (true) {
     const inspection = await child(run, 'inspect');
     if (inspection.code !== 0 || !Array.isArray(inspection.events.inspect?.rows)) throw new Error('Inspection failed: ' + run);
-    const rows = inspection.events.inspect.rows;
+    let rows = inspection.events.inspect.rows;
+    if (mode === 'run' && rows.some(r=>['reserved','running'].includes(r.state))) {
+      const recovered = await recoverFinish(run);
+      rows = recovered.rows;
+      console.log(JSON.stringify({event:'recovered_finish', run, total:rows.length}));
+    }
     const prior = assessBatch(rows);
     if (mode === 'inspect') {
       console.log(JSON.stringify({ event:'inspection', run, ...prior, total:rows.length,
@@ -72,8 +86,12 @@ async function main() {
       break;
     }
     const result = await child(run, rows.length ? 'resume' : 'run', rows.filter(r => r.state === 'failed' && r.error === 'API_ERROR').length, rows.filter(r => r.state === 'failed' && ['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)).length);
-    const finish = result.events.finish;
-    if (!finish || !Array.isArray(finish.rows)) throw new Error('No durable finish: ' + run);
+    let finish = result.events.finish;
+    if (!finish || !Array.isArray(finish.rows)) {
+      finish = await recoverFinish(run);
+      if (!finish.rows.length) throw new Error('No durable batch to recover: ' + run);
+      console.log(JSON.stringify({event:'recovered_finish', run, total:finish.rows.length}));
+    }
     const assessment = assessBatch(finish.rows);
     console.log(JSON.stringify({ event:'batch_result', run, ...assessment, exceptions:finish.rows.filter(r=>!['completed','empty'].includes(r.state)).map(r=>({code:r.code,state:r.state,error:r.error})), quota:finish.after?.quota, counts:finish.after?.counts }));
     if (!finish.rows.length) {
@@ -88,7 +106,10 @@ async function main() {
       await new Promise(resolve=>setTimeout(resolve,90000));
       continue;
     }
-    if (!result.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
+    if (!result.events.search?.available) {
+      const check = await child(run, 'search');
+      if (!check.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
+    }
     break;
     }
   }
