@@ -1,0 +1,21 @@
+name: Leasy bounded data loop
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: leasy-controlled-data-pilot
+  cancel-in-progress: false
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run bounded sequential batches
+        env:
+          SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
+        run: node scripts/runLeasyDataLoop.mjs
