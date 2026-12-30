@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessBatch, RUNS, runsForSegment } from '../../scripts/runLeasyDataLoop.mjs';
+import { assessBatch, RUNS, runsForSegment, canResumeInterrupted } from '../../scripts/runLeasyDataLoop.mjs';
 
 test('the loop has a fixed maximum of four batches', () => {
   assert.equal(RUNS.length,4);
@@ -30,4 +30,12 @@ test('continuation segments are bounded and do not overlap', () => {
   assert.equal(new Set(runs).size,32);
   assert.equal(runs.at(-1),'leasy-quality-loop-v4-32');
   assert.throws(()=>runsForSegment(9));
+});
+
+test('resume requires a single quarantined interruption and is bounded', () => {
+  const rows = [{state:'uncertain',error:'INTERRUPTED'},{state:'skipped',error:'NOT_EXECUTED'}];
+  const assessment = assessBatch(rows);
+  assert.equal(canResumeInterrupted(assessment,rows,0),true);
+  assert.equal(canResumeInterrupted(assessment,rows,2),false);
+  assert.equal(canResumeInterrupted(assessBatch([{state:'failed',error:'HTTP_401'}]),rows,0),false);
 });
