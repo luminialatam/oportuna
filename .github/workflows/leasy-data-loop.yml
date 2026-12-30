@@ -38,6 +38,7 @@ jobs:
           LEASY_LOOP_MODE: ${{ inputs.mode }}
           LEASY_LOOP_SEGMENT: ${{ inputs.segment }}
         run: |
+          set -o pipefail
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             export LEASY_LOOP_MODE="$(node -p "require('./.github/leasy-loop-request.json').mode")"
             export LEASY_LOOP_SEGMENT="$(node -p "require('./.github/leasy-loop-request.json').segment || 1")"
