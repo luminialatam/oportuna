@@ -103,7 +103,7 @@
     "test:mercado-publico-enrichment:mysql": "node --import tsx server/test/mercadoPublicoEnrichment.mysql.integration.ts",
     "test:public-comparison-safety": "node server/test/publicComparisonSafety.unit.mjs",
     "test:dropdown-select": "node --import tsx server/test/dropdownSelect.unit.tsx",
-    "test:leasy-stability": "node --import tsx server/test/apiResponse.unit.ts && node --import tsx server/test/leasyStability.unit.ts && node --import tsx server/test/controlledDataPilot.unit.ts",
+    "test:leasy-stability": "node --import tsx server/test/apiResponse.unit.ts && node --import tsx server/test/leasyStability.unit.ts && node --import tsx server/test/controlledDataPilot.unit.ts && node --test server/test/leasyDataLoop.unit.mjs",
     "test:search-coverage": "node --import tsx server/test/searchCoverage.unit.ts"
   },
   "dependencies": {
