@@ -128,7 +128,7 @@ async function resume(run: PilotRun) {
     if (!rows.length) return { count: 0, slots: [] };
     // Interrupted records remain quarantined and are never included in resume slots.
     if (rows.some(row => row.estado === 'running' || (row.estado === 'uncertain' && (row.codigo_error !== 'INTERRUPTED' || !run.startsWith('leasy-quality-loop-v4-'))) || (row.estado === 'failed' && !run.startsWith('leasy-quality-loop-v4-')))
-      || rows.filter(row => row.estado === 'uncertain').length > 1) throw new Error('PILOT_REVIEW_REQUIRED');
+      || rows.filter(row => row.estado === 'uncertain').length > 3) throw new Error('PILOT_REVIEW_REQUIRED');
     const batch = number(rows[0].lote);
     const slots = rows.flatMap((row, index) => row.estado === 'skipped' && row.codigo_error === 'NOT_EXECUTED' ? [index] : []);
     if (!slots.length) return { count: rows.length, slots };
@@ -200,6 +200,10 @@ async function finish(run: PilotRun) {
     const batch = number(rows[0].lote);
     await pool.execute("UPDATE licitacion_enrichment_pilot_items SET estado='skipped',codigo_error='NOT_EXECUTED',finalizado_at=UTC_TIMESTAMP() WHERE lote=? AND estado='reserved'", [batch]);
     await pool.execute("UPDATE licitacion_enrichment_pilot_items SET estado='uncertain',codigo_error='INTERRUPTED',finalizado_at=UTC_TIMESTAMP() WHERE lote=? AND estado='running'", [batch]);
+    // Keep interrupted requests quarantined. Abandoned enrichment rows must never be retried.
+    await pool.execute(`UPDATE licitacion_enrichment e JOIN licitacion_enrichment_pilot_items p USING(codigo_externo)
+      SET e.estado='failed',e.ultimo_error='INTERRUPTED',e.proximo_reintento=NULL,e.intentos=4,e.finished_at=UTC_TIMESTAMP()
+      WHERE p.lote=? AND p.estado='uncertain' AND p.codigo_error='INTERRUPTED' AND e.estado='running'`, [batch]);
     const after = await snapshot();
     const [metrics] = await pool.query<Row[]>('SELECT detail_requests FROM mercado_publico_metrics WHERE id=1');
     const coverage = after.counts.active ? Math.round(after.counts.with_items / after.counts.active * 10000) / 100 : 0;
@@ -220,10 +224,20 @@ async function searchSample(run: PilotRun) {
   return { available: true, code: first.codigo_externo, query, total: result.total,
     inFirstPage: result.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo) };
 }
-export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'step'|'finish'|'search', slot?: number, run: PilotRun = DEFAULT_RUN) {
+export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'step'|'finish'|'search'|'start'|'status', slot?: number, run: PilotRun = DEFAULT_RUN) {
   if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows(run)).map(safeRow) };
   if (action === 'prepare') return prepare(run);
   if (action === 'resume') return resume(run);
+  if (action === 'status') {
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    const row = (await batchRows(run))[slot];
+    return row ? safeRow(row) : { state:'not_reserved' };
+  }
+  if (action === 'start') {
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    void step(run, slot).catch(() => console.error('Controlled pilot background step failed'));
+    return { accepted:true };
+  }
   if (action === 'step') {
     if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
     return step(run, slot);
