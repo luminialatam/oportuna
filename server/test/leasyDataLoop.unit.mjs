@@ -19,7 +19,8 @@ test('only known unexecuted slots can be resumed', () => {
   assert.equal(assessBatch([{state:'skipped',error:'NO_LONGER_ELIGIBLE'}]).unfinished,false);
   assert.equal(assessBatch([{state:'uncertain'}]).ok,false);
   assert.equal(assessBatch([{state:'uncertain',error:'INTERRUPTED'}]).ok,true);
-  assert.equal(assessBatch(Array.from({length:2},()=>({state:'uncertain',error:'INTERRUPTED'}))).ok,false);
+  assert.equal(assessBatch(Array.from({length:3},()=>({state:'uncertain',error:'INTERRUPTED'}))).ok,true);
+  assert.equal(assessBatch(Array.from({length:4},()=>({state:'uncertain',error:'INTERRUPTED'}))).ok,false);
   assert.equal(assessBatch([{state:'reserved'}]).ok,false);
   assert.equal(assessBatch([{state:'skipped',error:'QUOTA_BLOCKED'}]).ok,false);
 });
@@ -36,6 +37,6 @@ test('resume requires a single quarantined interruption and is bounded', () => {
   const rows = [{state:'uncertain',error:'INTERRUPTED'},{state:'skipped',error:'NOT_EXECUTED'}];
   const assessment = assessBatch(rows);
   assert.equal(canResumeInterrupted(assessment,rows,0),true);
-  assert.equal(canResumeInterrupted(assessment,rows,2),false);
+  assert.equal(canResumeInterrupted(assessment,rows,4),false);
   assert.equal(canResumeInterrupted(assessBatch([{state:'failed',error:'HTTP_401'}]),rows,0),false);
 });
