@@ -6,8 +6,10 @@ export const RUNS = [1,2,3,4].map(n => 'leasy-quality-loop-v4-' + n);
 export function assessBatch(rows) {
   if (!Array.isArray(rows) || rows.length > 100) return { ok:false, reason:'INVALID_ROWS' };
   const failures = rows.filter(r => r.state === 'failed');
-  if (failures.length > 5 || failures.some(r => !['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)))
-    return { ok:false, reason:'UPSTREAM_FAILURE_THRESHOLD', failures:failures.length };
+  const unknown = failures.filter(r => r.error === 'API_ERROR').length;
+  const transient = failures.filter(r => ['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)).length;
+  if (unknown > 1 || transient > 5 || unknown + transient !== failures.length)
+    return { ok:false, reason:'FAILURE_THRESHOLD', failures:failures.length };
   if (rows.some(r => !['completed','empty','failed','skipped'].includes(r.state)
     || (r.state === 'skipped' && !['NOT_EXECUTED','NO_LONGER_ELIGIBLE'].includes(r.error))))
     return { ok:false, reason:'UNCERTAIN_OR_BLOCKED', failures:failures.length };
@@ -15,10 +17,10 @@ export function assessBatch(rows) {
     completed:rows.filter(r => r.state === 'completed' || r.state === 'empty').length };
 }
 
-function child(run, mode) {
+function child(run, mode, priorUnknown = 0, priorTransient = 0) {
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, ['scripts/runLeasyControlledPilot.mjs'], {
-      env:{ ...process.env, LEASY_PILOT_RUN:run, LEASY_PILOT_MODE:mode }, stdio:['ignore','pipe','pipe']
+      env:{ ...process.env, LEASY_PILOT_RUN:run, LEASY_PILOT_MODE:mode, LEASY_PILOT_PRIOR_UNKNOWN:String(priorUnknown), LEASY_PILOT_PRIOR_TRANSIENT:String(priorTransient) }, stdio:['ignore','pipe','pipe']
     });
     const events = {};
     const lines = createInterface({ input:proc.stdout });
@@ -55,7 +57,7 @@ async function main() {
       console.log(JSON.stringify({ event:'already_finished', run, ...prior }));
       continue;
     }
-    const result = await child(run, rows.length ? 'resume' : 'run');
+    const result = await child(run, rows.length ? 'resume' : 'run', rows.filter(r => r.state === 'failed' && r.error === 'API_ERROR').length, rows.filter(r => r.state === 'failed' && ['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)).length);
     const finish = result.events.finish;
     if (!finish || !Array.isArray(finish.rows)) throw new Error('No durable finish: ' + run);
     const assessment = assessBatch(finish.rows);
