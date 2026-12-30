@@ -593,7 +593,7 @@ app.post('/api/alerts/:id/read',requireDb,requireCompanyRole('admin','collaborat
 app.post('/api/alerts/:id/dismiss',requireDb,requireCompanyRole('admin','collaborator'),requestLimit(120,60_000),async(req,res,next)=>{try{const id=z.coerce.number().int().parse(req.params.id);const ok=id<=-1_000_000_000?await dismissAutomationNotification(Math.abs(id)-1_000_000_000):id<0?await dismissProactiveMatch(Math.abs(id)):await dismissAlert(z.coerce.number().int().positive().parse(id));if(!ok)return res.status(404).json({error:'No se encontró la alerta activa en este espacio.'});res.json({ok:true,counts:await alertCounts()});}catch(error){next(error);}});
 app.post('/api/internal/controlled-data-pilot',requireDb,requireServiceOrAdmin,requestLimit(40,600_000,'controlled-data-pilot'),async(req,res,next)=>{
   try {
-    const body=z.object({action:z.enum(['inspect','prepare','resume','step','finish','search']),slot:z.number().int().min(0).max(99).optional(),run:z.enum(['leasy-quality-loop-v1','leasy-quality-loop-v2','leasy-quality-loop-v3']).default('leasy-quality-loop-v1')}).strict().parse(req.body);
+    const body=z.object({action:z.enum(['inspect','prepare','resume','step','finish','search']),slot:z.number().int().min(0).max(99).optional(),run:z.enum(['leasy-quality-loop-v1','leasy-quality-loop-v2','leasy-quality-loop-v3','leasy-quality-loop-v4-1','leasy-quality-loop-v4-2','leasy-quality-loop-v4-3','leasy-quality-loop-v4-4']).default('leasy-quality-loop-v1')}).strict().parse(req.body);
     res.set('Cache-Control','no-store').json(await controlledDataPilot(body.action,body.slot,body.run));
   } catch(error) { next(error); }
 });

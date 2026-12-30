@@ -1,0 +1,64 @@
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
+
+export const RUNS = [1,2,3,4].map(n => 'leasy-quality-loop-v4-' + n);
+export function assessBatch(rows) {
+  if (!Array.isArray(rows) || rows.length > 100) return { ok:false, reason:'INVALID_ROWS' };
+  const failures = rows.filter(r => r.state === 'failed');
+  if (failures.length > 5 || failures.some(r => !['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)))
+    return { ok:false, reason:'UPSTREAM_FAILURE_THRESHOLD', failures:failures.length };
+  if (rows.some(r => !['completed','empty','failed','skipped'].includes(r.state)
+    || (r.state === 'skipped' && !['NOT_EXECUTED','NO_LONGER_ELIGIBLE'].includes(r.error))))
+    return { ok:false, reason:'UNCERTAIN_OR_BLOCKED', failures:failures.length };
+  return { ok:true, failures:failures.length, unfinished:rows.some(r => r.state === 'skipped' && r.error === 'NOT_EXECUTED'),
+    completed:rows.filter(r => r.state === 'completed' || r.state === 'empty').length };
+}
+
+function child(run, mode) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, ['scripts/runLeasyControlledPilot.mjs'], {
+      env:{ ...process.env, LEASY_PILOT_RUN:run, LEASY_PILOT_MODE:mode }, stdio:['ignore','pipe','pipe']
+    });
+    const events = {};
+    const lines = createInterface({ input:proc.stdout });
+    lines.on('line', line => {
+      try {
+        const event = JSON.parse(line);
+        events[event.event] = event;
+        if (mode !== 'inspect' && event.event === 'step')
+          console.log(JSON.stringify({ run, event:'step', code:event.code, state:event.state, error:event.error ?? null }));
+      } catch { /* Only structured output is used. */ }
+    });
+    proc.stderr.on('data', () => {}); // Never forward unstructured output or credentials.
+    proc.on('error', reject);
+    proc.on('close', code => resolve({ code, events }));
+  });
+}
+
+async function main() {
+  if (!process.env.SYNC_API_TOKEN?.trim()) throw new Error('Missing protected credential');
+  for (const run of RUNS) {
+    const inspection = await child(run, 'inspect');
+    if (inspection.code !== 0 || !Array.isArray(inspection.events.inspect?.rows)) throw new Error('Inspection failed: ' + run);
+    const rows = inspection.events.inspect.rows;
+    const prior = assessBatch(rows);
+    if (!prior.ok) throw new Error(prior.reason + ': ' + run);
+    if (rows.length && !prior.unfinished) {
+      console.log(JSON.stringify({ event:'already_finished', run, ...prior }));
+      continue;
+    }
+    const result = await child(run, rows.length ? 'resume' : 'run');
+    const finish = result.events.finish;
+    if (!finish || !Array.isArray(finish.rows)) throw new Error('No durable finish: ' + run);
+    const assessment = assessBatch(finish.rows);
+    console.log(JSON.stringify({ event:'batch_result', run, ...assessment, quota:finish.after?.quota, counts:finish.after?.counts }));
+    if (!assessment.ok || assessment.unfinished || !finish.rows.length)
+      throw new Error('Batch needs review or no eligible records: ' + run);
+    if (!result.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
+  }
+  console.log(JSON.stringify({ event:'loop_complete', batches:RUNS.length, maxRecords:400 }));
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
