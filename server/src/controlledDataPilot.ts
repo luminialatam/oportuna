@@ -126,7 +126,9 @@ async function resume(run: PilotRun) {
   return withLock(async () => {
     const rows = await batchRows(run);
     if (!rows.length) return { count: 0, slots: [] };
-    if (rows.some(row => ['running','uncertain'].includes(row.estado) || (row.estado === 'failed' && !run.startsWith('leasy-quality-loop-v4-')))) throw new Error('PILOT_REVIEW_REQUIRED');
+    // Interrupted records remain quarantined and are never included in resume slots.
+    if (rows.some(row => row.estado === 'running' || (row.estado === 'uncertain' && (row.codigo_error !== 'INTERRUPTED' || !run.startsWith('leasy-quality-loop-v4-'))) || (row.estado === 'failed' && !run.startsWith('leasy-quality-loop-v4-')))
+      || rows.filter(row => row.estado === 'uncertain').length > 1) throw new Error('PILOT_REVIEW_REQUIRED');
     const batch = number(rows[0].lote);
     const slots = rows.flatMap((row, index) => row.estado === 'skipped' && row.codigo_error === 'NOT_EXECUTED' ? [index] : []);
     if (!slots.length) return { count: rows.length, slots };
