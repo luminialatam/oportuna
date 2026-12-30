@@ -2,7 +2,11 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
-export const RUNS = [1,2,3,4].map(n => 'leasy-quality-loop-v4-' + n);
+export function runsForSegment(segment) {
+  if (!Number.isInteger(segment) || segment < 1 || segment > 8) throw new Error('Invalid segment');
+  return Array.from({length:4}, (_,i) => 'leasy-quality-loop-v4-' + ((segment-1)*4+i+1));
+}
+export const RUNS = runsForSegment(1);
 export function assessBatch(rows) {
   if (!Array.isArray(rows) || rows.length > 100) return { ok:false, reason:'INVALID_ROWS' };
   const failures = rows.filter(r => r.state === 'failed');
@@ -43,7 +47,9 @@ async function main() {
   if (!process.env.SYNC_API_TOKEN?.trim()) throw new Error('Missing protected credential');
   const mode = process.env.LEASY_LOOP_MODE || 'run';
   if (!['inspect','run'].includes(mode)) throw new Error('Invalid loop mode');
-  for (const run of RUNS) {
+  const segment = Number(process.env.LEASY_LOOP_SEGMENT || 1);
+  const runs = runsForSegment(segment);
+  for (const run of runs) {
     const inspection = await child(run, 'inspect');
     if (inspection.code !== 0 || !Array.isArray(inspection.events.inspect?.rows)) throw new Error('Inspection failed: ' + run);
     const rows = inspection.events.inspect.rows;
@@ -63,11 +69,15 @@ async function main() {
     if (!finish || !Array.isArray(finish.rows)) throw new Error('No durable finish: ' + run);
     const assessment = assessBatch(finish.rows);
     console.log(JSON.stringify({ event:'batch_result', run, ...assessment, exceptions:finish.rows.filter(r=>!['completed','empty'].includes(r.state)).map(r=>({code:r.code,state:r.state,error:r.error})), quota:finish.after?.quota, counts:finish.after?.counts }));
-    if (!assessment.ok || assessment.unfinished || !finish.rows.length)
+    if (!finish.rows.length) {
+      console.log(JSON.stringify({event:'loop_exhausted', segment, run}));
+      return;
+    }
+    if (!assessment.ok || assessment.unfinished)
       throw new Error('Batch needs review or no eligible records: ' + run);
     if (!result.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
   }
-  console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', batches:RUNS.length, maxRecords:400 }));
+  console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', segment, batches:runs.length, maxRecords:400 }));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch(error => { console.error(error.message); process.exitCode = 1; });
