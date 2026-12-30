@@ -28,7 +28,8 @@ try {
     log(mode === 'resume' ? 'resume' : 'prepare',prepared);
     if (mode === 'run' && prepared.existing) throw new Error('Batch already exists; use explicit resume or inspect.');
     let failed = false;
-    let transientFailures = 0;
+    let transientFailures = Math.max(0, Math.min(5, Number(process.env.LEASY_PILOT_PRIOR_TRANSIENT) || 0));
+    let unknownFailures = Math.max(0, Math.min(1, Number(process.env.LEASY_PILOT_PRIOR_UNKNOWN) || 0));
     try {
       const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(limits[run],prepared.count)},(_,i)=>i);
       for (const slot of slots) {
@@ -42,13 +43,14 @@ try {
           const inspected = await call('inspect');
           result = inspected.rows?.[slot];
           if (!result || !['completed','empty','failed'].includes(result.state)) throw error;
-          if (result.state === 'failed') result.stop = !['HTTP_500','HTTP_502','HTTP_504'].includes(result.error);
+          if (result.state === 'failed') result.stop = !['HTTP_500','HTTP_502','HTTP_504','API_ERROR'].includes(result.error);
           log('step_response_lost_but_persisted',result);
         }
         log('step',result);
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
         if (run.startsWith('leasy-quality-loop-v4-') && result.state === 'failed') {
-          if (!['HTTP_500','HTTP_502','HTTP_504'].includes(result.error) || ++transientFailures > 5) break;
+          if (result.error === 'API_ERROR') { if (++unknownFailures > 1) break; }
+          else if (!['HTTP_500','HTTP_502','HTTP_504'].includes(result.error) || ++transientFailures > 5) break;
         }
         if (result.stop) break;
       }
