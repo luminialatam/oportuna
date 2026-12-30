@@ -10,7 +10,7 @@ if (!token || !['inspect','run','resume','recover','search'].includes(mode) || !
 async function call(action, slot) {
   let response;
   try {
-    response = await fetch('https://leasy.cl/api/internal/controlled-data-pilot', {
+    response = await fetch('https://leasy.cl/api/internal/controlled-data-pilot'+(action === 'status' ? '-status' : ''), {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(120000),
       headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify({action,run,...(slot == null ? {} : {slot})}),
@@ -18,6 +18,25 @@ async function call(action, slot) {
   } catch { throw new Error('Transport failure for '+action+'; no retry.'); }
   if (!response.ok) throw new Error('HTTP '+response.status+' for '+action+'; no retry.');
   try { return await response.json(); } catch { throw new Error('Invalid JSON for '+action+'; no retry.'); }
+}
+async function runAsyncSlot(slot) {
+  // Start is never repeated after a lost response. Polling only reads durable state.
+  try { await call('start',slot); }
+  catch (error) {
+    if (error instanceof Error && /^HTTP 4\d\d /.test(error.message)) throw error;
+  }
+  for (let attempt=0; attempt<16; attempt++) {
+    await new Promise(resolve=>setTimeout(resolve,15000));
+    let row;
+    try { row = await call('status',slot); } catch { continue; }
+    if (['completed','empty','failed','skipped','uncertain'].includes(row.state)) {
+      if (row.state === 'failed') row.stop = !['HTTP_500','HTTP_502','HTTP_504','API_ERROR'].includes(row.error);
+      if ((row.state === 'skipped' && row.error !== 'NO_LONGER_ELIGIBLE') || row.state === 'uncertain') row.stop = true;
+      return row;
+    }
+    if (!['reserved','running'].includes(row.state)) throw new Error('Unexpected slot state; no replay.');
+  }
+  throw new Error('Slot status unavailable; no replay.');
 }
 function log(event, data) { console.log(JSON.stringify({event,...data})); }
 try {
@@ -43,14 +62,17 @@ try {
         // The API still enforces the shared daily quota and per-slot idempotency.
         if (run === 'leasy-quality-loop-v3' || run.startsWith('leasy-quality-loop-v4-')) await new Promise(resolve=>setTimeout(resolve,22000));
         let result;
-        try { result = await call('step',slot); }
-        catch (error) {
-          // A lost response may follow a successful write. Inspect without repeating step.
-          const inspected = await call('inspect');
-          result = inspected.rows?.[slot];
-          if (!result || !['completed','empty','failed'].includes(result.state)) throw error;
-          if (result.state === 'failed') result.stop = !['HTTP_500','HTTP_502','HTTP_504','API_ERROR'].includes(result.error);
-          log('step_response_lost_but_persisted',result);
+        if (run.startsWith('leasy-quality-loop-v4-')) {
+          result = await runAsyncSlot(slot);
+        } else {
+          try { result = await call('step',slot); }
+          catch (error) {
+            const inspected = await call('inspect');
+            result = inspected.rows?.[slot];
+            if (!result || !['completed','empty','failed'].includes(result.state)) throw error;
+            if (result.state === 'failed') result.stop = !['HTTP_500','HTTP_502','HTTP_504','API_ERROR'].includes(result.error);
+            log('step_response_lost_but_persisted',result);
+          }
         }
         log('step',result);
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
