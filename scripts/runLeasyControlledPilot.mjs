@@ -2,8 +2,8 @@
 const token = process.env.SYNC_API_TOKEN?.trim();
 const mode = process.env.LEASY_PILOT_MODE;
 const run = process.env.LEASY_PILOT_RUN || 'leasy-quality-loop-v1';
-const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25 };
-if (!token || !['inspect','run','resume'].includes(mode) || !Object.hasOwn(limits, run) || (mode === 'resume' && run !== 'leasy-quality-loop-v2')) {
+const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100 };
+if (!token || !['inspect','run','resume'].includes(mode) || !Object.hasOwn(limits, run) || (mode === 'resume' && !['leasy-quality-loop-v2','leasy-quality-loop-v3'].includes(run))) {
   console.error('Missing protected credential or invalid mode.');
   process.exit(1);
 }
@@ -26,10 +26,14 @@ try {
   } else {
     const prepared = await call(mode === 'resume' ? 'resume' : 'prepare');
     log(mode === 'resume' ? 'resume' : 'prepare',prepared);
+    if (mode === 'run' && prepared.existing) throw new Error('Batch already exists; use explicit resume or inspect.');
     let failed = false;
     try {
       const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(limits[run],prepared.count)},(_,i)=>i);
       for (const slot of slots) {
+        // Keep below the protected endpoint's 40 requests per ten minutes.
+        // The API still enforces the shared daily quota and per-slot idempotency.
+        if (run === 'leasy-quality-loop-v3') await new Promise(resolve=>setTimeout(resolve,22000));
         let result;
         try { result = await call('step',slot); }
         catch (error) {
