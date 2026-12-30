@@ -1,4 +1,4 @@
 {
-  "mode": "inspect",
-  "request": "20261230-diagnose-v4"
+  "mode": "run",
+  "request": "20261230-resume-v4"
 }
