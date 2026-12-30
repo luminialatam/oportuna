@@ -22,6 +22,11 @@ export function assessBatch(rows) {
     completed:rows.filter(r => r.state === 'completed' || r.state === 'empty').length };
 }
 
+export function canResumeInterrupted(assessment, rows, attempts) {
+  return assessment.ok && assessment.unfinished && attempts < 2
+    && rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length === 1;
+}
+
 function child(run, mode, priorUnknown = 0, priorTransient = 0) {
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, ['scripts/runLeasyControlledPilot.mjs'], {
@@ -50,6 +55,8 @@ async function main() {
   const segment = Number(process.env.LEASY_LOOP_SEGMENT || 1);
   const runs = runsForSegment(segment);
   for (const run of runs) {
+    let resumptions = 0;
+    while (true) {
     const inspection = await child(run, 'inspect');
     if (inspection.code !== 0 || !Array.isArray(inspection.events.inspect?.rows)) throw new Error('Inspection failed: ' + run);
     const rows = inspection.events.inspect.rows;
@@ -57,12 +64,12 @@ async function main() {
     if (mode === 'inspect') {
       console.log(JSON.stringify({ event:'inspection', run, ...prior, total:rows.length,
         exceptions:rows.filter(r => !['completed','empty'].includes(r.state)).map(r => ({ code:r.code, state:r.state, error:r.error })) }));
-      continue;
+      break;
     }
     if (!prior.ok) throw new Error(prior.reason + ': ' + run);
     if (rows.length && !prior.unfinished) {
       console.log(JSON.stringify({ event:'already_finished', run, ...prior }));
-      continue;
+      break;
     }
     const result = await child(run, rows.length ? 'resume' : 'run', rows.filter(r => r.state === 'failed' && r.error === 'API_ERROR').length, rows.filter(r => r.state === 'failed' && ['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)).length);
     const finish = result.events.finish;
@@ -73,9 +80,17 @@ async function main() {
       console.log(JSON.stringify({event:'loop_exhausted', segment, run}));
       return;
     }
-    if (!assessment.ok || assessment.unfinished)
-      throw new Error('Batch needs review or no eligible records: ' + run);
+    if (!assessment.ok) throw new Error('Batch needs review: ' + run);
+    if (assessment.unfinished) {
+      if (!canResumeInterrupted(assessment, finish.rows, resumptions)) throw new Error('Unfinished batch needs review: ' + run);
+      resumptions++;
+      console.log(JSON.stringify({event:'resume_unexecuted', run, resumptions}));
+      await new Promise(resolve=>setTimeout(resolve,90000));
+      continue;
+    }
     if (!result.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
+    break;
+    }
   }
   console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', segment, batches:runs.length, maxRecords:400 }));
 }
