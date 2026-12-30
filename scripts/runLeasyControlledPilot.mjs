@@ -26,7 +26,7 @@ async function runAsyncSlot(slot) {
     if (error instanceof Error && /^HTTP 4\d\d /.test(error.message)) throw error;
   }
   for (let attempt=0; attempt<16; attempt++) {
-    await new Promise(resolve=>setTimeout(resolve,15000));
+    await new Promise(resolve=>setTimeout(resolve,attempt === 0 ? 5000 : 15000));
     let row;
     try { row = await call('status',slot); } catch { continue; }
     if (['completed','empty','failed','skipped','uncertain'].includes(row.state)) {
