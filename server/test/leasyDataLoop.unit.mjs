@@ -8,7 +8,8 @@ test('the loop has a fixed maximum of four batches', () => {
 });
 test('transient failures are recorded without replay', () => {
   assert.equal(assessBatch([{state:'completed'},{state:'failed',error:'HTTP_500'}]).ok,true);
-  assert.equal(assessBatch(Array.from({length:6},()=>({state:'failed',error:'HTTP_500'}))).ok,false);
+  assert.equal(assessBatch(Array.from({length:11},()=>({state:'failed',error:'HTTP_500'}))).ok,false);
+  assert.equal(assessBatch(Array.from({length:10},()=>({state:'failed',error:'HTTP_500'}))).ok,true);
   assert.equal(assessBatch([{state:'failed',error:'HTTP_401'}]).ok,false);
   assert.equal(assessBatch([{state:'failed',error:'API_ERROR'},{state:'failed',error:'HTTP_500'}]).ok,true);
   assert.equal(assessBatch([{state:'failed',error:'API_ERROR'},{state:'failed',error:'API_ERROR'}]).ok,false);
