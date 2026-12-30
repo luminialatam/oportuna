@@ -1,5 +1,8 @@
 name: Leasy bounded data loop
 on:
+  push:
+    branches: [main]
+    paths: ['.github/leasy-loop-request.json']
   workflow_dispatch:
     inputs:
       mode:
@@ -28,4 +31,8 @@ jobs:
         env:
           SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
           LEASY_LOOP_MODE: ${{ inputs.mode }}
-        run: node scripts/runLeasyDataLoop.mjs
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            export LEASY_LOOP_MODE="$(node -p "require('./.github/leasy-loop-request.json').mode")"
+          fi
+          node scripts/runLeasyDataLoop.mjs
