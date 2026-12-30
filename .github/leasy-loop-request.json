@@ -1,5 +1,5 @@
 {
   "mode": "run",
   "segment": 2,
-  "request": "20261230-continuous-series"
+  "request": "20261230-resume-series-pipefail"
 }
