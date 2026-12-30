@@ -14,7 +14,7 @@ export function assessBatch(rows) {
   const transient = failures.filter(r => ['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)).length;
   if (unknown > 1 || transient > 10 || unknown + transient !== failures.length)
     return { ok:false, reason:'FAILURE_THRESHOLD', failures:failures.length };
-  if (rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length > 1
+  if (rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length > 3
     || rows.some(r => !['completed','empty','failed','skipped'].includes(r.state) && !(r.state === 'uncertain' && r.error === 'INTERRUPTED')
     || (r.state === 'skipped' && !['NOT_EXECUTED','NO_LONGER_ELIGIBLE'].includes(r.error))))
     return { ok:false, reason:'UNCERTAIN_OR_BLOCKED', failures:failures.length };
@@ -23,8 +23,8 @@ export function assessBatch(rows) {
 }
 
 export function canResumeInterrupted(assessment, rows, attempts) {
-  return assessment.ok && assessment.unfinished && attempts < 2
-    && rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length <= 1;
+  return assessment.ok && assessment.unfinished && attempts < 4
+    && rows.filter(r => r.state === 'uncertain' && r.error === 'INTERRUPTED').length <= 3;
 }
 
 function child(run, mode, priorUnknown = 0, priorTransient = 0) {
