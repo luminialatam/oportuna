@@ -10,6 +10,8 @@ test('transient failures are recorded without replay', () => {
   assert.equal(assessBatch([{state:'completed'},{state:'failed',error:'HTTP_500'}]).ok,true);
   assert.equal(assessBatch(Array.from({length:6},()=>({state:'failed',error:'HTTP_500'}))).ok,false);
   assert.equal(assessBatch([{state:'failed',error:'HTTP_401'}]).ok,false);
+  assert.equal(assessBatch([{state:'failed',error:'API_ERROR'},{state:'failed',error:'HTTP_500'}]).ok,true);
+  assert.equal(assessBatch([{state:'failed',error:'API_ERROR'},{state:'failed',error:'API_ERROR'}]).ok,false);
 });
 test('only known unexecuted slots can be resumed', () => {
   assert.equal(assessBatch([{state:'skipped',error:'NOT_EXECUTED'}]).unfinished,true);
