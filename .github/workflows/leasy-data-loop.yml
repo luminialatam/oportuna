@@ -10,11 +10,16 @@ on:
         required: true
         default: inspect
         type: choice
-        options:
-          - inspect
-          - run
+        options: [inspect, run]
+      segment:
+        description: 'Bounded segment'
+        required: true
+        default: '1'
+        type: choice
+        options: ['1','2','3','4','5','6','7','8']
 permissions:
   contents: read
+  actions: write
 concurrency:
   group: leasy-controlled-data-pilot
   cancel-in-progress: false
@@ -31,8 +36,19 @@ jobs:
         env:
           SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
           LEASY_LOOP_MODE: ${{ inputs.mode }}
+          LEASY_LOOP_SEGMENT: ${{ inputs.segment }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             export LEASY_LOOP_MODE="$(node -p "require('./.github/leasy-loop-request.json').mode")"
+            export LEASY_LOOP_SEGMENT="$(node -p "require('./.github/leasy-loop-request.json').segment || 1")"
           fi
-          node scripts/runLeasyDataLoop.mjs
+          echo "LEASY_SEGMENT=$LEASY_LOOP_SEGMENT" >> "$GITHUB_ENV"
+          node scripts/runLeasyDataLoop.mjs | tee "$RUNNER_TEMP/leasy-loop.log"
+      - name: Continue next bounded segment
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if grep -q '"event":"loop_complete"' "$RUNNER_TEMP/leasy-loop.log" && [[ "$LEASY_SEGMENT" =~ ^[2-7]$ ]]; then
+            gh workflow run leasy-data-loop.yml --ref main -f mode=run -f "segment=$((LEASY_SEGMENT+1))"
+          fi

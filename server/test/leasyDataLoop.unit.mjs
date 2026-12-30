@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessBatch, RUNS } from '../../scripts/runLeasyDataLoop.mjs';
+import { assessBatch, RUNS, runsForSegment } from '../../scripts/runLeasyDataLoop.mjs';
 
 test('the loop has a fixed maximum of four batches', () => {
   assert.equal(RUNS.length,4);
@@ -22,4 +22,12 @@ test('only known unexecuted slots can be resumed', () => {
   assert.equal(assessBatch(Array.from({length:2},()=>({state:'uncertain',error:'INTERRUPTED'}))).ok,false);
   assert.equal(assessBatch([{state:'reserved'}]).ok,false);
   assert.equal(assessBatch([{state:'skipped',error:'QUOTA_BLOCKED'}]).ok,false);
+});
+
+test('continuation segments are bounded and do not overlap', () => {
+  const runs = Array.from({length:8}, (_,i)=>runsForSegment(i+1)).flat();
+  assert.equal(runs.length,32);
+  assert.equal(new Set(runs).size,32);
+  assert.equal(runs.at(-1),'leasy-quality-loop-v4-32');
+  assert.throws(()=>runsForSegment(9));
 });
