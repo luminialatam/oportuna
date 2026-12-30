@@ -1,6 +1,15 @@
 name: Leasy bounded data loop
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Inspect only or run the bounded loop'
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - run
 permissions:
   contents: read
 concurrency:
@@ -18,4 +27,5 @@ jobs:
       - name: Run bounded sequential batches
         env:
           SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
+          LEASY_LOOP_MODE: ${{ inputs.mode }}
         run: node scripts/runLeasyDataLoop.mjs
