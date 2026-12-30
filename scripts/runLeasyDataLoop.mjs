@@ -38,11 +38,18 @@ function child(run, mode) {
 
 async function main() {
   if (!process.env.SYNC_API_TOKEN?.trim()) throw new Error('Missing protected credential');
+  const mode = process.env.LEASY_LOOP_MODE || 'run';
+  if (!['inspect','run'].includes(mode)) throw new Error('Invalid loop mode');
   for (const run of RUNS) {
     const inspection = await child(run, 'inspect');
     if (inspection.code !== 0 || !Array.isArray(inspection.events.inspect?.rows)) throw new Error('Inspection failed: ' + run);
     const rows = inspection.events.inspect.rows;
     const prior = assessBatch(rows);
+    if (mode === 'inspect') {
+      console.log(JSON.stringify({ event:'inspection', run, ...prior, total:rows.length,
+        exceptions:rows.filter(r => !['completed','empty'].includes(r.state)).map(r => ({ code:r.code, state:r.state, error:r.error })) }));
+      continue;
+    }
     if (!prior.ok) throw new Error(prior.reason + ': ' + run);
     if (rows.length && !prior.unfinished) {
       console.log(JSON.stringify({ event:'already_finished', run, ...prior }));
@@ -52,12 +59,12 @@ async function main() {
     const finish = result.events.finish;
     if (!finish || !Array.isArray(finish.rows)) throw new Error('No durable finish: ' + run);
     const assessment = assessBatch(finish.rows);
-    console.log(JSON.stringify({ event:'batch_result', run, ...assessment, quota:finish.after?.quota, counts:finish.after?.counts }));
+    console.log(JSON.stringify({ event:'batch_result', run, ...assessment, exceptions:finish.rows.filter(r=>!['completed','empty'].includes(r.state)).map(r=>({code:r.code,state:r.state,error:r.error})), quota:finish.after?.quota, counts:finish.after?.counts }));
     if (!assessment.ok || assessment.unfinished || !finish.rows.length)
       throw new Error('Batch needs review or no eligible records: ' + run);
     if (!result.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
   }
-  console.log(JSON.stringify({ event:'loop_complete', batches:RUNS.length, maxRecords:400 }));
+  console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', batches:RUNS.length, maxRecords:400 }));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch(error => { console.error(error.message); process.exitCode = 1; });
