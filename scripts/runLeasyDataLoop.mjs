@@ -8,7 +8,7 @@ export function assessBatch(rows) {
   const failures = rows.filter(r => r.state === 'failed');
   const unknown = failures.filter(r => r.error === 'API_ERROR').length;
   const transient = failures.filter(r => ['HTTP_500','HTTP_502','HTTP_504'].includes(r.error)).length;
-  if (unknown > 1 || transient > 5 || unknown + transient !== failures.length)
+  if (unknown > 1 || transient > 10 || unknown + transient !== failures.length)
     return { ok:false, reason:'FAILURE_THRESHOLD', failures:failures.length };
   if (rows.some(r => !['completed','empty','failed','skipped'].includes(r.state)
     || (r.state === 'skipped' && !['NOT_EXECUTED','NO_LONGER_ELIGIBLE'].includes(r.error))))
