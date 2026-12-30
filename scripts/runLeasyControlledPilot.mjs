@@ -28,7 +28,8 @@ try {
     log(mode === 'resume' ? 'resume' : 'prepare',prepared);
     if (mode === 'run' && prepared.existing) throw new Error('Batch already exists; use explicit resume or inspect.');
     let failed = false;
-    let transientFailures = Math.max(0, Math.min(5, Number(process.env.LEASY_PILOT_PRIOR_TRANSIENT) || 0));
+    let transientFailures = Math.max(0, Math.min(10, Number(process.env.LEASY_PILOT_PRIOR_TRANSIENT) || 0));
+    let consecutiveTransient = 0;
     let unknownFailures = Math.max(0, Math.min(1, Number(process.env.LEASY_PILOT_PRIOR_UNKNOWN) || 0));
     try {
       const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(limits[run],prepared.count)},(_,i)=>i);
@@ -50,8 +51,14 @@ try {
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
         if (run.startsWith('leasy-quality-loop-v4-') && result.state === 'failed') {
           if (result.error === 'API_ERROR') { if (++unknownFailures > 1) break; }
-          else if (!['HTTP_500','HTTP_502','HTTP_504'].includes(result.error) || ++transientFailures > 5) break;
+          else if (!['HTTP_500','HTTP_502','HTTP_504'].includes(result.error) || ++transientFailures > 10) break;
+          else {
+            if (++consecutiveTransient >= 3) break;
+            // Allow the upstream service to recover before the next distinct record.
+            await new Promise(resolve=>setTimeout(resolve,90000));
+          }
         }
+        if (result.state === 'completed' || result.state === 'empty') consecutiveTransient = 0;
         if (result.stop) break;
       }
     } finally {
