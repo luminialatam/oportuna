@@ -2,8 +2,8 @@
 const token = process.env.SYNC_API_TOKEN?.trim();
 const mode = process.env.LEASY_PILOT_MODE;
 const run = process.env.LEASY_PILOT_RUN || 'leasy-quality-loop-v1';
-const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100 };
-if (!token || !['inspect','run','resume'].includes(mode) || !Object.hasOwn(limits, run) || (mode === 'resume' && !['leasy-quality-loop-v2','leasy-quality-loop-v3'].includes(run))) {
+const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100, 'leasy-quality-loop-v4-1': 100, 'leasy-quality-loop-v4-2': 100, 'leasy-quality-loop-v4-3': 100, 'leasy-quality-loop-v4-4': 100 };
+if (!token || !['inspect','run','resume'].includes(mode) || !Object.hasOwn(limits, run) || (mode === 'resume' && !['leasy-quality-loop-v2','leasy-quality-loop-v3'].includes(run) && !run.startsWith('leasy-quality-loop-v4-'))) {
   console.error('Missing protected credential or invalid mode.');
   process.exit(1);
 }
@@ -28,12 +28,13 @@ try {
     log(mode === 'resume' ? 'resume' : 'prepare',prepared);
     if (mode === 'run' && prepared.existing) throw new Error('Batch already exists; use explicit resume or inspect.');
     let failed = false;
+    let transientFailures = 0;
     try {
       const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(limits[run],prepared.count)},(_,i)=>i);
       for (const slot of slots) {
         // Keep below the protected endpoint's 40 requests per ten minutes.
         // The API still enforces the shared daily quota and per-slot idempotency.
-        if (run === 'leasy-quality-loop-v3') await new Promise(resolve=>setTimeout(resolve,22000));
+        if (run === 'leasy-quality-loop-v3' || run.startsWith('leasy-quality-loop-v4-')) await new Promise(resolve=>setTimeout(resolve,22000));
         let result;
         try { result = await call('step',slot); }
         catch (error) {
@@ -45,6 +46,9 @@ try {
         }
         log('step',result);
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
+        if (run.startsWith('leasy-quality-loop-v4-') && result.state === 'failed') {
+          if (!['HTTP_500','HTTP_502','HTTP_504'].includes(result.error) || ++transientFailures > 5) break;
+        }
         if (result.stop) break;
       }
     } finally {
