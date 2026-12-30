@@ -11,6 +11,7 @@ on:
         options:
           - leasy-quality-loop-v1
           - leasy-quality-loop-v2
+          - leasy-quality-loop-v3
       mode:
         description: 'Read-only inspection or the single authorized pilot'
         required: true
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
