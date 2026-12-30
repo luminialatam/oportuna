@@ -41,7 +41,8 @@ try {
           // A lost response may follow a successful write. Inspect without repeating step.
           const inspected = await call('inspect');
           result = inspected.rows?.[slot];
-          if (!result || !['completed','empty'].includes(result.state)) throw error;
+          if (!result || !['completed','empty','failed'].includes(result.state)) throw error;
+          if (result.state === 'failed') result.stop = !['HTTP_500','HTTP_502','HTTP_504'].includes(result.error);
           log('step_response_lost_but_persisted',result);
         }
         log('step',result);
