@@ -1,0 +1,24 @@
+name: Leasy incremental daily
+on:
+  schedule:
+    - cron: '15 13 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: leasy-controlled-data-pilot
+  cancel-in-progress: false
+jobs:
+  incremental:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enrich up to 100 new listings
+        env:
+          SYNC_API_TOKEN: ${{ secrets.SYNC_API_TOKEN }}
+          LEASY_LOOP_MODE: daily
+        run: node scripts/runLeasyDataLoop.mjs
