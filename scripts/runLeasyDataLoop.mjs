@@ -67,9 +67,39 @@ async function recoverFinish(run) {
 async function main() {
   if (!process.env.SYNC_API_TOKEN?.trim()) throw new Error('Missing protected credential');
   const mode = process.env.LEASY_LOOP_MODE || 'run';
-  if (!['inspect','run'].includes(mode)) throw new Error('Invalid loop mode');
+  if (!['inspect','run','reconcile'].includes(mode)) throw new Error('Invalid loop mode');
   const segment = Number(process.env.LEASY_LOOP_SEGMENT || 1);
   const runs = runsForSegment(segment);
+  if (mode === 'reconcile') {
+    const targetRun = 'leasy-quality-loop-v4-6';
+    const targetCode = '1057489-388-LP26';
+    const audit = (await child(targetRun,'audit')).events.audit;
+    if (!audit || audit.unavailable?.length) throw new Error('Audit unavailable');
+    const running = audit.running ?? [];
+    const runningCount = audit.groups.filter(r=>r.state === 'running').reduce((n,r)=>n+r.count,0);
+    if (runningCount) {
+      if (runningCount !== 1 || running.length !== 1 || running[0].code !== targetCode
+        || running[0].pilotState !== 'uncertain' || !running[0].interrupted) throw new Error('Unexpected running state');
+      const inspection = (await child(targetRun,'inspect')).events.inspect;
+      if (!inspection?.rows?.some(r=>r.code === targetCode && r.state === 'uncertain' && r.error === 'INTERRUPTED')
+        || inspection.rows.some(r=>['running','reserved'].includes(r.state))) throw new Error('Target batch not safely closed');
+      const closed = await child(targetRun,'recover');
+      if (closed.code !== 0 || !closed.events.finish) throw new Error('Reconciliation failed');
+    }
+    const after = (await child(targetRun,'audit')).events.audit;
+    if (!after || after.unavailable?.length || after.groups.some(r=>r.state === 'running' && r.count > 0))
+      throw new Error('Running state remains unverified');
+    console.log(JSON.stringify({event:'reconciliation_audit',groups:after.groups,running:after.running}));
+    for (const run of runsForSegment(10).slice(0,3)) {
+      const sample = (await child(run,'search')).events.search;
+      if (!sample?.available) throw new Error('Search sample unavailable: ' + run);
+      console.log(JSON.stringify({event:'search_validation',run,code:sample.code,exactCodeFound:sample.exactCodeFound,
+        thematicFirstPage:sample.inFirstPage,themeTotal:sample.total}));
+      if (!sample.exactCodeFound) throw new Error('Exact code not found: ' + run);
+    }
+    console.log(JSON.stringify({event:'reconciliation_complete'}));
+    return;
+  }
   if (mode === 'run' && segment === 10) {
     const audit = await child(runs[0], 'audit');
     if (!audit.events.audit) throw new Error('Read-only audit unavailable');
