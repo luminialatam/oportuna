@@ -225,45 +225,31 @@ async function searchSample(run: PilotRun) {
     inFirstPage: result.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo) };
 }
 async function auditActiveEnrichment() {
-  const [groups] = await pool.query<Row[]>(`SELECT e.estado,
-    CASE WHEN e.ultimo_error REGEXP '^HTTP_[0-9]{3} 'inspect'|'prepare'|'resume'|'step'|'finish'|'search'|'start'|'status'|'audit', slot?: number, run: PilotRun = DEFAULT_RUN) {
-  if (action === 'audit') return auditActiveEnrichment();
-  if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows(run)).map(safeRow) };
-  if (action === 'prepare') return prepare(run);
-  if (action === 'resume') return resume(run);
-  if (action === 'status') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
-    const row = (await batchRows(run))[slot];
-    return row ? safeRow(row) : { state:'not_reserved' };
-  }
-  if (action === 'start') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
-    void step(run, slot).catch(() => console.error('Controlled pilot background step failed'));
-    return { accepted:true };
-  }
-  if (action === 'step') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
-    return step(run, slot);
-  }
-  if (action === 'finish') return finish(run);
-  return searchSample(run);
-}
- THEN e.ultimo_error
-      WHEN e.ultimo_error IN ('API_ERROR','INTERRUPTED') THEN e.ultimo_error
-      ELSE 'OTHER' END error_class, COUNT(*) total
-    FROM licitacion_enrichment e JOIN licitaciones l USING(codigo_externo)
-    WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
-      AND e.estado IN ('failed','running')
-    GROUP BY e.estado,error_class`);
-  const [running] = await pool.query<Row[]>(`SELECT e.codigo_externo,e.started_at,
-    p.estado pilot_state,p.codigo_error pilot_error
-    FROM licitacion_enrichment e JOIN licitaciones l USING(codigo_externo)
-    LEFT JOIN licitacion_enrichment_pilot_items p USING(codigo_externo)
-    WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
-      AND e.estado='running' ORDER BY e.started_at LIMIT 20`);
-  return { groups:groups.map(r=>({state:r.estado,error:r.error_class,count:number(r.total)})),
-    running:running.map(r=>({code:r.codigo_externo,startedAt:r.started_at,pilotState:r.pilot_state ?? null,
-      interrupted:r.pilot_error === 'INTERRUPTED'})) };
+  let groups: {state:string;error:string;count:number}[] = [];
+  let running: {code:string;startedAt:unknown;pilotState:unknown;interrupted:boolean}[] = [];
+  const unavailable: string[] = [];
+  try {
+    const [rows] = await pool.query<Row[]>(`SELECT e.estado,e.ultimo_error,COUNT(*) total
+      FROM licitacion_enrichment e JOIN licitaciones l ON l.codigo_externo=e.codigo_externo
+      WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
+        AND e.estado IN ('failed','running') GROUP BY e.estado,e.ultimo_error`);
+    groups = rows.map(r => {
+      const raw = String(r.ultimo_error ?? '');
+      const error = /^HTTP_[0-9]{3}$/.test(raw) || ['API_ERROR','INTERRUPTED'].includes(raw) ? raw : 'OTHER';
+      return {state:String(r.estado),error,count:number(r.total)};
+    });
+  } catch { unavailable.push('groups'); }
+  try {
+    const [rows] = await pool.query<Row[]>(`SELECT e.codigo_externo,e.started_at,
+      p.estado pilot_state,p.codigo_error pilot_error
+      FROM licitacion_enrichment e JOIN licitaciones l ON l.codigo_externo=e.codigo_externo
+      LEFT JOIN licitacion_enrichment_pilot_items p ON p.codigo_externo=e.codigo_externo
+      WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
+        AND e.estado='running' ORDER BY e.started_at LIMIT 20`);
+    running = rows.map(r=>({code:String(r.codigo_externo),startedAt:r.started_at,
+      pilotState:r.pilot_state ?? null,interrupted:r.pilot_error === 'INTERRUPTED'}));
+  } catch { unavailable.push('running'); }
+  return { groups,running,unavailable };
 }
 export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'step'|'finish'|'search'|'start'|'status'|'audit', slot?: number, run: PilotRun = DEFAULT_RUN) {
   if (action === 'audit') return auditActiveEnrichment();
