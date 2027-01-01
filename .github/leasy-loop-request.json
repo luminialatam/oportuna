@@ -1,5 +1,5 @@
 {
-  "mode": "reconcile",
-  "segment": 10,
-  "request": "20270101-reconcile-and-search"
+  "mode": "daily",
+  "segment": 0,
+  "request": "20270101-daily-verify"
 }
