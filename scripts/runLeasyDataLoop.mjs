@@ -42,9 +42,16 @@ function child(run, mode, priorUnknown = 0, priorTransient = 0) {
           console.log(JSON.stringify({ run, event:'step', code:event.code, state:event.state, error:event.error ?? null }));
       } catch { /* Only structured output is used. */ }
     });
-    proc.stderr.on('data', () => {}); // Never forward unstructured output or credentials.
+    let stderr = '';
+    proc.stderr.on('data', chunk => { if (stderr.length < 1024) stderr += String(chunk).slice(0,1024); });
     proc.on('error', reject);
-    proc.on('close', code => resolve({ code, events }));
+    proc.on('close', code => {
+      if (code && mode === 'audit') {
+        const safe = stderr.match(/HTTP \d{3} for audit|Transport failure for audit|Invalid JSON for audit|Missing protected credential or invalid mode/);
+        console.error('Audit failed: ' + (safe?.[0] || 'unclassified'));
+      }
+      resolve({ code, events });
+    });
   });
 }
 
