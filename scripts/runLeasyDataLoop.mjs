@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 export function runsForSegment(segment) {
-  if (!Number.isInteger(segment) || segment < 1 || segment > 8) throw new Error('Invalid segment');
+  if (!Number.isInteger(segment) || segment < 1 || segment > 9) throw new Error('Invalid segment');
   return Array.from({length:4}, (_,i) => 'leasy-quality-loop-v4-' + ((segment-1)*4+i+1));
 }
 export const RUNS = runsForSegment(1);
