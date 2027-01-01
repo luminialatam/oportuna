@@ -7,7 +7,7 @@ import { scoreCatalogMatch } from './commercialMatching.js';
 import { searchListings } from './smartSearch.js';
 
 // A durable identifier makes repeated workflow dispatches resume/report the same pilot.
-export const PILOT_LIMITS = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100, 'leasy-quality-loop-v4-1': 100, 'leasy-quality-loop-v4-2': 100, 'leasy-quality-loop-v4-3': 100, 'leasy-quality-loop-v4-4': 100, 'leasy-quality-loop-v4-5': 100, 'leasy-quality-loop-v4-6': 100, 'leasy-quality-loop-v4-7': 100, 'leasy-quality-loop-v4-8': 100, 'leasy-quality-loop-v4-9': 100, 'leasy-quality-loop-v4-10': 100, 'leasy-quality-loop-v4-11': 100, 'leasy-quality-loop-v4-12': 100, 'leasy-quality-loop-v4-13': 100, 'leasy-quality-loop-v4-14': 100, 'leasy-quality-loop-v4-15': 100, 'leasy-quality-loop-v4-16': 100, 'leasy-quality-loop-v4-17': 100, 'leasy-quality-loop-v4-18': 100, 'leasy-quality-loop-v4-19': 100, 'leasy-quality-loop-v4-20': 100, 'leasy-quality-loop-v4-21': 100, 'leasy-quality-loop-v4-22': 100, 'leasy-quality-loop-v4-23': 100, 'leasy-quality-loop-v4-24': 100, 'leasy-quality-loop-v4-25': 100, 'leasy-quality-loop-v4-26': 100, 'leasy-quality-loop-v4-27': 100, 'leasy-quality-loop-v4-28': 100, 'leasy-quality-loop-v4-29': 100, 'leasy-quality-loop-v4-30': 100, 'leasy-quality-loop-v4-31': 100, 'leasy-quality-loop-v4-32': 100, 'leasy-quality-loop-v4-33': 100, 'leasy-quality-loop-v4-34': 100, 'leasy-quality-loop-v4-35': 100, 'leasy-quality-loop-v4-36': 100 } as const;
+export const PILOT_LIMITS = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100, 'leasy-quality-loop-v4-1': 100, 'leasy-quality-loop-v4-2': 100, 'leasy-quality-loop-v4-3': 100, 'leasy-quality-loop-v4-4': 100, 'leasy-quality-loop-v4-5': 100, 'leasy-quality-loop-v4-6': 100, 'leasy-quality-loop-v4-7': 100, 'leasy-quality-loop-v4-8': 100, 'leasy-quality-loop-v4-9': 100, 'leasy-quality-loop-v4-10': 100, 'leasy-quality-loop-v4-11': 100, 'leasy-quality-loop-v4-12': 100, 'leasy-quality-loop-v4-13': 100, 'leasy-quality-loop-v4-14': 100, 'leasy-quality-loop-v4-15': 100, 'leasy-quality-loop-v4-16': 100, 'leasy-quality-loop-v4-17': 100, 'leasy-quality-loop-v4-18': 100, 'leasy-quality-loop-v4-19': 100, 'leasy-quality-loop-v4-20': 100, 'leasy-quality-loop-v4-21': 100, 'leasy-quality-loop-v4-22': 100, 'leasy-quality-loop-v4-23': 100, 'leasy-quality-loop-v4-24': 100, 'leasy-quality-loop-v4-25': 100, 'leasy-quality-loop-v4-26': 100, 'leasy-quality-loop-v4-27': 100, 'leasy-quality-loop-v4-28': 100, 'leasy-quality-loop-v4-29': 100, 'leasy-quality-loop-v4-30': 100, 'leasy-quality-loop-v4-31': 100, 'leasy-quality-loop-v4-32': 100, 'leasy-quality-loop-v4-33': 100, 'leasy-quality-loop-v4-34': 100, 'leasy-quality-loop-v4-35': 100, 'leasy-quality-loop-v4-36': 100, 'leasy-quality-loop-v4-37': 100, 'leasy-quality-loop-v4-38': 100, 'leasy-quality-loop-v4-39': 100, 'leasy-quality-loop-v4-40': 100 } as const;
 export type PilotRun = keyof typeof PILOT_LIMITS;
 const DEFAULT_RUN: PilotRun = 'leasy-quality-loop-v1';
 const LOCK = 'oportuna_enrichment_worker';
@@ -224,7 +224,49 @@ async function searchSample(run: PilotRun) {
   return { available: true, code: first.codigo_externo, query, total: result.total,
     inFirstPage: result.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo) };
 }
-export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'step'|'finish'|'search'|'start'|'status', slot?: number, run: PilotRun = DEFAULT_RUN) {
+async function auditActiveEnrichment() {
+  const [groups] = await pool.query<Row[]>(`SELECT e.estado,
+    CASE WHEN e.ultimo_error REGEXP '^HTTP_[0-9]{3} 'inspect'|'prepare'|'resume'|'step'|'finish'|'search'|'start'|'status'|'audit', slot?: number, run: PilotRun = DEFAULT_RUN) {
+  if (action === 'audit') return auditActiveEnrichment();
+  if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows(run)).map(safeRow) };
+  if (action === 'prepare') return prepare(run);
+  if (action === 'resume') return resume(run);
+  if (action === 'status') {
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    const row = (await batchRows(run))[slot];
+    return row ? safeRow(row) : { state:'not_reserved' };
+  }
+  if (action === 'start') {
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    void step(run, slot).catch(() => console.error('Controlled pilot background step failed'));
+    return { accepted:true };
+  }
+  if (action === 'step') {
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    return step(run, slot);
+  }
+  if (action === 'finish') return finish(run);
+  return searchSample(run);
+}
+ THEN e.ultimo_error
+      WHEN e.ultimo_error IN ('API_ERROR','INTERRUPTED') THEN e.ultimo_error
+      ELSE 'OTHER' END error_class, COUNT(*) total
+    FROM licitacion_enrichment e JOIN licitaciones l USING(codigo_externo)
+    WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
+      AND e.estado IN ('failed','running')
+    GROUP BY e.estado,error_class`);
+  const [running] = await pool.query<Row[]>(`SELECT e.codigo_externo,e.started_at,
+    p.estado pilot_state,p.codigo_error pilot_error
+    FROM licitacion_enrichment e JOIN licitaciones l USING(codigo_externo)
+    LEFT JOIN licitacion_enrichment_pilot_items p USING(codigo_externo)
+    WHERE l.codigo_estado=5 AND (l.fecha_cierre IS NULL OR l.fecha_cierre>=UTC_TIMESTAMP())
+      AND e.estado='running' ORDER BY e.started_at LIMIT 20`);
+  return { groups:groups.map(r=>({state:r.estado,error:r.error_class,count:number(r.total)})),
+    running:running.map(r=>({code:r.codigo_externo,startedAt:r.started_at,pilotState:r.pilot_state ?? null,
+      interrupted:r.pilot_error === 'INTERRUPTED'})) };
+}
+export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'step'|'finish'|'search'|'start'|'status'|'audit', slot?: number, run: PilotRun = DEFAULT_RUN) {
+  if (action === 'audit') return auditActiveEnrichment();
   if (action === 'inspect') return { ...await snapshot(), rows: (await batchRows(run)).map(safeRow) };
   if (action === 'prepare') return prepare(run);
   if (action === 'resume') return resume(run);
