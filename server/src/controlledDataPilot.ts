@@ -221,7 +221,9 @@ async function searchSample(run: PilotRun) {
   const query = String(items[0]?.nombre ?? '').trim().slice(0,150);
   if (query.length < 2) return { available: false };
   const result = await searchListings({query,page:1,pageSize:50,states:[5]}, {readOnly:true,useGroq:false,bypassCache:true});
+  const exact = await searchListings({query:String(first.codigo_externo),page:1,pageSize:1,states:[5]}, {readOnly:true,useGroq:false,bypassCache:true});
   return { available: true, code: first.codigo_externo, query, total: result.total,
+    exactCodeFound: exact.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo),
     inFirstPage: result.items.some((item: { codigo_externo: string }) => item.codigo_externo === first.codigo_externo) };
 }
 async function auditActiveEnrichment() {
