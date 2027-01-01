@@ -1,5 +1,5 @@
 {
-  "mode": "run",
+  "mode": "reconcile",
   "segment": 10,
-  "request": "20270101-restart-ten-after-audit-fix"
+  "request": "20270101-reconcile-and-search"
 }
