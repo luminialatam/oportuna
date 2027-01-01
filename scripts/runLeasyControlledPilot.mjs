@@ -2,8 +2,10 @@
 const token = process.env.SYNC_API_TOKEN?.trim();
 const mode = process.env.LEASY_PILOT_MODE;
 const run = process.env.LEASY_PILOT_RUN || 'leasy-quality-loop-v1';
+const daily = /^leasy-incremental-\d{8}$/.test(run);
+const controlled = run.startsWith('leasy-quality-loop-v4-') || daily;
 const limits = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100, 'leasy-quality-loop-v4-1': 100, 'leasy-quality-loop-v4-2': 100, 'leasy-quality-loop-v4-3': 100, 'leasy-quality-loop-v4-4': 100, 'leasy-quality-loop-v4-5': 100, 'leasy-quality-loop-v4-6': 100, 'leasy-quality-loop-v4-7': 100, 'leasy-quality-loop-v4-8': 100, 'leasy-quality-loop-v4-9': 100, 'leasy-quality-loop-v4-10': 100, 'leasy-quality-loop-v4-11': 100, 'leasy-quality-loop-v4-12': 100, 'leasy-quality-loop-v4-13': 100, 'leasy-quality-loop-v4-14': 100, 'leasy-quality-loop-v4-15': 100, 'leasy-quality-loop-v4-16': 100, 'leasy-quality-loop-v4-17': 100, 'leasy-quality-loop-v4-18': 100, 'leasy-quality-loop-v4-19': 100, 'leasy-quality-loop-v4-20': 100, 'leasy-quality-loop-v4-21': 100, 'leasy-quality-loop-v4-22': 100, 'leasy-quality-loop-v4-23': 100, 'leasy-quality-loop-v4-24': 100, 'leasy-quality-loop-v4-25': 100, 'leasy-quality-loop-v4-26': 100, 'leasy-quality-loop-v4-27': 100, 'leasy-quality-loop-v4-28': 100, 'leasy-quality-loop-v4-29': 100, 'leasy-quality-loop-v4-30': 100, 'leasy-quality-loop-v4-31': 100, 'leasy-quality-loop-v4-32': 100, 'leasy-quality-loop-v4-33': 100, 'leasy-quality-loop-v4-34': 100, 'leasy-quality-loop-v4-35': 100, 'leasy-quality-loop-v4-36': 100, 'leasy-quality-loop-v4-37': 100, 'leasy-quality-loop-v4-38': 100, 'leasy-quality-loop-v4-39': 100, 'leasy-quality-loop-v4-40': 100 };
-if (!token || !['inspect','run','resume','recover','search','audit'].includes(mode) || !Object.hasOwn(limits, run) || (mode === 'resume' && !['leasy-quality-loop-v2','leasy-quality-loop-v3'].includes(run) && !run.startsWith('leasy-quality-loop-v4-'))) {
+if (!token || !['inspect','run','resume','recover','search','audit'].includes(mode) || (!Object.hasOwn(limits, run) && !daily) || (mode === 'resume' && !['leasy-quality-loop-v2','leasy-quality-loop-v3'].includes(run) && !controlled)) {
   console.error('Missing protected credential or invalid mode.');
   process.exit(1);
 }
@@ -58,13 +60,13 @@ try {
     let consecutiveTransient = 0;
     let unknownFailures = Math.max(0, Math.min(1, Number(process.env.LEASY_PILOT_PRIOR_UNKNOWN) || 0));
     try {
-      const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(limits[run],prepared.count)},(_,i)=>i);
+      const slots = mode === 'resume' ? prepared.slots : Array.from({length:Math.min(daily ? 100 : limits[run],prepared.count)},(_,i)=>i);
       for (const slot of slots) {
         // Keep below the protected endpoint's 40 requests per ten minutes.
         // The API still enforces the shared daily quota and per-slot idempotency.
-        if (run === 'leasy-quality-loop-v3' || run.startsWith('leasy-quality-loop-v4-')) await new Promise(resolve=>setTimeout(resolve,22000));
+        if (run === 'leasy-quality-loop-v3' || controlled) await new Promise(resolve=>setTimeout(resolve,22000));
         let result;
-        if (run.startsWith('leasy-quality-loop-v4-')) {
+        if (controlled) {
           result = await runAsyncSlot(slot);
         } else {
           try { result = await call('step',slot); }
@@ -78,7 +80,7 @@ try {
         }
         log('step',result);
         if (result.state === 'failed' || result.state === 'uncertain' || result.state === 'running') failed = true;
-        if (run.startsWith('leasy-quality-loop-v4-') && result.state === 'failed') {
+        if (controlled && result.state === 'failed') {
           if (result.error === 'API_ERROR') { if (++unknownFailures > 1) break; }
           else if (!['HTTP_500','HTTP_502','HTTP_504'].includes(result.error) || ++transientFailures > 10) break;
           else {

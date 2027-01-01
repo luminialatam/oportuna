@@ -8,7 +8,19 @@ import { searchListings } from './smartSearch.js';
 
 // A durable identifier makes repeated workflow dispatches resume/report the same pilot.
 export const PILOT_LIMITS = { 'leasy-quality-loop-v1': 10, 'leasy-quality-loop-v2': 25, 'leasy-quality-loop-v3': 100, 'leasy-quality-loop-v4-1': 100, 'leasy-quality-loop-v4-2': 100, 'leasy-quality-loop-v4-3': 100, 'leasy-quality-loop-v4-4': 100, 'leasy-quality-loop-v4-5': 100, 'leasy-quality-loop-v4-6': 100, 'leasy-quality-loop-v4-7': 100, 'leasy-quality-loop-v4-8': 100, 'leasy-quality-loop-v4-9': 100, 'leasy-quality-loop-v4-10': 100, 'leasy-quality-loop-v4-11': 100, 'leasy-quality-loop-v4-12': 100, 'leasy-quality-loop-v4-13': 100, 'leasy-quality-loop-v4-14': 100, 'leasy-quality-loop-v4-15': 100, 'leasy-quality-loop-v4-16': 100, 'leasy-quality-loop-v4-17': 100, 'leasy-quality-loop-v4-18': 100, 'leasy-quality-loop-v4-19': 100, 'leasy-quality-loop-v4-20': 100, 'leasy-quality-loop-v4-21': 100, 'leasy-quality-loop-v4-22': 100, 'leasy-quality-loop-v4-23': 100, 'leasy-quality-loop-v4-24': 100, 'leasy-quality-loop-v4-25': 100, 'leasy-quality-loop-v4-26': 100, 'leasy-quality-loop-v4-27': 100, 'leasy-quality-loop-v4-28': 100, 'leasy-quality-loop-v4-29': 100, 'leasy-quality-loop-v4-30': 100, 'leasy-quality-loop-v4-31': 100, 'leasy-quality-loop-v4-32': 100, 'leasy-quality-loop-v4-33': 100, 'leasy-quality-loop-v4-34': 100, 'leasy-quality-loop-v4-35': 100, 'leasy-quality-loop-v4-36': 100, 'leasy-quality-loop-v4-37': 100, 'leasy-quality-loop-v4-38': 100, 'leasy-quality-loop-v4-39': 100, 'leasy-quality-loop-v4-40': 100 } as const;
-export type PilotRun = keyof typeof PILOT_LIMITS;
+type FixedPilotRun = keyof typeof PILOT_LIMITS;
+export type PilotRun = FixedPilotRun | `leasy-incremental-${string}`;
+function isIncremental(run: string) { return /^leasy-incremental-\d{8}$/.test(run); }
+function isControlled(run: string) { return run.startsWith('leasy-quality-loop-v4-') || isIncremental(run); }
+function runLimit(run: PilotRun) {
+  if (isIncremental(run)) return 100;
+  if (Object.prototype.hasOwnProperty.call(PILOT_LIMITS,run)) return PILOT_LIMITS[run as FixedPilotRun];
+  throw new Error('INVALID_RUN');
+}
+function requireCurrentIncremental(run: PilotRun) {
+  if (isIncremental(run) && run !== 'leasy-incremental-'+new Date().toISOString().slice(0,10).replace(/-/g,''))
+    throw new Error('INCREMENTAL_DATE_EXPIRED');
+}
 const DEFAULT_RUN: PilotRun = 'leasy-quality-loop-v1';
 const LOCK = 'oportuna_enrichment_worker';
 type Row = RowDataPacket & Record<string, any>;
@@ -83,12 +95,13 @@ async function withLock<T>(fn: () => Promise<T>) {
   }
 }
 async function prepare(run: PilotRun) {
+  requireCurrentIncremental(run);
   return withLock(async () => {
     const existing = await batchRows(run);
     if (existing.length) return { existing: true, count: existing.length };
     const before = await snapshot();
     const limit = pilotLimit(before.quota.remainingRequests, before.quota.remainingEnrichmentRequests,
-      before.quota.firstDaySafetyPause || before.quota.apiBlocked, PILOT_LIMITS[run]);
+      before.quota.firstDaySafetyPause || before.quota.apiBlocked, runLimit(run));
     if (!limit || !process.env.MERCADOPUBLICO_TICKET?.trim()) throw new Error('PILOT_QUOTA_OR_CONFIGURATION');
     const connection = await pool.getConnection();
     try {
@@ -122,12 +135,13 @@ async function prepare(run: PilotRun) {
 }
 // Resume only slots proven never executed. Never replay completed or uncertain requests.
 async function resume(run: PilotRun) {
-  if (run !== 'leasy-quality-loop-v2' && run !== 'leasy-quality-loop-v3' && !run.startsWith('leasy-quality-loop-v4-')) throw new Error('PILOT_RESUME_NOT_ALLOWED');
+  requireCurrentIncremental(run);
+  if (run !== 'leasy-quality-loop-v2' && run !== 'leasy-quality-loop-v3' && !isControlled(run)) throw new Error('PILOT_RESUME_NOT_ALLOWED');
   return withLock(async () => {
     const rows = await batchRows(run);
     if (!rows.length) return { count: 0, slots: [] };
     // Interrupted records remain quarantined and are never included in resume slots.
-    if (rows.some(row => row.estado === 'running' || (row.estado === 'uncertain' && (row.codigo_error !== 'INTERRUPTED' || !run.startsWith('leasy-quality-loop-v4-'))) || (row.estado === 'failed' && !run.startsWith('leasy-quality-loop-v4-')))
+    if (rows.some(row => row.estado === 'running' || (row.estado === 'uncertain' && (row.codigo_error !== 'INTERRUPTED' || !isControlled(run))) || (row.estado === 'failed' && !isControlled(run)))
       || rows.filter(row => row.estado === 'uncertain').length > 3) throw new Error('PILOT_REVIEW_REQUIRED');
     const batch = number(rows[0].lote);
     const slots = rows.flatMap((row, index) => row.estado === 'skipped' && row.codigo_error === 'NOT_EXECUTED' ? [index] : []);
@@ -146,6 +160,7 @@ async function resume(run: PilotRun) {
   });
 }
 async function step(run: PilotRun, slot: number) {
+  requireCurrentIncremental(run);
   return withLock(async () => {
     const row = (await batchRows(run))[slot];
     if (!row) return { state: 'not_reserved', stop: true };
@@ -259,17 +274,17 @@ export async function controlledDataPilot(action: 'inspect'|'prepare'|'resume'|'
   if (action === 'prepare') return prepare(run);
   if (action === 'resume') return resume(run);
   if (action === 'status') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= runLimit(run)) throw new Error('INVALID_SLOT');
     const row = (await batchRows(run))[slot];
     return row ? safeRow(row) : { state:'not_reserved' };
   }
   if (action === 'start') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= runLimit(run)) throw new Error('INVALID_SLOT');
     void step(run, slot).catch(() => console.error('Controlled pilot background step failed'));
     return { accepted:true };
   }
   if (action === 'step') {
-    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= PILOT_LIMITS[run]) throw new Error('INVALID_SLOT');
+    if (slot == null || !Number.isInteger(slot) || slot < 0 || slot >= runLimit(run)) throw new Error('INVALID_SLOT');
     return step(run, slot);
   }
   if (action === 'finish') return finish(run);

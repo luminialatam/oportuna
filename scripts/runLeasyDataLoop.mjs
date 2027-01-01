@@ -7,6 +7,9 @@ export function runsForSegment(segment) {
   return Array.from({length:4}, (_,i) => 'leasy-quality-loop-v4-' + ((segment-1)*4+i+1));
 }
 export const RUNS = runsForSegment(1);
+export function incrementalRunId(date = new Date()) {
+  return 'leasy-incremental-' + date.toISOString().slice(0,10).replace(/-/g,'');
+}
 export function assessBatch(rows) {
   if (!Array.isArray(rows) || rows.length > 100) return { ok:false, reason:'INVALID_ROWS' };
   const failures = rows.filter(r => r.state === 'failed');
@@ -66,10 +69,12 @@ async function recoverFinish(run) {
 
 async function main() {
   if (!process.env.SYNC_API_TOKEN?.trim()) throw new Error('Missing protected credential');
-  const mode = process.env.LEASY_LOOP_MODE || 'run';
-  if (!['inspect','run','reconcile'].includes(mode)) throw new Error('Invalid loop mode');
-  const segment = Number(process.env.LEASY_LOOP_SEGMENT || 1);
-  const runs = runsForSegment(segment);
+  const requestedMode = process.env.LEASY_LOOP_MODE || 'run';
+  if (!['inspect','run','reconcile','daily'].includes(requestedMode)) throw new Error('Invalid loop mode');
+  const daily = requestedMode === 'daily';
+  const mode = daily ? 'run' : requestedMode;
+  const segment = daily ? 0 : Number(process.env.LEASY_LOOP_SEGMENT || 1);
+  const runs = daily ? [incrementalRunId()] : runsForSegment(segment);
   if (mode === 'reconcile') {
     const targetRun = 'leasy-quality-loop-v4-6';
     const targetCode = '1057489-388-LP26';
@@ -170,7 +175,7 @@ async function main() {
     if (!audit.events.audit) throw new Error('Final read-only audit unavailable');
     console.log(JSON.stringify(audit.events.audit));
   }
-  console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', segment, batches:runs.length, maxRecords:400 }));
+  console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', segment, batches:runs.length, maxRecords:daily ? 100 : 400 }));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch(error => { console.error(error.message); process.exitCode = 1; });
