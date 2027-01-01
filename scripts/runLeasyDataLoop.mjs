@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 export function runsForSegment(segment) {
-  if (!Number.isInteger(segment) || segment < 1 || segment > 9) throw new Error('Invalid segment');
+  if (!Number.isInteger(segment) || segment < 1 || segment > 10) throw new Error('Invalid segment');
   return Array.from({length:4}, (_,i) => 'leasy-quality-loop-v4-' + ((segment-1)*4+i+1));
 }
 export const RUNS = runsForSegment(1);
@@ -63,6 +63,11 @@ async function main() {
   if (!['inspect','run'].includes(mode)) throw new Error('Invalid loop mode');
   const segment = Number(process.env.LEASY_LOOP_SEGMENT || 1);
   const runs = runsForSegment(segment);
+  if (mode === 'run' && segment === 10) {
+    const audit = await child(runs[0], 'audit');
+    if (!audit.events.audit) throw new Error('Read-only audit unavailable');
+    console.log(JSON.stringify(audit.events.audit));
+  }
   for (const run of runs) {
     let resumptions = 0;
     while (true) {
@@ -96,6 +101,11 @@ async function main() {
     console.log(JSON.stringify({ event:'batch_result', run, ...assessment, exceptions:finish.rows.filter(r=>!['completed','empty'].includes(r.state)).map(r=>({code:r.code,state:r.state,error:r.error})), quota:finish.after?.quota, counts:finish.after?.counts }));
     if (!finish.rows.length) {
       console.log(JSON.stringify({event:'loop_exhausted', segment, run}));
+      if (segment === 10) {
+        const audit = await child(runs[0], 'audit');
+        if (!audit.events.audit) throw new Error('Final read-only audit unavailable');
+        console.log(JSON.stringify(audit.events.audit));
+      }
       return;
     }
     if (!assessment.ok) throw new Error('Batch needs review: ' + run);
@@ -109,9 +119,19 @@ async function main() {
     if (!result.events.search?.available) {
       const check = await child(run, 'search');
       if (!check.events.search?.available) throw new Error('Read-only search check unavailable: ' + run);
+      result.events.search = check.events.search;
+    }
+    if (result.events.search?.available) {
+      const sample = result.events.search;
+      console.log(JSON.stringify({event:'search_sample',run,code:sample.code,total:sample.total,inFirstPage:sample.inFirstPage}));
     }
     break;
     }
+  }
+  if (mode === 'run' && segment === 10) {
+    const audit = await child(runs[0], 'audit');
+    if (!audit.events.audit) throw new Error('Final read-only audit unavailable');
+    console.log(JSON.stringify(audit.events.audit));
   }
   console.log(JSON.stringify({ event:mode === 'inspect' ? 'inspection_complete' : 'loop_complete', segment, batches:runs.length, maxRecords:400 }));
 }
