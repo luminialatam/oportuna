@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessBatch, RUNS, runsForSegment, canResumeInterrupted } from '../../scripts/runLeasyDataLoop.mjs';
+import { assessBatch, RUNS, runsForSegment, canResumeInterrupted, incrementalRunId } from '../../scripts/runLeasyDataLoop.mjs';
 
 test('the loop has a fixed maximum of four batches', () => {
   assert.equal(RUNS.length,4);
@@ -39,4 +39,9 @@ test('resume requires a single quarantined interruption and is bounded', () => {
   assert.equal(canResumeInterrupted(assessment,rows,0),true);
   assert.equal(canResumeInterrupted(assessment,rows,4),false);
   assert.equal(canResumeInterrupted(assessBatch([{state:'failed',error:'HTTP_401'}]),rows,0),false);
+});
+
+test('daily runs use one stable UTC identifier per day', () => {
+  assert.equal(incrementalRunId(new Date('2027-01-01T23:59:59Z')), 'leasy-incremental-20270101');
+  assert.equal(incrementalRunId(new Date('2027-01-02T00:00:00Z')), 'leasy-incremental-20270102');
 });
