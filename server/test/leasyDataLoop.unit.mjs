@@ -26,11 +26,11 @@ test('only known unexecuted slots can be resumed', () => {
 });
 
 test('continuation segments are bounded and do not overlap', () => {
-  const runs = Array.from({length:8}, (_,i)=>runsForSegment(i+1)).flat();
-  assert.equal(runs.length,32);
-  assert.equal(new Set(runs).size,32);
-  assert.equal(runs.at(-1),'leasy-quality-loop-v4-32');
-  assert.throws(()=>runsForSegment(9));
+  const runs = Array.from({length:9}, (_,i)=>runsForSegment(i+1)).flat();
+  assert.equal(runs.length,36);
+  assert.equal(new Set(runs).size,36);
+  assert.equal(runs.at(-1),'leasy-quality-loop-v4-36');
+  assert.throws(()=>runsForSegment(10));
 });
 
 test('resume requires a single quarantined interruption and is bounded', () => {
